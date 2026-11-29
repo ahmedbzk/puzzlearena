@@ -59,7 +59,7 @@ export class LobbyComponent implements OnInit {
   }
 
   private calcHeroSize(): number {
-    return Math.round(Math.min(240, Math.max(130, window.innerHeight * 0.25)));
+    return Math.round(Math.min(220, Math.max(110, window.innerHeight * 0.21)));
   }
 
   go(path: string, query?: Record<string, string>): void {

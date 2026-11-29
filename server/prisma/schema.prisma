@@ -40,6 +40,8 @@ model User {
   purchases    Purchase[]
   dailyClaims  DailyClaim[]
   questClaims  QuestClaim[]
+  coinTxns     CoinTransaction[]
+  settings     UserSettings?
 
   @@map("users")
 }
@@ -199,6 +201,9 @@ model DailyClaim {
 /// A claimed daily quest reward. Quest progress itself is computed from that day's matches.
 model QuestClaim {
   userId    Int      @map("user_id")
+  /// 'daily' | 'weekly' | 'monthly'
+  period    String   @default("daily") @db.VarChar(8)
+  /// Period key: 2026-11-29 (daily), 2026-W48 (weekly), 2026-11 (monthly).
   day       String   @db.VarChar(10)
   questId   String   @map("quest_id") @db.VarChar(32)
   coins     Int
@@ -209,4 +214,40 @@ model QuestClaim {
 
   @@id([userId, day, questId])
   @@map("quest_claims")
+}
+
+/// Every change to a player's coins, with the balance right after it.
+/// Answers "did they buy coins, and what did they spend them on?".
+model CoinTransaction {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @map("user_id")
+  /// Positive = earned/bought, negative = spent.
+  amount       Int
+  balanceAfter Int      @map("balance_after")
+  /// signup | match | daily | quest | coin_purchase | item_purchase | opening_balance
+  reason       String   @db.VarChar(24)
+  /// Related record: match id, item id, order id, quest id …
+  refId        String?  @map("ref_id") @db.VarChar(64)
+  note         String?  @db.VarChar(160)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("coin_transactions")
+}
+
+/// Per-player preferences, kept on the server so they follow the account (Steam later).
+model UserSettings {
+  userId       Int      @id @map("user_id")
+  /// 0 … 100
+  masterVolume Int      @default(80) @map("master_volume")
+  sfxVolume    Int      @default(80) @map("sfx_volume")
+  uiVolume     Int      @default(60) @map("ui_volume")
+  muted        Boolean  @default(false)
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
 }

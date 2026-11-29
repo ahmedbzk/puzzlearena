@@ -84,12 +84,17 @@
               @case ('table') {
                 <span class="mini-pieces">🧩🧩</span>
               }
+              @case ('emote') {
+                <span class="emote-preview">{{ item.value }}</span>
+              }
             }
             <span class="rarity">{{ rarity[item.rarity].label }}</span>
           </div>
           <strong class="name">{{ item.name }}</strong>
           <div class="actions">
-            @if (item.equipped) {
+            @if (item.type === 'emote' && item.owned) {
+              <span class="state">✓ Sende · maçta kullan</span>
+            } @else if (item.equipped) {
               <span class="state">✓ Kuşanıldı</span>
               @if (item.type !== 'avatar') {
                 <button class="ghost" (click)="unequip(item)" [disabled]="busy() === item.id">Çıkar</button>

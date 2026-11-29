@@ -4,7 +4,8 @@
  */
 export interface CatalogItem {
   id: string;
-  type: 'avatar' | 'frame' | 'table';
+  /** emote = reaction the player can send during a match (all owned emotes are usable). */
+  type: 'avatar' | 'frame' | 'table' | 'emote';
   name: string;
   description: string;
   price: number;
@@ -47,6 +48,20 @@ export const CATALOG: CatalogItem[] = [
   { id: 'avatar-wizard', type: 'avatar', name: 'Büyücü', description: 'Parçaları büyüyle birleştirir.', price: 250, value: '🧙', rarity: 'epic' },
   { id: 'avatar-dragon', type: 'avatar', name: 'Ejderha', description: 'Efsanevi yarışçıların seçimi.', price: 350, value: '🐲', rarity: 'epic' },
   { id: 'avatar-crown', type: 'avatar', name: 'Taç', description: 'Sadece gerçek şampiyonlar için.', price: 600, value: '👑', rarity: 'legendary' },
+
+  // Emotes: two free starters, the rest are bought once and always available in matches.
+  { id: 'emote-thumbs', type: 'emote', name: 'Beğen', description: 'Herkese açık başlangıç ifadesi.', price: 0, value: '👍', rarity: 'common' },
+  { id: 'emote-smile', type: 'emote', name: 'Gülümse', description: 'Herkese açık başlangıç ifadesi.', price: 0, value: '😄', rarity: 'common' },
+  { id: 'emote-laugh', type: 'emote', name: 'Kahkaha', description: 'Rakibin parçası yanlış yere gidince.', price: 30, value: '😂', rarity: 'common' },
+  { id: 'emote-cool', type: 'emote', name: 'Havalı', description: 'Her şey kontrol altında.', price: 40, value: '😎', rarity: 'common' },
+  { id: 'emote-fire', type: 'emote', name: 'Ateş', description: 'Bugün durdurulamıyorsun!', price: 40, value: '🔥', rarity: 'common' },
+  { id: 'emote-cry', type: 'emote', name: 'Ağla', description: 'Son parça eksik kaldı…', price: 50, value: '😭', rarity: 'rare' },
+  { id: 'emote-gg', type: 'emote', name: 'İyi Oyundu', description: 'Sportmenlik her zaman kazanır.', price: 50, value: '🤝', rarity: 'rare' },
+  { id: 'emote-mind', type: 'emote', name: 'Beyin Yandı', description: '1000 parça sonrası ruh hâli.', price: 60, value: '🤯', rarity: 'rare' },
+  { id: 'emote-party', type: 'emote', name: 'Parti', description: 'Galibiyet kutlaması.', price: 60, value: '🥳', rarity: 'rare' },
+  { id: 'emote-salute', type: 'emote', name: 'Selam', description: 'Rakibine saygı göster.', price: 70, value: '🫡', rarity: 'epic' },
+  { id: 'emote-skull', type: 'emote', name: 'Bitti Bu İş', description: 'Rakiplerine ne olduğunu göster.', price: 80, value: '💀', rarity: 'epic' },
+  { id: 'emote-crown', type: 'emote', name: 'Şampiyon', description: 'Arenanın sahibi geldi.', price: 150, value: '👑', rarity: 'legendary' },
 
   { id: STARTER_FRAME_ID, type: 'frame', name: 'Arena Çerçevesi', description: 'Her oyuncuya hediye başlangıç çerçevesi.', price: 0, value: 'linear-gradient(135deg,#7c5cff,#22d3ee)', rarity: 'common' },
   { id: 'frame-emerald', type: 'frame', name: 'Zümrüt Çerçeve', description: 'Avatarının etrafında yeşil parıltı.', price: 120, value: 'linear-gradient(135deg,#34d399,#059669)', rarity: 'common' },

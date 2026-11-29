@@ -10,6 +10,7 @@ import {
   tierFor,
   xpForResult,
 } from '../users/progression';
+import { applyCoins } from '../users/coin-ledger';
 import { UsersService } from '../users/users.service';
 import { SubmitMatchDto } from './matches.dto';
 
@@ -116,10 +117,15 @@ export class MatchesService {
           },
         },
       });
-      await tx.user.update({
-        where: { id: userId },
-        data: { xp: { increment: xpGained }, coins: { increment: coinsGained } },
-      });
+      await tx.user.update({ where: { id: userId }, data: { xp: { increment: xpGained } } });
+      await applyCoins(
+        tx,
+        userId,
+        coinsGained,
+        'match',
+        created.id,
+        `${game.name} · ${dto.ranked ? 'dereceli' : 'derecesiz'} · ${placement}. sıra`,
+      );
       if (dto.ranked) {
         await tx.userRating.upsert({
           where: { userId_gameType: { userId, gameType: dto.gameType } },

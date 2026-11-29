@@ -20,16 +20,6 @@ export class RegisterDto {
   avatar?: string;
 }
 
-export class ChangePasswordDto {
-  @IsString()
-  @Length(1, 72)
-  current: string;
-
-  @IsString()
-  @Length(6, 72, { message: 'Yeni şifre en az 6 karakter olmalı.' })
-  next: string;
-}
-
 export class LoginDto {
   /** Username or e-mail. */
   @IsString()

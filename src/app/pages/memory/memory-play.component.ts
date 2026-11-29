@@ -3,6 +3,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, SubmitMatchResponse, errorMessage } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
 import { BotRace, Racer } from '../../core/race/bot-race';
+import { EmoteChannel } from '../../core/race/emote-channel';
+import { EmoteBarComponent } from '../../shared/emote-bar.component';
 import { AuthService } from '../../core/services/auth.service';
 import { SoundService } from '../../core/services/sound.service';
 import { tierStyle } from '../../core/tiers';
@@ -22,6 +24,7 @@ const GAP = 10;
 @Component({
   selector: 'app-memory-play',
   standalone: true,
+  imports: [EmoteBarComponent],
   templateUrl: './memory-play.component.html',
   styleUrls: ['../play/play.component.scss', './memory-play.component.scss'],
 })
@@ -48,6 +51,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly cardW = signal(100);
 
   readonly ranked = signal(false);
+  readonly emotes = new EmoteChannel();
   readonly size = signal(deckSize(16));
   readonly pairs = computed(() => this.size().cards / 2);
   readonly found = computed(() => this.matched().size / 2);
@@ -106,6 +110,12 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     clearInterval(this.timer);
     this.timeouts.forEach(clearTimeout);
     this.resizeObserver?.disconnect();
+    this.emotes.dispose();
+  }
+
+  sendEmote(emoji: string): void {
+    this.emotes.show('me', emoji);
+    this.emotes.playerSent(this.bots?.racers.filter((b) => b.finishedAt === null) ?? []);
   }
 
   // ------------------------------------------------------------ cards
@@ -196,6 +206,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     for (const bot of this.bots?.racers ?? []) {
       if (bot.finishedAt !== null && !this.announced.has(bot.id)) {
         this.announced.add(bot.id);
+        this.emotes.botFinished(bot);
         this.showToast(`${bot.avatar} ${bot.name} bitirdi! (${formatTime(bot.finishedAt)})`);
       }
     }

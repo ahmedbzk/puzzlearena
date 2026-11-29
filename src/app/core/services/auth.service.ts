@@ -3,6 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { ApiService, AuthResponse, GameId, UserProfile, readToken, writeToken } from '../api/api.service';
+import { SoundService } from './sound.service';
 
 /**
  * Current player session. There is no guest mode: every page needs an account.
@@ -11,6 +12,7 @@ import { ApiService, AuthResponse, GameId, UserProfile, readToken, writeToken } 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private api = inject(ApiService);
+  private sound = inject(SoundService);
 
   readonly user = signal<UserProfile | null>(null);
   readonly loggedIn = computed(() => this.user() !== null);
@@ -73,6 +75,7 @@ export class AuthService {
         next: (u) => {
           this.user.set(u);
           this.restoring.set(false);
+          this.loadAudioSettings();
           resolve(true);
         },
         error: (err: HttpErrorResponse) => {
@@ -89,6 +92,12 @@ export class AuthService {
     writeToken(res.token);
     this.user.set(res.user);
     this.restoring.set(false);
+    this.loadAudioSettings();
+  }
+
+  /** Volume settings live on the account; the local copy is only a cache. */
+  private loadAudioSettings(): void {
+    this.api.settings().subscribe({ next: (s) => this.sound.update(s) });
   }
 }
 

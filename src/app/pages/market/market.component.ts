@@ -44,6 +44,7 @@ export class MarketComponent implements OnInit {
     { id: 'avatar', label: 'Avatarlar', icon: '😎', hint: 'Profil simgen' },
     { id: 'frame', label: 'Çerçeveler', icon: '⭕', hint: 'Avatar halkası' },
     { id: 'table', label: 'Masa Temaları', icon: '🟩', hint: 'Oyun masası rengi' },
+    { id: 'emote', label: 'Emojiler', icon: '😂', hint: 'Maçta rakiplerine gönder' },
   ];
 
   readonly visible = computed(() => (this.items() ?? []).filter((i) => i.type === this.tab()));
@@ -102,7 +103,8 @@ export class MarketComponent implements OnInit {
   }
 
   unequip(item: ShopItem): void {
-    if (item.type === 'avatar') return;
+    // Only frames and table themes can be taken off (avatars are swapped, emotes are never equipped).
+    if (item.type !== 'frame' && item.type !== 'table') return;
     this.run(item, this.api.unequip(item.type), `${item.name} çıkarıldı.`);
   }
 

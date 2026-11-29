@@ -1,3 +1,5 @@
+<app-opponent-toggle />
+
 <!-- Match type -->
 <div class="row">
   <div class="segmented">
@@ -69,7 +71,7 @@
 <div class="start-bar" [class.is-ranked]="ranked()">
   <div class="summary">
     <strong>{{ selectedMode().pieces }} parça · {{ ranked() ? 'Dereceli' : 'Derecesiz' }}</strong>
-    <small>Sen + 3 rakip · aynı anda başlarsınız</small>
+    <small>Sen + 3 bot · aynı anda başlarsınız</small>
   </div>
   <button class="start" (click)="start()" [disabled]="!canStart()">
     {{ ranked() ? 'Dereceli Maça Başla' : 'Yarışı Başlat' }} ▶

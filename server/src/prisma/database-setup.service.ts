@@ -47,6 +47,6 @@ export class DatabaseSetupService implements OnApplicationBootstrap {
     for (const sql of statements) {
       await this.prisma.$executeRawUnsafe(sql.replace(/;\s*$/, ''));
     }
-    this.log.log('phpMyAdmin görünümleri hazır: v_mac_ozet, v_oyuncu_ozet, v_lig_ozet, v_satin_alma');
+    this.log.log('phpMyAdmin görünümleri hazır: v_mac_ozet, v_oyuncu_ozet, v_lig_ozet, v_satin_alma, v_altin_hareketleri, v_ayarlar');
   }
 }

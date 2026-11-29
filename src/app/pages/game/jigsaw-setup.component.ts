@@ -4,6 +4,7 @@ import { ART_THEMES, ArtThemeId, createArtCanvas } from '../../core/art/procedur
 import { AuthService } from '../../core/services/auth.service';
 import { GAME_MODES, GameMode, GameSetupService } from '../../core/services/game-setup.service';
 import { randomSeed } from '../../games/jigsaw/core/rng';
+import { OpponentToggleComponent } from './opponent-toggle.component';
 
 interface ThemeCard {
   id: ArtThemeId;
@@ -18,6 +19,7 @@ type MatchType = 'unranked' | 'ranked';
 @Component({
   selector: 'app-jigsaw-setup',
   standalone: true,
+  imports: [OpponentToggleComponent],
   templateUrl: './jigsaw-setup.component.html',
   styleUrl: './jigsaw-setup.component.scss',
 })

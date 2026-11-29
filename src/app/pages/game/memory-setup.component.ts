@@ -3,12 +3,16 @@ import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { DECK_SIZES, DeckSize } from '../../games/memory/memory-deck';
 import { randomSeed } from '../../games/jigsaw/core/rng';
+import { OpponentToggleComponent } from './opponent-toggle.component';
 
 /** Match setup for memory cards: match type, deck size, start. */
 @Component({
   selector: 'app-memory-setup',
   standalone: true,
+  imports: [OpponentToggleComponent],
   template: `
+    <app-opponent-toggle />
+
     <div class="row">
       <div class="segmented">
         <button [class.active]="!ranked()" (click)="setRanked(false)">🎯 Derecesiz</button>
@@ -45,7 +49,7 @@ import { randomSeed } from '../../games/jigsaw/core/rng';
     <div class="start-bar" [class.is-ranked]="ranked()">
       <div class="summary">
         <strong>{{ size().cards }} kart · {{ ranked() ? 'Dereceli' : 'Derecesiz' }}</strong>
-        <small>Sen + 3 rakip · herkes aynı desteyle başlar</small>
+        <small>Sen + 3 bot · herkes aynı desteyle başlar</small>
       </div>
       <button class="start" (click)="start()" [disabled]="ranked() && (locked() || !size().rankedAllowed)">
         {{ ranked() ? 'Dereceli Maça Başla' : 'Yarışı Başlat' }} ▶

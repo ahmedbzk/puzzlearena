@@ -161,7 +161,7 @@ export interface RatingRow {
   tier: string;
 }
 
-export type ItemType = 'avatar' | 'frame' | 'table';
+export type ItemType = 'avatar' | 'frame' | 'table' | 'emote';
 
 export interface CoinPackage {
   id: string;
@@ -201,9 +201,26 @@ export interface ShopItem {
   equipped: boolean;
 }
 
+export type QuestPeriod = 'daily' | 'weekly' | 'monthly';
+
+export interface QuestBoard {
+  period: QuestPeriod;
+  key: string;
+  endsAt: number;
+  quests: Quest[];
+}
+
+export interface AudioSettings {
+  masterVolume: number;
+  sfxVolume: number;
+  uiVolume: number;
+  muted: boolean;
+}
+
 export interface RewardSummary {
   dailyAvailable: boolean;
   questsReady: number;
+  readyByPeriod: Record<QuestPeriod, number>;
   questsDone: number;
   questsTotal: number;
 }
@@ -336,16 +353,20 @@ export class ApiService {
     return this.http.post<ClaimResult>(`${API_URL}/rewards/daily/claim`, {});
   }
 
-  quests(): Observable<Quest[]> {
-    return this.http.get<Quest[]>(`${API_URL}/rewards/quests`);
+  quests(period: QuestPeriod): Observable<QuestBoard> {
+    return this.http.get<QuestBoard>(`${API_URL}/rewards/quests`, { params: { period } });
   }
 
-  claimQuest(id: string): Observable<ClaimResult> {
-    return this.http.post<ClaimResult>(`${API_URL}/rewards/quests/${id}/claim`, {});
+  claimQuest(period: QuestPeriod, id: string): Observable<ClaimResult> {
+    return this.http.post<ClaimResult>(`${API_URL}/rewards/quests/${id}/claim`, {}, { params: { period } });
   }
 
-  changePassword(current: string, next: string): Observable<{ ok: boolean }> {
-    return this.http.post<{ ok: boolean }>(`${API_URL}/auth/password`, { current, next });
+  settings(): Observable<AudioSettings> {
+    return this.http.get<AudioSettings>(`${API_URL}/settings`);
+  }
+
+  saveSettings(patch: Partial<AudioSettings>): Observable<AudioSettings> {
+    return this.http.put<AudioSettings>(`${API_URL}/settings`, patch);
   }
 
   purchases(): Observable<PurchaseRecord[]> {

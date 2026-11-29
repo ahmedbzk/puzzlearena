@@ -41,6 +41,10 @@ SELECT
      WHERE mp.user_id = u.id AND m.ranked = 0)                                                      AS derecesiz_mac,
   (SELECT IFNULL(SUM(p.price_cents), 0) / 100 FROM purchases p
      WHERE p.user_id = u.id AND p.status = 'completed')                                             AS harcama_usd,
+  (SELECT IFNULL(SUM(t.amount), 0) FROM coin_transactions t
+     WHERE t.user_id = u.id AND t.amount > 0 AND t.reason <> 'opening_balance')                     AS kazanilan_altin,
+  (SELECT IFNULL(-SUM(t.amount), 0) FROM coin_transactions t
+     WHERE t.user_id = u.id AND t.amount < 0)                                                       AS harcanan_altin,
   DATE_FORMAT(CONVERT_TZ(u.created_at, '+00:00', '+03:00'), '%d.%m.%Y %H:%i')                       AS kayit_tarihi_tr,
   DATE_FORMAT(CONVERT_TZ(u.last_login_at, '+00:00', '+03:00'), '%d.%m.%Y %H:%i')                    AS son_giris_tr
 FROM users u
@@ -72,3 +76,37 @@ SELECT
 FROM purchases p
 JOIN users u ON u.id = p.user_id
 ORDER BY p.created_at DESC;
+-- ;;
+CREATE OR REPLACE VIEW v_altin_hareketleri AS
+SELECT
+  t.id                                                        AS islem_no,
+  u.username                                                  AS kullanici_adi,
+  CASE t.reason
+    WHEN 'signup' THEN 'Kayıt hediyesi'
+    WHEN 'match' THEN 'Maç ödülü'
+    WHEN 'daily' THEN 'Günlük ödül'
+    WHEN 'quest' THEN 'Görev ödülü'
+    WHEN 'coin_purchase' THEN 'Altın satın alma'
+    WHEN 'item_purchase' THEN 'Marketten eşya'
+    WHEN 'opening_balance' THEN 'Açılış bakiyesi'
+    ELSE t.reason END                                         AS islem,
+  t.amount                                                    AS miktar,
+  t.balance_after                                             AS bakiye,
+  t.note                                                      AS aciklama,
+  t.ref_id                                                    AS ilgili_kayit,
+  DATE_FORMAT(CONVERT_TZ(t.created_at, '+00:00', '+03:00'), '%d.%m.%Y %H:%i:%s') AS tarih_tr
+FROM coin_transactions t
+JOIN users u ON u.id = t.user_id
+ORDER BY t.id DESC;
+-- ;;
+CREATE OR REPLACE VIEW v_ayarlar AS
+SELECT
+  u.username                                                  AS kullanici_adi,
+  IFNULL(s.master_volume, 80)                                 AS ana_ses,
+  IFNULL(s.sfx_volume, 80)                                    AS oyun_sesleri,
+  IFNULL(s.ui_volume, 60)                                     AS arayuz_sesleri,
+  IF(IFNULL(s.muted, 0), 'Kapalı', 'Açık')                    AS ses,
+  DATE_FORMAT(CONVERT_TZ(s.updated_at, '+00:00', '+03:00'), '%d.%m.%Y %H:%i') AS guncelleme_tr
+FROM users u
+LEFT JOIN user_settings s ON s.user_id = u.id
+ORDER BY u.id;

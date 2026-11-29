@@ -27,7 +27,12 @@
     @for (r of racers(); track r.id; let i = $index) {
       <div class="racer" [class.me]="r.isPlayer" [style.--c]="r.color">
         <span class="place">{{ i + 1 }}</span>
-        <span class="avatar">{{ r.avatar }}</span>
+        <span class="avatar">
+          {{ r.avatar }}
+          @if (emotes.bubbles()[r.id]; as em) {
+            <span class="bubble">{{ em }}</span>
+          }
+        </span>
         <div class="racer-body">
           <div class="racer-top">
             <span class="name">{{ r.name }}</span>
@@ -63,6 +68,8 @@
       }
     </div>
   </div>
+
+  <app-emote-bar class="emote-dock" (sent)="sendEmote($event)" />
 
   @if (toast(); as t) {
     <div class="toast">{{ t }}</div>

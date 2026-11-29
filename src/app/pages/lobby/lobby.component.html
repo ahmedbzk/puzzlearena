@@ -1,19 +1,8 @@
 @if (auth.user(); as u) {
   <!-- ============================================================ TOP HUD -->
   <header class="top">
-    <button class="profile-card" (click)="go('/profil')" title="Profil">
-      <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="46" />
-      <span class="pc-text">
-        <strong>{{ u.username }}</strong>
-        <span class="pc-level">
-          <b>{{ u.level }}</b>
-          <span class="pc-bar"><span [style.width.%]="auth.levelProgress() * 100"></span></span>
-        </span>
-      </span>
-    </button>
-
+    <div></div>
     <div class="brand"><app-logo [size]="40" /></div>
-
     <div class="currencies">
       <button class="chip coins" (click)="go('/market', { tab: 'coins' })" title="Altın satın al">
         <span class="c-icon">🪙</span> {{ u.coins }} <span class="plus">+</span>
@@ -48,18 +37,32 @@
       <span class="t-icon">👤</span>
       <span class="t-label">Profil</span>
     </button>
+    <button class="tile settings" (click)="open('settings')">
+      <span class="t-icon">⚙️</span>
+      <span class="t-label">Ayarlar</span>
+    </button>
   </nav>
 
-  <!-- ============================================================ CENTER STAGE -->
+  <!-- ============================================================ CENTER: avatar + profile -->
   <section class="stage">
     <div class="spot"></div>
     <div class="hero">
       <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="heroSize()" />
     </div>
     <div class="pedestal"></div>
+
+    <div class="who">
+      <h1>{{ u.username }}</h1>
+      <div class="level">
+        <span class="lvl">Seviye {{ u.level }}</span>
+        <div class="xp-bar"><div [style.width.%]="auth.levelProgress() * 100"></div></div>
+        <span class="xp">{{ u.xp - u.levelStartXp }}/{{ u.nextLevelXp - u.levelStartXp }} XP</span>
+      </div>
+    </div>
+
     <button class="wardrobe" (click)="go('/market')">
       <span>🎨</span>
-      <span class="w-text"><strong>Görünümünü Değiştir</strong><small>Avatar, çerçeve ve masa → Market</small></span>
+      <span class="w-text"><strong>Görünümünü Değiştir</strong><small>Avatar, çerçeve, masa ve ifadeler → Market</small></span>
     </button>
   </section>
 
@@ -97,10 +100,7 @@
       </button>
       <button class="reward quests" (click)="open('quests')">
         <span class="r-icon">📜</span>
-        <span class="r-text">
-          <strong>Görevler</strong>
-          <small>{{ summary()?.questsDone ?? 0 }}/{{ summary()?.questsTotal ?? 3 }} tamamlandı</small>
-        </span>
+        <span class="r-text"><strong>Görevler</strong><small>Günlük · Haftalık · Aylık</small></span>
         @if (summary()?.questsReady) {
           <span class="badge">{{ summary()?.questsReady }}</span>
         }
@@ -129,7 +129,7 @@
     <app-daily-reward-modal (closed)="modal.set(null)" (claimed)="loadSummary()" />
   }
   @case ('quests') {
-    <app-quests-modal (closed)="modal.set(null); loadSummary()" (claimed)="loadSummary()" />
+    <app-quests-modal [ready]="summary()?.readyByPeriod ?? null" (closed)="modal.set(null); loadSummary()" (claimed)="loadSummary()" />
   }
   @case ('settings') {
     <app-settings-modal (closed)="modal.set(null)" />

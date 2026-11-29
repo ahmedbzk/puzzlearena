@@ -1,23 +1,34 @@
-import { Component, EventEmitter, OnInit, Output, inject, signal } from '@angular/core';
-import { ApiService, Quest, errorMessage } from '../../core/api/api.service';
+import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, inject, signal } from '@angular/core';
+import { ApiService, Quest, QuestBoard, QuestPeriod, errorMessage } from '../../core/api/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SoundService } from '../../core/services/sound.service';
 import { MODAL_STYLES } from './modal.styles';
 
-/** Today's three quests with progress and claim buttons. */
+/** Daily / weekly / monthly quests in one panel; the tab decides which board is shown. */
 @Component({
   selector: 'app-quests-modal',
   standalone: true,
   template: `
     <div class="backdrop" (click)="closed.emit()">
-      <div class="panel-box" style="--w: 600px" (click)="$event.stopPropagation()">
+      <div class="panel-box" style="--w: 640px" (click)="$event.stopPropagation()">
         <button class="close" (click)="closed.emit()">✕</button>
-        <h2 class="title">📜 Günlük Görevler</h2>
-        <p class="subtitle">Görevleri tamamla, altın ve XP topla. Her gece yarısı yenilenir.</p>
+        <h2 class="title">📜 Görevler</h2>
 
-        @if (quests(); as list) {
+        <nav class="tabs">
+          @for (t of tabs; track t.id) {
+            <button [class.active]="period() === t.id" (click)="select(t.id)">
+              {{ t.icon }} {{ t.label }}
+              @if (ready && ready[t.id]) {
+                <span class="dot">{{ ready[t.id] }}</span>
+              }
+            </button>
+          }
+        </nav>
+
+        @if (board(); as b) {
+          <p class="subtitle">{{ tabInfo().text }} · yenilenmesine <b>{{ remaining() }}</b></p>
           <div class="list">
-            @for (q of list; track q.id) {
+            @for (q of b.quests; track q.id) {
               <div class="quest" [class.done]="q.claimed" [class.ready]="q.completed && !q.claimed">
                 <span class="q-icon">{{ q.icon }}</span>
                 <div class="q-body">
@@ -50,6 +61,41 @@ import { MODAL_STYLES } from './modal.styles';
   styles: [
     MODAL_STYLES,
     `
+      .tabs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        padding: 5px;
+        margin: 12px 0 10px;
+        border-radius: 14px;
+        background: rgba(0, 0, 0, 0.25);
+        button {
+          position: relative;
+          border: none;
+          background: none;
+          padding: 10px;
+          border-radius: 10px;
+          font-weight: 900;
+          color: var(--text-dim);
+          &.active { color: #0b0f1f; background: linear-gradient(180deg, #ffe066, #fbbf24); }
+        }
+      }
+      .dot {
+        position: absolute;
+        top: -6px;
+        right: 6px;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 5px;
+        display: grid;
+        place-items: center;
+        border-radius: 99px;
+        font-size: 12px;
+        color: #fff;
+        background: #ef4444;
+        border: 2px solid #fff;
+      }
+      .subtitle b { color: var(--text); }
       .list { display: grid; gap: 10px; }
       .quest {
         display: flex;
@@ -91,7 +137,9 @@ import { MODAL_STYLES } from './modal.styles';
     `,
   ],
 })
-export class QuestsModalComponent implements OnInit {
+export class QuestsModalComponent implements OnInit, OnDestroy {
+  /** Ready-to-claim counts per tab (from the lobby summary) for the tab badges. */
+  @Input() ready: Record<QuestPeriod, number> | null = null;
   @Output() closed = new EventEmitter<void>();
   @Output() claimed = new EventEmitter<void>();
 
@@ -99,23 +147,49 @@ export class QuestsModalComponent implements OnInit {
   private auth = inject(AuthService);
   private sound = inject(SoundService);
 
-  readonly quests = signal<Quest[] | null>(null);
+  readonly tabs: { id: QuestPeriod; label: string; icon: string; text: string }[] = [
+    { id: 'daily', label: 'Günlük', icon: '☀️', text: 'Her gece yarısı yeni görevler' },
+    { id: 'weekly', label: 'Haftalık', icon: '📅', text: 'Her pazartesi yeni görevler' },
+    { id: 'monthly', label: 'Aylık', icon: '🏆', text: 'Her ayın ilk günü yeni görevler' },
+  ];
+  readonly period = signal<QuestPeriod>('daily');
+  readonly board = signal<QuestBoard | null>(null);
   readonly busy = signal<string | null>(null);
   readonly flash = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  readonly remaining = signal('');
+  private timer?: ReturnType<typeof setInterval>;
+
+  tabInfo() {
+    return this.tabs.find((t) => t.id === this.period())!;
+  }
 
   ngOnInit(): void {
+    this.load();
+    this.timer = setInterval(() => this.tick(), 30_000);
+  }
+
+  ngOnDestroy(): void {
+    clearInterval(this.timer);
+  }
+
+  select(period: QuestPeriod): void {
+    if (period === this.period()) return;
+    this.sound.ui();
+    this.period.set(period);
+    this.flash.set(null);
     this.load();
   }
 
   claim(q: Quest): void {
     this.busy.set(q.id);
-    this.api.claimQuest(q.id).subscribe({
+    this.api.claimQuest(this.period(), q.id).subscribe({
       next: (res) => {
         this.auth.setUser(res.user);
         this.flash.set(`+${res.coins} 🪙  +${res.xp ?? 0} XP`);
         this.sound.board();
         this.busy.set(null);
+        if (this.ready) this.ready = { ...this.ready, [this.period()]: Math.max(0, this.ready[this.period()] - 1) };
         this.load();
         this.claimed.emit();
       },
@@ -127,9 +201,23 @@ export class QuestsModalComponent implements OnInit {
   }
 
   private load(): void {
-    this.api.quests().subscribe({
-      next: (q) => this.quests.set(q),
+    this.board.set(null);
+    this.api.quests(this.period()).subscribe({
+      next: (b) => {
+        this.board.set(b);
+        this.tick();
+      },
       error: (e) => this.error.set(errorMessage(e)),
     });
+  }
+
+  private tick(): void {
+    const b = this.board();
+    if (!b) return;
+    const ms = Math.max(0, b.endsAt - Date.now());
+    const d = Math.floor(ms / 86_400_000);
+    const h = Math.floor((ms % 86_400_000) / 3_600_000);
+    const m = Math.floor((ms % 3_600_000) / 60_000);
+    this.remaining.set(d ? `${d} gün ${h} sa` : h ? `${h} sa ${m} dk` : `${m} dk`);
   }
 }

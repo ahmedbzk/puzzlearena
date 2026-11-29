@@ -5,6 +5,8 @@ import { formatTime } from '../../core/format';
 import { AuthService } from '../../core/services/auth.service';
 import { ART_THEMES, ArtThemeId, coverImageToCanvas, createArtCanvas } from '../../core/art/procedural-art';
 import { BotRace, Racer } from '../../core/race/bot-race';
+import { EmoteChannel } from '../../core/race/emote-channel';
+import { EmoteBarComponent } from '../../shared/emote-bar.component';
 import { GAME_MODES, GameSetupService } from '../../core/services/game-setup.service';
 import { SoundService } from '../../core/services/sound.service';
 import { tierStyle } from '../../core/tiers';
@@ -30,6 +32,7 @@ type SaveState =
 @Component({
   selector: 'app-play',
   standalone: true,
+  imports: [EmoteBarComponent],
   templateUrl: './play.component.html',
   styleUrl: './play.component.scss',
 })
@@ -69,6 +72,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   });
 
   readonly ranked = signal(false);
+  readonly emotes = new EmoteChannel();
   readonly tableBackground = computed(() => this.auth.user()?.table?.value ?? null);
   readonly tier = tierStyle;
 
@@ -144,13 +148,21 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
       await this.engine.init(this.stageRef.nativeElement);
     });
 
-    this.runCountdown();
+    // The await above resumes outside Angular's zone; timers started there would never
+    // refresh the screen (frozen clock/countdown), so start the match flow inside the zone.
+    this.zone.run(() => this.runCountdown());
   }
 
   ngOnDestroy(): void {
     clearInterval(this.timer);
     this.timeouts.forEach(clearTimeout);
     this.engine?.destroy();
+    this.emotes.dispose();
+  }
+
+  sendEmote(emoji: string): void {
+    this.emotes.show('me', emoji);
+    this.emotes.playerSent(this.bots?.racers.filter((b) => b.finishedAt === null) ?? []);
   }
 
   // ------------------------------------------------------------ toolbar
@@ -258,6 +270,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     for (const bot of this.bots?.racers ?? []) {
       if (bot.finishedAt !== null && !this.announced.has(bot.id)) {
         this.announced.add(bot.id);
+        this.emotes.botFinished(bot);
         this.showToast(`${bot.avatar} ${bot.name} bitirdi! (${formatTime(bot.finishedAt)})`);
       }
     }

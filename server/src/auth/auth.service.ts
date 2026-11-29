@@ -11,8 +11,12 @@ import { User } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { FREE_AVATAR_VALUES, STARTER_FRAME_ID } from '../shop/catalog';
+import { applyCoins } from '../users/coin-ledger';
 import { UsersService } from '../users/users.service';
-import { ChangePasswordDto, LoginDto, RegisterDto } from './auth.dto';
+import { LoginDto, RegisterDto } from './auth.dto';
+
+/** Coins every new player starts with (written to the coin ledger). */
+const SIGNUP_COINS = 100;
 
 @Injectable()
 export class AuthService {
@@ -38,15 +42,21 @@ export class AuthService {
           : 'Bu e-posta zaten kayıtlı.',
       );
     }
-    const user = await this.prisma.user.create({
-      data: {
-        username: dto.username,
-        email,
-        passwordHash: await bcrypt.hash(dto.password, 10),
-        avatar: dto.avatar ?? FREE_AVATAR_VALUES[0],
-        frameItemId: STARTER_FRAME_ID,
-        lastLoginAt: new Date(),
-      },
+    const passwordHash = await bcrypt.hash(dto.password, 10);
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          username: dto.username,
+          email,
+          passwordHash,
+          avatar: dto.avatar ?? FREE_AVATAR_VALUES[0],
+          frameItemId: STARTER_FRAME_ID,
+          coins: 0,
+          lastLoginAt: new Date(),
+        },
+      });
+      await applyCoins(tx, created.id, SIGNUP_COINS, 'signup', null, 'Hoş geldin hediyesi');
+      return tx.user.findUniqueOrThrow({ where: { id: created.id } });
     });
     return this.session(user);
   }
@@ -69,15 +79,6 @@ export class AuthService {
 
   me(userId: number) {
     return this.users.publicProfile(userId);
-  }
-
-  async changePassword(userId: number, dto: ChangePasswordDto) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user?.passwordHash || !(await bcrypt.compare(dto.current, user.passwordHash))) {
-      throw new UnauthorizedException('Mevcut şifre hatalı.');
-    }
-    await this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(dto.next, 10) } });
-    return { ok: true };
   }
 
   // ------------------------------------------------------------ brute-force protection

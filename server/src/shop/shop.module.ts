@@ -13,6 +13,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { AuthGuard, AuthUser, CurrentUser, OptionalAuthGuard } from '../auth/auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { applyCoins } from '../users/coin-ledger';
 import { UsersService } from '../users/users.service';
 import { COIN_PACKAGES } from './coin-packages';
 
@@ -60,7 +61,7 @@ export class CoinStoreService {
           completedAt: new Date(),
         },
       });
-      await tx.user.update({ where: { id: userId }, data: { coins: { increment: coins } } });
+      await applyCoins(tx, userId, coins, 'coin_purchase', created.id, `${pkg.name} (${(pkg.priceCents / 100).toFixed(2)} USD)`);
       return created;
     });
     return { orderId: order.id, coinsAdded: coins, user: await this.users.publicProfile(userId) };
@@ -102,6 +103,7 @@ export class ShopService {
       owned: i.price === 0 || ownedIds.has(i.id),
       equipped:
         !!user &&
+        i.type !== 'emote' &&
         ((i.type === 'avatar' && user.avatar === i.value) ||
           (i.type === 'frame' && user.frameItemId === i.id) ||
           (i.type === 'table' && user.tableItemId === i.id)),
@@ -116,12 +118,8 @@ export class ShopService {
     await this.prisma.$transaction(async (tx) => {
       const already = await tx.userItem.findUnique({ where: { userId_itemId: { userId, itemId } } });
       if (already) throw new BadRequestException('Bu ürün zaten sende.');
-      // Conditional decrement: never lets the balance go below zero, even with parallel requests.
-      const paid = await tx.user.updateMany({
-        where: { id: userId, coins: { gte: item.price } },
-        data: { coins: { decrement: item.price } },
-      });
-      if (paid.count === 0) throw new BadRequestException('Yeterli altının yok.');
+      // applyCoins refuses to go below zero, even with parallel requests.
+      await applyCoins(tx, userId, -item.price, 'item_purchase', item.id, `${item.name} satın alındı`);
       await tx.userItem.create({ data: { userId, itemId, pricePaid: item.price } });
     });
     return this.users.publicProfile(userId);
@@ -130,6 +128,9 @@ export class ShopService {
   async equip(userId: number, itemId: string) {
     const item = await this.prisma.item.findUnique({ where: { id: itemId } });
     if (!item) throw new NotFoundException('Ürün bulunamadı.');
+    if (item.type === 'emote') {
+      throw new BadRequestException('İfadeler kuşanılmaz; sahip olduğun tüm ifadeleri maçta kullanabilirsin.');
+    }
     if (item.price > 0) {
       const owned = await this.prisma.userItem.findUnique({ where: { userId_itemId: { userId, itemId } } });
       if (!owned) throw new BadRequestException('Önce bu ürünü satın almalısın.');
