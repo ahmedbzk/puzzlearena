@@ -201,6 +201,41 @@ export interface ShopItem {
   equipped: boolean;
 }
 
+export interface RewardSummary {
+  dailyAvailable: boolean;
+  questsReady: number;
+  questsDone: number;
+  questsTotal: number;
+}
+
+export interface DailyState {
+  canClaim: boolean;
+  streak: number;
+  dayIndex: number;
+  todayCoins: number;
+  rewards: number[];
+  nextResetAt: number;
+}
+
+export interface Quest {
+  id: string;
+  title: string;
+  icon: string;
+  target: number;
+  coins: number;
+  xp: number;
+  progress: number;
+  completed: boolean;
+  claimed: boolean;
+}
+
+export interface ClaimResult {
+  coins: number;
+  xp?: number;
+  streak?: number;
+  user: UserProfile;
+}
+
 export function readToken(): string | null {
   try {
     return localStorage.getItem(TOKEN_KEY);
@@ -287,6 +322,30 @@ export class ApiService {
       `${API_URL}/shop/coins/${packageId}/purchase`,
       {},
     );
+  }
+
+  rewardSummary(): Observable<RewardSummary> {
+    return this.http.get<RewardSummary>(`${API_URL}/rewards/summary`);
+  }
+
+  daily(): Observable<DailyState> {
+    return this.http.get<DailyState>(`${API_URL}/rewards/daily`);
+  }
+
+  claimDaily(): Observable<ClaimResult> {
+    return this.http.post<ClaimResult>(`${API_URL}/rewards/daily/claim`, {});
+  }
+
+  quests(): Observable<Quest[]> {
+    return this.http.get<Quest[]>(`${API_URL}/rewards/quests`);
+  }
+
+  claimQuest(id: string): Observable<ClaimResult> {
+    return this.http.post<ClaimResult>(`${API_URL}/rewards/quests/${id}/claim`, {});
+  }
+
+  changePassword(current: string, next: string): Observable<{ ok: boolean }> {
+    return this.http.post<{ ok: boolean }>(`${API_URL}/auth/password`, { current, next });
   }
 
   purchases(): Observable<PurchaseRecord[]> {

@@ -36,8 +36,10 @@ model User {
 
   matches   MatchPlayer[]
   items     UserItem[]
-  ratings   UserRating[]
-  purchases Purchase[]
+  ratings      UserRating[]
+  purchases    Purchase[]
+  dailyClaims  DailyClaim[]
+  questClaims  QuestClaim[]
 
   @@map("users")
 }
@@ -177,4 +179,34 @@ model Purchase {
 
   @@index([userId])
   @@map("purchases")
+}
+
+/// One row per claimed daily login reward. "day" is the Turkey-time date (YYYY-MM-DD).
+model DailyClaim {
+  userId    Int      @map("user_id")
+  day       String   @db.VarChar(10)
+  /// Consecutive days including this one (1, 2, 3 …).
+  streak    Int
+  coins     Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@map("daily_claims")
+}
+
+/// A claimed daily quest reward. Quest progress itself is computed from that day's matches.
+model QuestClaim {
+  userId    Int      @map("user_id")
+  day       String   @db.VarChar(10)
+  questId   String   @map("quest_id") @db.VarChar(32)
+  coins     Int
+  xp        Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day, questId])
+  @@map("quest_claims")
 }

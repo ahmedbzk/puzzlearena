@@ -4,6 +4,7 @@ import { AuthModule } from './auth/auth.module';
 import { LeaderboardModule } from './leaderboard/leaderboard.module';
 import { MatchesModule } from './matches/matches.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { RewardsModule } from './rewards/rewards.module';
 import { ShopModule } from './shop/shop.module';
 import { UsersModule } from './users/users.module';
 
@@ -16,6 +17,7 @@ import { UsersModule } from './users/users.module';
     MatchesModule,
     LeaderboardModule,
     ShopModule,
+    RewardsModule,
   ],
 })
 export class AppModule {}

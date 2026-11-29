@@ -16,7 +16,7 @@ export const START_RATING = 1000;
 export const GAMES = [
   { id: 'jigsaw', name: 'Puzzle Yarışı', available: true, rankedModes: [24, 48, 100, 300] },
   { id: 'sudoku', name: 'Sudoku Düellosu', available: false, rankedModes: [] as number[] },
-  { id: 'memory', name: 'Hafıza Kartları', available: false, rankedModes: [] as number[] },
+  { id: 'memory', name: 'Hafıza Kartları', available: true, rankedModes: [16, 24, 36] },
 ] as const;
 export type GameId = (typeof GAMES)[number]['id'];
 export const GAME_IDS = GAMES.map((g) => g.id) as GameId[];

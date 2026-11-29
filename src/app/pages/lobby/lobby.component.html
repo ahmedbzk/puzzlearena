@@ -25,6 +25,7 @@
             <button (click)="go('/profil')">👤 Profil</button>
             <button (click)="go('/market')">🛒 Market</button>
             <button (click)="go('/oyunlar', { hedef: 'egitim' })">📘 Eğitim</button>
+            <button (click)="open('settings')">⚙️ Ayarlar</button>
             <hr />
             <button class="danger" (click)="logout()">⏻ Çıkış Yap</button>
           </div>
@@ -86,6 +87,25 @@
 
   <!-- ============================================================ BOTTOM -->
   <footer class="bottom">
+    <div class="rewards">
+      <button class="reward daily" (click)="open('daily')">
+        <span class="r-icon">🎁</span>
+        <span class="r-text"><strong>Günlük Ödül</strong><small>{{ summary()?.dailyAvailable ? 'Almaya hazır!' : 'Yarın yine gel' }}</small></span>
+        @if (summary()?.dailyAvailable) {
+          <span class="badge">!</span>
+        }
+      </button>
+      <button class="reward quests" (click)="open('quests')">
+        <span class="r-icon">📜</span>
+        <span class="r-text">
+          <strong>Görevler</strong>
+          <small>{{ summary()?.questsDone ?? 0 }}/{{ summary()?.questsTotal ?? 3 }} tamamlandı</small>
+        </span>
+        @if (summary()?.questsReady) {
+          <span class="badge">{{ summary()?.questsReady }}</span>
+        }
+      </button>
+    </div>
     @if (selected.game(); as g) {
       <button class="mode" [style.--g]="g.gradient" (click)="go('/oyunlar')" title="Oyunu değiştir">
         <span class="m-icon">{{ g.icon }}</span>
@@ -102,4 +122,16 @@
 
 @if (menuOpen()) {
   <div class="backdrop" (click)="menuOpen.set(false)"></div>
+}
+
+@switch (modal()) {
+  @case ('daily') {
+    <app-daily-reward-modal (closed)="modal.set(null)" (claimed)="loadSummary()" />
+  }
+  @case ('quests') {
+    <app-quests-modal (closed)="modal.set(null); loadSummary()" (claimed)="loadSummary()" />
+  }
+  @case ('settings') {
+    <app-settings-modal (closed)="modal.set(null)" />
+  }
 }

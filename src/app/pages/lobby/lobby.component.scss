@@ -234,6 +234,42 @@
   justify-content: flex-end;
   gap: 14px;
 }
+.rewards { display: flex; gap: 12px; margin-right: auto; }
+.reward {
+  @extend %chunky;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  text-align: left;
+  .r-icon { font-size: 34px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35)); }
+  .r-text { display: flex; flex-direction: column; }
+  strong { font-size: 16px; font-weight: 900; }
+  small { font-size: 12px; opacity: 0.85; font-weight: 700; }
+}
+.daily { background: linear-gradient(160deg, #22c55e, #0d9488); }
+.quests { background: linear-gradient(160deg, #6366f1, #4338ca); }
+.badge {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 99px;
+  font-size: 14px;
+  font-weight: 900;
+  background: #ef4444;
+  border: 2px solid #fff;
+  animation: bounce 1.2s ease-in-out infinite;
+}
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
 .mode {
   @extend %chunky;
   --g: #333;
