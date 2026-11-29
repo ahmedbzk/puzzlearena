@@ -13,6 +13,12 @@ export const START_RATING = 1000;
  * Game catalogue. Every game has its own league rating and its own
  * "3 unranked matches first" rule. `available` = playable today.
  */
+/**
+ * Ranked needs real opponents. Until the realtime (online) server exists every
+ * match is against bots, so ranked matches and ranked quests are switched off.
+ */
+export const ONLINE_ENABLED = false;
+
 export const GAMES = [
   { id: 'jigsaw', name: 'Puzzle Yarışı', available: true, rankedModes: [24, 48, 100, 300] },
   { id: 'sudoku', name: 'Sudoku Düellosu', available: false, rankedModes: [] as number[] },

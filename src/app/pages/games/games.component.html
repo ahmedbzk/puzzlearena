@@ -1,7 +1,7 @@
 <header class="head">
   <div>
-    <h1>{{ learn() ? '📘 Hangi oyunu öğrenmek istiyorsun?' : '🎮 Hangi oyunu oynamak istiyorsun?' }}</h1>
-    <p>{{ learn() ? 'Oyunu seç, kurallarını ve ipuçlarını adım adım öğren.' : 'Her oyunun kendi ligi var; bir oyundaki derecen diğerlerini etkilemez.' }}</p>
+    <h1>{{ learn() ? '📘' : '🎮' }} {{ (learn() ? 'games.titleLearn' : 'games.titlePlay') | t }}</h1>
+    <p>{{ (learn() ? 'games.subLearn' : 'games.subPlay') | t }}</p>
   </div>
 </header>
 
@@ -13,26 +13,22 @@
         <span class="glyph g2">{{ g.glyphs[1] }}</span>
         <span class="big-icon">{{ g.icon }}</span>
         @if (!g.available) {
-          <span class="ribbon">Yakında</span>
+          <span class="ribbon">{{ 'games.soon' | t }}</span>
         }
       </div>
       <div class="body">
-        <h2>{{ g.name }}</h2>
-        <p>{{ g.tagline }}</p>
+        <h2>{{ 'game.' + g.id + '.name' | t }}</h2>
+        <p>{{ 'game.' + g.id + '.tagline' | t }}</p>
         @if (auth.user()?.games?.[g.id]; as r) {
           <div class="league" [style.--c]="tier(r.tier).color">
             {{ tier(r.tier).icon }} {{ r.tier }} · {{ r.rating }}
             @if (!r.rankedUnlocked) {
-              <small>🔒 Dereceli {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
+              <small>🔒 {{ 'lobby.rankedLocked' | t }} {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
             }
           </div>
         }
         <span class="cta">
-          @if (learn()) {
-            📘 Kuralları öğren
-          } @else {
-            {{ g.available ? '▶ Oyna' : '👀 İncele' }}
-          }
+          {{ (learn() ? 'games.learn' : g.available ? 'games.play' : 'games.view') | t }}
         </span>
       </div>
     </button>

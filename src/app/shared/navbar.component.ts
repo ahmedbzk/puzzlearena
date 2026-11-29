@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../core/services/auth.service';
+import { TranslatePipe } from '../core/i18n/i18n.service';
 import { AvatarComponent } from './avatar.component';
 import { LogoComponent } from './logo.component';
 
@@ -11,7 +12,7 @@ import { LogoComponent } from './logo.component';
 @Component({
   selector: 'app-navbar',
   standalone: true,
-  imports: [RouterLink, AvatarComponent, LogoComponent],
+  imports: [RouterLink, AvatarComponent, LogoComponent, TranslatePipe],
   template: `
     <nav class="bar">
       <app-logo [size]="26" />
@@ -25,11 +26,11 @@ import { LogoComponent } from './logo.component';
             <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="36" />
             <span class="me-text">
               <strong>{{ u.username }}</strong>
-              <small>Seviye {{ u.level }}</small>
+              <small>{{ 'nav.level' | t }} {{ u.level }}</small>
             </span>
           </a>
         }
-        <a class="home" routerLink="/">🏠 Lobiye Dön</a>
+        <a class="home" routerLink="/">🏠 {{ 'nav.backToLobby' | t }}</a>
       </div>
     </nav>
   `,

@@ -3,6 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { ApiService, AuthResponse, GameId, UserProfile, readToken, writeToken } from '../api/api.service';
+import { I18nService } from '../i18n/i18n.service';
 import { SoundService } from './sound.service';
 
 /**
@@ -13,6 +14,7 @@ import { SoundService } from './sound.service';
 export class AuthService {
   private api = inject(ApiService);
   private sound = inject(SoundService);
+  private i18n = inject(I18nService);
 
   readonly user = signal<UserProfile | null>(null);
   readonly loggedIn = computed(() => this.user() !== null);
@@ -97,7 +99,12 @@ export class AuthService {
 
   /** Volume settings live on the account; the local copy is only a cache. */
   private loadAudioSettings(): void {
-    this.api.settings().subscribe({ next: (s) => this.sound.update(s) });
+    this.api.settings().subscribe({
+      next: ({ language, ...audio }) => {
+        this.sound.update(audio);
+        this.i18n.set(language);
+      },
+    });
   }
 }
 

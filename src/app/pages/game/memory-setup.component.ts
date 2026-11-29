@@ -1,87 +1,96 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { AuthService } from '../../core/services/auth.service';
 import { DECK_SIZES, DeckSize } from '../../games/memory/memory-deck';
 import { randomSeed } from '../../games/jigsaw/core/rng';
-import { OpponentToggleComponent } from './opponent-toggle.component';
 
-/** Match setup for memory cards: match type, deck size, start. */
+/**
+ * Memory match setup: opponents, deck size, start.
+ * Bot matches are always unranked; ranked will come with online matches.
+ */
 @Component({
   selector: 'app-memory-setup',
   standalone: true,
-  imports: [OpponentToggleComponent],
   template: `
-    <app-opponent-toggle />
-
-    <div class="row">
-      <div class="segmented">
-        <button [class.active]="!ranked()" (click)="setRanked(false)">🎯 Derecesiz</button>
-        <button [class.active]="ranked()" [class.locked]="locked()" (click)="setRanked(true)">
-          {{ locked() ? '🔒' : '🏆' }} Dereceli
-          @if (locked() && game(); as g) {
-            <span class="lock-count">{{ g.unrankedPlayed }}/{{ g.unrankedRequired }}</span>
-          }
-        </button>
+    <!-- 1. Opponents -->
+    <section class="section">
+      <div class="sec-head">
+        <span class="num">1</span>
+        <h3>Rakip türü</h3>
+        <p>Kime karşı yarışacağını seç.</p>
       </div>
-      <p class="explain">
-        @if (ranked()) {
-          Hafıza lig puanın değişir. Deste herkes için aynı karışır.
-        } @else {
-          Pratik maç: XP ve altın kazanırsın, lig puanın değişmez.
-        }
-      </p>
-    </div>
-
-    <div class="sizes">
-      @for (d of sizes; track d.cards) {
-        <button class="size" [class.selected]="size() === d" [class.disabled]="ranked() && !d.rankedAllowed" (click)="pick(d)">
-          <span class="mini" [style.--cols]="d.cols" [style.--cell.px]="cellSize(d)">
-            @for (c of cells(d); track $index) {
-              <i></i>
-            }
+      <div class="opponents">
+        <button class="opp selected">
+          <span class="o-icon">🤖</span>
+          <span class="o-text">
+            <strong>Botlara Karşı · Derecesiz</strong>
+            <small>Seviyene göre ayarlanan 3 bota karşı pratik maç. XP ve altın kazanırsın, lig puanın değişmez.</small>
           </span>
-          <strong>{{ d.cards }} kart</strong>
-          <small>{{ d.name }} · {{ ranked() && !d.rankedAllowed ? 'derecelide yok' : d.hint }}</small>
+          <span class="check">✓</span>
         </button>
-      }
-    </div>
-
-    <div class="start-bar" [class.is-ranked]="ranked()">
-      <div class="summary">
-        <strong>{{ size().cards }} kart · {{ ranked() ? 'Dereceli' : 'Derecesiz' }}</strong>
-        <small>Sen + 3 bot · herkes aynı desteyle başlar</small>
+        <button class="opp" disabled title="Gerçek oyuncularla eşleşme yakında">
+          <span class="soon">Yakında</span>
+          <span class="o-icon">🌐</span>
+          <span class="o-text">
+            <strong>Online · Dereceli</strong>
+            <small>Gerçek oyuncularla aynı desteyle yarış, Hafıza lig puanı kazan ya da kaybet.</small>
+          </span>
+          <span class="check"></span>
+        </button>
       </div>
-      <button class="start" (click)="start()" [disabled]="ranked() && (locked() || !size().rankedAllowed)">
-        {{ ranked() ? 'Dereceli Maça Başla' : 'Yarışı Başlat' }} ▶
-      </button>
+    </section>
+
+    <!-- 2. Deck size -->
+    <section class="section">
+      <div class="sec-head">
+        <span class="num">2</span>
+        <h3>Deste boyutu</h3>
+        <p>Kart arttıkça akılda tutman gereken yer artar.</p>
+      </div>
+      <div class="chips" style="--n: 4">
+        @for (d of sizes; track d.cards) {
+          <button class="chip deck" [class.selected]="size() === d" [attr.data-tier]="tierOf(d)" (click)="size.set(d)">
+            <span class="mini" [style.--cols]="d.cols" [style.--cell.px]="cellSize(d)">
+              @for (c of cells(d); track $index) {
+                <i></i>
+              }
+            </span>
+            <span class="big">{{ d.cards }} kart</span>
+            <span class="name">{{ d.name }}</span>
+            <span class="hint">{{ d.hint }}</span>
+          </button>
+        }
+      </div>
+    </section>
+
+    <!-- 3. How it works -->
+    <section class="section">
+      <div class="sec-head">
+        <span class="num">3</span>
+        <h3>Nasıl oynanır?</h3>
+        <p>İki kart aç; aynıysa açık kalır, değilse kapanır. Tüm eşleri ilk bulan kazanır.</p>
+      </div>
+    </section>
+
+    <!-- Start -->
+    <div class="start-bar">
+      <div class="summary">
+        <span>🤖 Botlara karşı</span>
+        <span>🃏 {{ size().cards }} kart · {{ size().name }}</span>
+      </div>
+      <button class="start" (click)="start()">▶ Yarışı Başlat</button>
     </div>
   `,
-  styleUrls: ['./jigsaw-setup.component.scss'],
+  styleUrls: ['./setup.styles.scss'],
   styles: [
     `
-      .sizes { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-      .size {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 6px;
-        padding: 16px 8px 12px;
-        border-radius: 16px;
-        border: 2px solid var(--panel-border);
-        background: rgba(255, 255, 255, 0.04);
-        transition: transform 0.15s, border-color 0.2s, background 0.2s;
-        &:hover:not(.disabled) { transform: translateY(-3px); }
-        &.selected { border-color: #34d399; background: rgba(52, 211, 153, 0.14); }
-        &.disabled { opacity: 0.3; cursor: not-allowed; }
-        strong { font-size: 20px; }
-        small { font-size: 12px; color: var(--text-dim); }
-      }
+      .deck { padding-top: 14px; }
       .mini {
         display: grid;
         grid-template-columns: repeat(var(--cols), calc(var(--cell) * 0.8));
         gap: 3px;
-        height: 96px;
+        height: 90px;
         align-content: center;
+        margin-bottom: 4px;
         i {
           width: calc(var(--cell) * 0.8);
           height: var(--cell);
@@ -95,37 +104,24 @@ import { OpponentToggleComponent } from './opponent-toggle.component';
 })
 export class MemorySetupComponent {
   private router = inject(Router);
-  private auth = inject(AuthService);
 
   readonly sizes = DECK_SIZES;
   readonly size = signal<DeckSize>(DECK_SIZES[0]);
-  readonly ranked = signal(false);
-  readonly game = computed(() => this.auth.user()?.games.memory ?? null);
-  readonly locked = computed(() => !this.game()?.rankedUnlocked);
 
-  /** Card height in the mini preview so every deck fits the same 96px box. */
+  tierOf(d: DeckSize): string {
+    return ['easy', 'normal', 'hard', 'epic'][DECK_SIZES.indexOf(d)] ?? 'easy';
+  }
+
+  /** Card height in the mini preview so every deck fits the same box. */
   cellSize(d: DeckSize): number {
-    return Math.min(16, Math.floor((90 - (d.rows - 1) * 3) / d.rows));
+    return Math.min(16, Math.floor((84 - (d.rows - 1) * 3) / d.rows));
   }
 
   cells(d: DeckSize): number[] {
     return Array.from({ length: d.cards }, (_, i) => i);
   }
 
-  setRanked(value: boolean): void {
-    if (value && this.locked()) return;
-    this.ranked.set(value);
-    if (value && !this.size().rankedAllowed) this.size.set(DECK_SIZES[0]);
-  }
-
-  pick(d: DeckSize): void {
-    if (this.ranked() && !d.rankedAllowed) return;
-    this.size.set(d);
-  }
-
   start(): void {
-    this.router.navigate(['/hafiza'], {
-      queryParams: { kart: this.size().cards, seed: randomSeed(), ...(this.ranked() ? { ranked: 1 } : {}) },
-    });
+    this.router.navigate(['/hafiza'], { queryParams: { kart: this.size().cards, seed: randomSeed() } });
   }
 }

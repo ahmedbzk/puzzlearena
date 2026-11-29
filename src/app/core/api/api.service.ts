@@ -215,6 +215,7 @@ export interface AudioSettings {
   sfxVolume: number;
   uiVolume: number;
   muted: boolean;
+  language: 'tr' | 'en';
 }
 
 export interface RewardSummary {

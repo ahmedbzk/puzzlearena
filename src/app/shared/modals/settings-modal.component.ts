@@ -1,27 +1,39 @@
 import { Component, EventEmitter, OnDestroy, OnInit, Output, inject, signal } from '@angular/core';
 import { ApiService } from '../../core/api/api.service';
+import { I18nService, LANGUAGES, Lang, TranslatePipe } from '../../core/i18n/i18n.service';
 import { AudioPrefs, SoundService } from '../../core/services/sound.service';
 import { MODAL_STYLES } from './modal.styles';
 
-type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume'; label: string; icon: string; hint: string; preview: 'sfx' | 'ui' };
+type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume'; label: string; hint: string; icon: string; preview: 'sfx' | 'ui' };
 
-/** Audio (master / game / interface volume, mute) and full screen. Saved to the account. */
+/** Audio (master / game / interface volume, mute), language and full screen. Saved to the account. */
 @Component({
   selector: 'app-settings-modal',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
     <div class="backdrop" (click)="closed.emit()">
-      <div class="panel-box" style="--w: 500px" (click)="$event.stopPropagation()">
+      <div class="panel-box" style="--w: 520px" (click)="$event.stopPropagation()">
         <button class="close" (click)="closed.emit()">✕</button>
-        <h2 class="title">⚙️ Ayarlar</h2>
-        <p class="subtitle">Ayarların hesabına kaydedilir; hangi bilgisayardan girersen gir seninle gelir.</p>
+        <h2 class="title">⚙️ {{ 'settings.title' | t }}</h2>
+        <p class="subtitle">{{ 'settings.subtitle' | t }}</p>
 
-        <h3>🔊 Ses</h3>
+        <h3>🌐 {{ 'settings.language' | t }}</h3>
+        <div class="langs">
+          @for (l of languages; track l.id) {
+            <button [class.active]="i18n.lang() === l.id" (click)="setLanguage(l.id)">
+              <span class="flag">{{ l.flag }}</span> {{ l.label }}
+            </button>
+          }
+        </div>
+        <small class="hint">{{ 'settings.languageHint' | t }}</small>
+
+        <h3>🔊 {{ 'settings.sound' | t }}</h3>
         @for (s of sliders; track s.key) {
           <div class="slider" [class.off]="sound.muted()">
             <span class="s-icon">{{ s.icon }}</span>
             <div class="s-body">
-              <div class="s-top"><strong>{{ s.label }}</strong><b>%{{ sound.prefs()[s.key] }}</b></div>
+              <div class="s-top"><strong>{{ s.label | t }}</strong><b>%{{ sound.prefs()[s.key] }}</b></div>
               <input
                 type="range"
                 min="0"
@@ -31,22 +43,22 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume'; label: string; i
                 (input)="set(s.key, $any($event.target).valueAsNumber)"
                 (change)="sound.preview(s.preview)"
               />
-              <small>{{ s.hint }}</small>
+              <small>{{ s.hint | t }}</small>
             </div>
           </div>
         }
         <div class="row">
-          <span>🔇 Tüm sesleri kapat</span>
+          <span>🔇 {{ 'settings.mute' | t }}</span>
           <button class="toggle" [class.on]="sound.muted()" (click)="toggleMute()"><span></span></button>
         </div>
 
-        <h3>🖥️ Görüntü</h3>
+        <h3>🖥️ {{ 'settings.display' | t }}</h3>
         <div class="row">
-          <span>Tam ekran</span>
+          <span>{{ 'settings.fullscreen' | t }}</span>
           <button class="toggle" [class.on]="fullscreen()" (click)="toggleFullscreen()"><span></span></button>
         </div>
 
-        <p class="saved">{{ saving() ? 'Kaydediliyor…' : '✓ Kaydedildi' }}</p>
+        <p class="saved">{{ (saving() ? 'settings.saving' : 'settings.saved') | t }}</p>
       </div>
     </div>
   `,
@@ -54,6 +66,21 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume'; label: string; i
     MODAL_STYLES,
     `
       h3 { margin: 16px 0 10px; font-size: 15px; letter-spacing: 0.5px; }
+      .langs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .langs button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 12px;
+        border-radius: 14px;
+        border: 2px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.06);
+        font-weight: 800;
+        &.active { border-color: #fbbf24; background: rgba(251, 191, 36, 0.16); }
+        .flag { font-size: 22px; }
+      }
+      .hint { display: block; margin-top: 6px; font-size: 12px; color: var(--text-dim); }
       .slider {
         display: flex;
         gap: 12px;
@@ -68,12 +95,7 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume'; label: string; i
       .s-body { flex: 1; }
       .s-top { display: flex; justify-content: space-between; b { color: #fde68a; } }
       small { font-size: 12px; color: var(--text-dim); }
-      input[type='range'] {
-        width: 100%;
-        margin: 6px 0 2px;
-        accent-color: #fbbf24;
-        cursor: pointer;
-      }
+      input[type='range'] { width: 100%; margin: 6px 0 2px; accent-color: #fbbf24; cursor: pointer; }
       .row {
         display: flex;
         justify-content: space-between;
@@ -113,11 +135,13 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
 
   private api = inject(ApiService);
   readonly sound = inject(SoundService);
+  readonly i18n = inject(I18nService);
+  readonly languages = LANGUAGES;
 
   readonly sliders: Slider[] = [
-    { key: 'masterVolume', label: 'Ana ses', icon: '🔊', hint: 'Oyundaki tüm seslerin genel seviyesi.', preview: 'sfx' },
-    { key: 'sfxVolume', label: 'Oyun içi sesler', icon: '🧩', hint: 'Parça oturma, kart çevirme, geri sayım, zafer.', preview: 'sfx' },
-    { key: 'uiVolume', label: 'Arayüz sesleri', icon: '🖱️', hint: 'Buton tıklamaları ve ekran geçişleri.', preview: 'ui' },
+    { key: 'masterVolume', label: 'settings.master', hint: 'settings.masterHint', icon: '🔊', preview: 'sfx' },
+    { key: 'sfxVolume', label: 'settings.sfx', hint: 'settings.sfxHint', icon: '🧩', preview: 'sfx' },
+    { key: 'uiVolume', label: 'settings.ui', hint: 'settings.uiHint', icon: '🖱️', preview: 'ui' },
   ];
   readonly fullscreen = signal(!!document.fullscreenElement);
   readonly saving = signal(false);
@@ -135,6 +159,11 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
       clearTimeout(this.saveTimer);
       this.persist();
     }
+  }
+
+  setLanguage(lang: Lang): void {
+    this.i18n.set(lang);
+    this.queueSave();
   }
 
   set(key: Slider['key'], value: number): void {
@@ -161,7 +190,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
 
   private persist(): void {
     this.saveTimer = undefined;
-    this.api.saveSettings(this.sound.prefs()).subscribe({
+    this.api.saveSettings({ ...this.sound.prefs(), language: this.i18n.lang() }).subscribe({
       next: () => this.saving.set(false),
       error: () => this.saving.set(false),
     });

@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { NavigationCancel, NavigationEnd, NavigationError, Router } from '@angular/router';
+import { TranslatePipe } from '../../core/i18n/i18n.service';
 import { LogoComponent } from '../logo.component';
 import { CurtainService } from './curtain.service';
 
@@ -10,7 +11,7 @@ import { CurtainService } from './curtain.service';
 @Component({
   selector: 'app-curtain',
   standalone: true,
-  imports: [LogoComponent],
+  imports: [LogoComponent, TranslatePipe],
   template: `
     <div class="curtain" [attr.data-state]="curtain.state()">
       <div class="panel left"><span class="fold"></span></div>
@@ -18,7 +19,7 @@ import { CurtainService } from './curtain.service';
       <div class="center">
         <app-logo [size]="curtain.state() === 'splash' ? 56 : 40" />
         @if (curtain.state() === 'splash') {
-          <p class="tagline">Aynı bulmaca · aynı anda · aynı süre</p>
+          <p class="tagline">{{ 'common.tagline' | t }}</p>
           <div class="loader"><span></span></div>
         }
       </div>
@@ -45,9 +46,12 @@ import { CurtainService } from './curtain.service';
         background:
           radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 5px 5px,
           linear-gradient(135deg, #2a1f6e 0%, #1a1446 45%, #0f1433 100%);
-        box-shadow: 0 0 60px rgba(0, 0, 0, 0.6);
-        transition: transform 380ms cubic-bezier(0.65, 0, 0.35, 1);
+        box-shadow: 0 0 24px rgba(0, 0, 0, 0.5);
+        /* Composited 3D transform only: smooth even while the next page renders. */
+        transition: transform 650ms cubic-bezier(0.76, 0, 0.24, 1);
         will-change: transform;
+        backface-visibility: hidden;
+        transform: translate3d(0, 0, 0);
       }
       .left { left: 0; transform-origin: left center; border-right: 2px solid rgba(255, 255, 255, 0.08); }
       .right {
@@ -70,10 +74,10 @@ import { CurtainService } from './curtain.service';
 
       /* Open (hidden) position: folded back past the screen edges like paper flaps. */
       .curtain[data-state='idle'] .left,
-      .curtain[data-state='opening'] .left { transform: translateX(-102%) rotateY(28deg); }
+      .curtain[data-state='opening'] .left { transform: translate3d(-102%, 0, 0) rotateY(18deg); }
       .curtain[data-state='idle'] .right,
-      .curtain[data-state='opening'] .right { transform: translateX(102%) rotateY(-28deg); }
-      .curtain[data-state='opening'] .panel { transition-duration: 520ms; }
+      .curtain[data-state='opening'] .right { transform: translate3d(102%, 0, 0) rotateY(-18deg); }
+      .curtain[data-state='opening'] .panel { transition-duration: 800ms; }
 
       .center {
         position: absolute;
@@ -84,7 +88,7 @@ import { CurtainService } from './curtain.service';
         justify-content: center;
         gap: 14px;
         opacity: 0;
-        transition: opacity 0.25s ease;
+        transition: opacity 0.35s ease 0.15s;
       }
       /* The logo shows faintly while the panels are shut, fully on the splash screen. */
       .curtain[data-state='closed'] .center { opacity: 0.55; }
@@ -101,7 +105,7 @@ import { CurtainService } from './curtain.service';
           height: 100%;
           border-radius: inherit;
           background: linear-gradient(90deg, #7c5cff, #22d3ee, #fbbf24);
-          animation: load 1.5s ease-in-out forwards;
+          animation: load 1.9s ease-in-out forwards;
         }
       }
       @keyframes load { from { width: 4%; } to { width: 100%; } }

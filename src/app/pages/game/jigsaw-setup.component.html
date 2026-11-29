@@ -1,52 +1,56 @@
-<app-opponent-toggle />
-
-<!-- Match type -->
-<div class="row">
-  <div class="segmented">
-    <button [class.active]="!ranked()" (click)="setMatchType('unranked')">🎯 Derecesiz</button>
-    <button [class.active]="ranked()" [class.locked]="rankedLocked()" (click)="setMatchType('ranked')">
-      {{ rankedLocked() ? '🔒' : '🏆' }} Dereceli
-      @if (rankedLocked() && game(); as g) {
-        <span class="lock-count">{{ g.unrankedPlayed }}/{{ g.unrankedRequired }}</span>
-      }
+<!-- 1. Opponents -->
+<section class="section">
+  <div class="sec-head">
+    <span class="num">1</span>
+    <h3>Rakip türü</h3>
+    <p>Kime karşı yarışacağını seç.</p>
+  </div>
+  <div class="opponents">
+    <button class="opp selected">
+      <span class="o-icon">🤖</span>
+      <span class="o-text">
+        <strong>Botlara Karşı · Derecesiz</strong>
+        <small>Seviyene göre ayarlanan 3 bota karşı pratik maç. XP ve altın kazanırsın, lig puanın değişmez.</small>
+      </span>
+      <span class="check">✓</span>
+    </button>
+    <button class="opp" disabled title="Gerçek oyuncularla eşleşme yakında">
+      <span class="soon">Yakında</span>
+      <span class="o-icon">🌐</span>
+      <span class="o-text">
+        <strong>Online · Dereceli</strong>
+        <small>Gerçek oyuncularla eşleş, Puzzle lig puanı kazan ya da kaybet. Resim rastgele seçilir.</small>
+      </span>
+      <span class="check"></span>
     </button>
   </div>
-  <p class="explain">
-    @if (ranked()) {
-      Puzzle lig puanın değişir. Resim rastgele seçilir.
-    } @else if (rankedLocked()) {
-      Pratik maç. Dereceli için {{ (game()?.unrankedRequired ?? 3) - (game()?.unrankedPlayed ?? 0) }} derecesiz maç daha oyna.
-    } @else {
-      Pratik maç: XP ve altın kazanırsın, lig puanın değişmez.
+</section>
+
+<!-- 2. Piece count -->
+<section class="section">
+  <div class="sec-head">
+    <span class="num">2</span>
+    <h3>Parça sayısı</h3>
+    <p>Parça arttıkça maç uzar ve zorlaşır.</p>
+  </div>
+  <div class="chips" style="--n: 6">
+    @for (mode of modes; track mode.pieces) {
+      <button class="chip" [class.selected]="selectedMode() === mode" [attr.data-tier]="mode.tier" (click)="selectMode(mode)">
+        <span class="big">{{ mode.pieces }}</span>
+        <span class="name">{{ mode.name }}</span>
+        <span class="hint">{{ mode.hint }}</span>
+      </button>
     }
-  </p>
-</div>
-
-<!-- Mode -->
-<div class="modes">
-  @for (mode of modes; track mode.pieces) {
-    <button
-      class="mode"
-      [class.selected]="selectedMode() === mode"
-      [class.disabled]="ranked() && !mode.rankedAllowed"
-      [attr.data-tier]="mode.tier"
-      (click)="selectMode(mode)"
-      [title]="ranked() && !mode.rankedAllowed ? 'Derecelide yok' : mode.hint"
-    >
-      <span class="count">{{ mode.pieces }}</span>
-      <span class="name">{{ mode.name }} · {{ mode.hint }}</span>
-    </button>
-  }
-</div>
-
-<!-- Picture (fills the remaining height) -->
-@if (ranked()) {
-  <div class="ranked-picture">
-    <span>🎲</span>
-    <strong>Resim maç başlayınca rastgele seçilir</strong>
-    <small>Herkes aynı resmi ilk kez görür, kimse önceden ezberleyemez.</small>
   </div>
-} @else {
+</section>
+
+<!-- 3. Picture -->
+<section class="section">
+  <div class="sec-head">
+    <span class="num">3</span>
+    <h3>Resim</h3>
+    <p>Tamamlayacağın resim. 🎲 ile yenilerini üret ya da kendi resmini yükle.</p>
+  </div>
   <div class="pictures">
     @for (theme of themes(); track theme.id) {
       <button class="picture" [class.selected]="selectedPicture() === theme.id" (click)="selectedPicture.set(theme.id)">
@@ -65,15 +69,14 @@
     </label>
     <button class="shuffle" (click)="shufflePreviews()" title="Yeni resimler üret">🎲</button>
   </div>
-}
+</section>
 
 <!-- Start -->
-<div class="start-bar" [class.is-ranked]="ranked()">
+<div class="start-bar">
   <div class="summary">
-    <strong>{{ selectedMode().pieces }} parça · {{ ranked() ? 'Dereceli' : 'Derecesiz' }}</strong>
-    <small>Sen + 3 bot · aynı anda başlarsınız</small>
+    <span>🤖 Botlara karşı</span>
+    <span>🧩 {{ selectedMode().pieces }} parça · {{ selectedMode().name }}</span>
+    <span>🖼️ {{ pictureLabel() }}</span>
   </div>
-  <button class="start" (click)="start()" [disabled]="!canStart()">
-    {{ ranked() ? 'Dereceli Maça Başla' : 'Yarışı Başlat' }} ▶
-  </button>
+  <button class="start" (click)="start()" [disabled]="!canStart()">▶ Yarışı Başlat</button>
 </div>

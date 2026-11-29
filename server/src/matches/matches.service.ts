@@ -11,6 +11,7 @@ import {
   xpForResult,
 } from '../users/progression';
 import { applyCoins } from '../users/coin-ledger';
+import { ONLINE_ENABLED } from '../users/progression';
 import { UsersService } from '../users/users.service';
 import { SubmitMatchDto } from './matches.dto';
 
@@ -42,6 +43,10 @@ export class MatchesService {
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Kullanıcı bulunamadı.');
+
+    if (dto.ranked && !ONLINE_ENABLED) {
+      throw new BadRequestException('Dereceli maçlar sadece online modda, gerçek oyunculara karşı oynanır.');
+    }
 
     if (dto.ranked) {
       // The unlock rule is per game: unranked matches of another game don't count.

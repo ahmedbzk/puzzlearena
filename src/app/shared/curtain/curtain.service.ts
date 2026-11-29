@@ -11,10 +11,11 @@ import { SoundService } from '../../core/services/sound.service';
  */
 export type CurtainState = 'splash' | 'closing' | 'closed' | 'opening' | 'idle';
 
-export const CLOSE_MS = 380;
-export const OPEN_MS = 520;
-const SPLASH_MIN_MS = 1600;
-const HOLD_MS = 140;
+export const CLOSE_MS = 650;
+export const OPEN_MS = 800;
+const SPLASH_MIN_MS = 2000;
+/** Panels stay shut a moment so the new screen can finish rendering behind them. */
+const HOLD_MS = 300;
 
 /** Paper-curtain transition between screens (and the splash screen on start-up). */
 @Injectable({ providedIn: 'root' })

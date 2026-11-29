@@ -245,6 +245,8 @@ model UserSettings {
   sfxVolume    Int      @default(80) @map("sfx_volume")
   uiVolume     Int      @default(60) @map("ui_volume")
   muted        Boolean  @default(false)
+  /// Interface language: 'tr' | 'en'
+  language     String   @default("tr") @db.VarChar(5)
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

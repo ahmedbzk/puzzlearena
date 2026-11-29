@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { GAMES, GameInfo, SelectedGameService } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
+import { TranslatePipe } from '../../core/i18n/i18n.service';
 import { tierStyle } from '../../core/tiers';
 
 /**
@@ -13,6 +14,7 @@ import { tierStyle } from '../../core/tiers';
 @Component({
   selector: 'app-games',
   standalone: true,
+  imports: [TranslatePipe],
   templateUrl: './games.component.html',
   styleUrl: './games.component.scss',
 })

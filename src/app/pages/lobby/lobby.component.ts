@@ -4,6 +4,7 @@ import { ApiService, RewardSummary } from '../../core/api/api.service';
 import { GAMES, SelectedGameService } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
 import { tierStyle } from '../../core/tiers';
+import { TranslatePipe } from '../../core/i18n/i18n.service';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { LogoComponent } from '../../shared/logo.component';
 import { DailyRewardModalComponent } from '../../shared/modals/daily-reward-modal.component';
@@ -17,7 +18,7 @@ import { SettingsModalComponent } from '../../shared/modals/settings-modal.compo
 @Component({
   selector: 'app-lobby',
   standalone: true,
-  imports: [AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SettingsModalComponent],
+  imports: [TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SettingsModalComponent],
   templateUrl: './lobby.component.html',
   styleUrl: './lobby.component.scss',
 })

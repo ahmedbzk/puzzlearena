@@ -2,18 +2,20 @@ import { Component, EventEmitter, OnDestroy, OnInit, Output, inject, signal } fr
 import { ApiService, DailyState, errorMessage } from '../../core/api/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SoundService } from '../../core/services/sound.service';
+import { I18nService, TranslatePipe } from '../../core/i18n/i18n.service';
 import { MODAL_STYLES } from './modal.styles';
 
 /** 7-day login reward track with a claim button. */
 @Component({
   selector: 'app-daily-reward-modal',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
     <div class="backdrop" (click)="closed.emit()">
       <div class="panel-box" style="--w: 640px" (click)="$event.stopPropagation()">
         <button class="close" (click)="closed.emit()">✕</button>
-        <h2 class="title">🎁 Günlük Ödül</h2>
-        <p class="subtitle">Her gün gir, seriyi bozma! 7. gün büyük ödül seni bekliyor.</p>
+        <h2 class="title">🎁 {{ 'daily.title' | t }}</h2>
+        <p class="subtitle">{{ 'daily.subtitle' | t }}</p>
 
         @if (state(); as s) {
           <div class="days">
@@ -24,7 +26,7 @@ import { MODAL_STYLES } from './modal.styles';
                 [class.today]="i === s.dayIndex && s.canClaim"
                 [class.big]="i === s.rewards.length - 1"
               >
-                <small>{{ i + 1 }}. gün</small>
+                <small>{{ 'daily.day' | t: { n: i + 1 } }}</small>
                 <span class="coin">{{ i === s.rewards.length - 1 ? '💰' : '🪙' }}</span>
                 <strong>{{ coins }}</strong>
                 @if (i < s.dayIndex || (i === s.dayIndex && !s.canClaim)) {
@@ -33,19 +35,19 @@ import { MODAL_STYLES } from './modal.styles';
               </div>
             }
           </div>
-          <p class="streak">🔥 Seri: <b>{{ s.streak }}</b> gün</p>
+          <p class="streak">🔥 {{ 'daily.streak' | t }}: <b>{{ s.streak }}</b> {{ 'daily.days' | t }}</p>
 
           @if (claimedCoins(); as c) {
-            <div class="claimed">+{{ c }} 🪙 hesabına eklendi!</div>
+            <div class="claimed">{{ 'daily.claimed' | t: { n: c } }}</div>
           } @else if (s.canClaim) {
             <button class="chunky gold claim" (click)="claim()" [disabled]="busy()">
-              {{ busy() ? 'Alınıyor…' : '🪙 ' + s.todayCoins + ' Altını Al' }}
+              {{ busy() ? ('daily.claiming' | t) : '🪙 ' + ('daily.claim' | t: { n: s.todayCoins }) }}
             </button>
           } @else {
-            <p class="wait">Bugünün ödülünü aldın. Yeni ödül <b>{{ countdown() }}</b> sonra.</p>
+            <p class="wait">{{ 'daily.wait' | t: { t: countdown() } }}</p>
           }
         } @else {
-          <p class="subtitle">Yükleniyor…</p>
+          <p class="subtitle">{{ 'common.loading' | t }}</p>
         }
         @if (error(); as e) {
           <p class="error">{{ e }}</p>
@@ -111,6 +113,7 @@ export class DailyRewardModalComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private sound = inject(SoundService);
+  private i18n = inject(I18nService);
 
   readonly state = signal<DailyState | null>(null);
   readonly busy = signal(false);
@@ -157,6 +160,7 @@ export class DailyRewardModalComponent implements OnInit, OnDestroy {
     const ms = Math.max(0, s.nextResetAt - Date.now());
     const h = Math.floor(ms / 3_600_000);
     const m = Math.floor((ms % 3_600_000) / 60_000);
-    this.countdown.set(h ? `${h} sa ${m} dk` : `${m} dk`);
+    const t = (k: string) => this.i18n.t(k);
+    this.countdown.set(h ? `${h} ${t('time.hour')} ${m} ${t('time.min')}` : `${m} ${t('time.min')}`);
   }
 }

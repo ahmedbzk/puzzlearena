@@ -26,7 +26,7 @@
           @if (r.rankedUnlocked) {
             <small>Sıralaman #{{ r.rank }}</small>
           } @else {
-            <small>🔒 Dereceli {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
+            <small>🔒 Online dereceli için {{ r.unrankedPlayed }}/{{ r.unrankedRequired }} maç</small>
           }
         </div>
       </div>
@@ -37,28 +37,9 @@
   @if (view() === 'play') {
     <div class="body play">
       @if (g.id === 'jigsaw') {
-        <div class="left-col">
-          <app-jigsaw-setup />
-          <section class="panel keys">
-            <h3 class="panel-title">⌨️ Maçta işine yarayacaklar</h3>
-            <div class="key-list">
-              <span><kbd>P</kbd> Önizleme</span>
-              <span><kbd>G</kbd> Hayalet resim</span>
-              <span><kbd>E</kbd> Kenarları topla</span>
-              <span><kbd>F</kbd> Tümünü göster</span>
-              <span><kbd>Tekerlek</kbd> Yakınlaş</span>
-            </div>
-            <p class="tip">💡 Önce kenarları topla ve çerçeveyi kur; iç parçalar çok daha hızlı yerine oturur.</p>
-          </section>
-        </div>
+        <app-jigsaw-setup />
       } @else if (g.id === 'memory') {
-        <div class="left-col">
-          <app-memory-setup />
-          <section class="panel keys">
-            <h3 class="panel-title">💡 Nasıl kazanılır?</h3>
-            <p class="tip">İki kart aç; aynıysa açık kalır, değilse kapanır. Açtığın kartların yerini aklında tut: köşeler, kenarlar, orta. Tüm eşleri ilk bulan kazanır.</p>
-          </section>
-        </div>
+        <app-memory-setup />
       } @else {
         <section class="coming" [style.--g]="g.gradient">
           <span class="c-icon">{{ g.icon }}</span>

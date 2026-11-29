@@ -1,23 +1,25 @@
-import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, computed, inject, signal } from '@angular/core';
 import { ApiService, Quest, QuestBoard, QuestPeriod, errorMessage } from '../../core/api/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SoundService } from '../../core/services/sound.service';
+import { I18nService, TranslatePipe } from '../../core/i18n/i18n.service';
 import { MODAL_STYLES } from './modal.styles';
 
 /** Daily / weekly / monthly quests in one panel; the tab decides which board is shown. */
 @Component({
   selector: 'app-quests-modal',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
     <div class="backdrop" (click)="closed.emit()">
       <div class="panel-box" style="--w: 640px" (click)="$event.stopPropagation()">
         <button class="close" (click)="closed.emit()">✕</button>
-        <h2 class="title">📜 Görevler</h2>
+        <h2 class="title">📜 {{ 'quests.title' | t }}</h2>
 
         <nav class="tabs">
           @for (t of tabs; track t.id) {
             <button [class.active]="period() === t.id" (click)="select(t.id)">
-              {{ t.icon }} {{ t.label }}
+              {{ t.icon }} {{ 'quests.' + t.id | t }}
               @if (ready && ready[t.id]) {
                 <span class="dot">{{ ready[t.id] }}</span>
               }
@@ -26,20 +28,20 @@ import { MODAL_STYLES } from './modal.styles';
         </nav>
 
         @if (board(); as b) {
-          <p class="subtitle">{{ tabInfo().text }} · yenilenmesine <b>{{ remaining() }}</b></p>
-          <div class="list">
+          <p class="subtitle" [class.stale]="refreshing()">{{ 'quests.' + period() + 'Text' | t }} · {{ 'quests.resetsIn' | t }} <b>{{ remaining() }}</b></p>
+          <div class="list" [class.stale]="refreshing()">
             @for (q of b.quests; track q.id) {
               <div class="quest" [class.done]="q.claimed" [class.ready]="q.completed && !q.claimed">
                 <span class="q-icon">{{ q.icon }}</span>
                 <div class="q-body">
                   <strong>{{ q.title }}</strong>
                   <div class="bar"><div [style.width.%]="(q.progress / q.target) * 100"></div></div>
-                  <small>{{ q.progress }} / {{ q.target }} · Ödül: 🪙 {{ q.coins }} · ⭐ {{ q.xp }} XP</small>
+                  <small>{{ q.progress }} / {{ q.target }} · {{ 'quests.reward' | t }}: 🪙 {{ q.coins }} · ⭐ {{ q.xp }} XP</small>
                 </div>
                 @if (q.claimed) {
-                  <span class="state">✓ Alındı</span>
+                  <span class="state">{{ 'quests.claimed' | t }}</span>
                 } @else if (q.completed) {
-                  <button class="chunky green" (click)="claim(q)" [disabled]="busy() === q.id">Al</button>
+                  <button class="chunky green" (click)="claim(q)" [disabled]="busy() === q.id">{{ 'quests.claim' | t }}</button>
                 } @else {
                   <span class="state dim">%{{ ((q.progress / q.target) * 100).toFixed(0) }}</span>
                 }
@@ -47,7 +49,7 @@ import { MODAL_STYLES } from './modal.styles';
             }
           </div>
         } @else {
-          <p class="subtitle">Yükleniyor…</p>
+          <p class="subtitle">{{ 'common.loading' | t }}</p>
         }
         @if (flash(); as f) {
           <div class="flash">{{ f }}</div>
@@ -96,7 +98,9 @@ import { MODAL_STYLES } from './modal.styles';
         border: 2px solid #fff;
       }
       .subtitle b { color: var(--text); }
-      .list { display: grid; gap: 10px; }
+      /* Fixed height for three quests: switching tabs never makes the panel jump. */
+      .list { display: grid; gap: 10px; min-height: 318px; align-content: start; transition: opacity 0.15s; }
+      .stale { opacity: 0.6; }
       .quest {
         display: flex;
         align-items: center;
@@ -146,6 +150,7 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private sound = inject(SoundService);
+  private i18n = inject(I18nService);
 
   readonly tabs: { id: QuestPeriod; label: string; icon: string; text: string }[] = [
     { id: 'daily', label: 'Günlük', icon: '☀️', text: 'Her gece yarısı yeni görevler' },
@@ -153,7 +158,10 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
     { id: 'monthly', label: 'Aylık', icon: '🏆', text: 'Her ayın ilk günü yeni görevler' },
   ];
   readonly period = signal<QuestPeriod>('daily');
-  readonly board = signal<QuestBoard | null>(null);
+  /** One board per tab, loaded together when the panel opens. */
+  private boards = signal<Partial<Record<QuestPeriod, QuestBoard>>>({});
+  readonly board = computed(() => this.boards()[this.period()] ?? null);
+  readonly refreshing = signal(false);
   readonly busy = signal<string | null>(null);
   readonly flash = signal<string | null>(null);
   readonly error = signal<string | null>(null);
@@ -165,7 +173,7 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.load();
+    for (const t of this.tabs) this.load(t.id);
     this.timer = setInterval(() => this.tick(), 30_000);
   }
 
@@ -178,7 +186,7 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
     this.sound.ui();
     this.period.set(period);
     this.flash.set(null);
-    this.load();
+    this.tick();
   }
 
   claim(q: Quest): void {
@@ -190,7 +198,7 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
         this.sound.board();
         this.busy.set(null);
         if (this.ready) this.ready = { ...this.ready, [this.period()]: Math.max(0, this.ready[this.period()] - 1) };
-        this.load();
+        this.load(this.period());
         this.claimed.emit();
       },
       error: (e) => {
@@ -200,14 +208,19 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
     });
   }
 
-  private load(): void {
-    this.board.set(null);
-    this.api.quests(this.period()).subscribe({
+  /** Refresh one tab in place (the old list stays visible until the new one arrives). */
+  private load(period: QuestPeriod): void {
+    if (this.boards()[period]) this.refreshing.set(true);
+    this.api.quests(period).subscribe({
       next: (b) => {
-        this.board.set(b);
+        this.boards.update((all) => ({ ...all, [period]: b }));
+        this.refreshing.set(false);
         this.tick();
       },
-      error: (e) => this.error.set(errorMessage(e)),
+      error: (e) => {
+        this.refreshing.set(false);
+        this.error.set(errorMessage(e));
+      },
     });
   }
 
@@ -218,6 +231,9 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
     const d = Math.floor(ms / 86_400_000);
     const h = Math.floor((ms % 86_400_000) / 3_600_000);
     const m = Math.floor((ms % 3_600_000) / 60_000);
-    this.remaining.set(d ? `${d} gün ${h} sa` : h ? `${h} sa ${m} dk` : `${m} dk`);
+    const t = (k: string) => this.i18n.t(k);
+    this.remaining.set(
+      d ? `${d} ${t('time.day')} ${h} ${t('time.hour')}` : h ? `${h} ${t('time.hour')} ${m} ${t('time.min')}` : `${m} ${t('time.min')}`,
+    );
   }
 }

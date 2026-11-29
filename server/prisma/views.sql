@@ -106,6 +106,7 @@ SELECT
   IFNULL(s.sfx_volume, 80)                                    AS oyun_sesleri,
   IFNULL(s.ui_volume, 60)                                     AS arayuz_sesleri,
   IF(IFNULL(s.muted, 0), 'Kapalı', 'Açık')                    AS ses,
+  IF(IFNULL(s.language, 'tr') = 'en', 'English', 'Türkçe')     AS oyun_dili,
   DATE_FORMAT(CONVERT_TZ(s.updated_at, '+00:00', '+03:00'), '%d.%m.%Y %H:%i') AS guncelleme_tr
 FROM users u
 LEFT JOIN user_settings s ON s.user_id = u.id

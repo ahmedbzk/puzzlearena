@@ -32,7 +32,7 @@
       <section id="g-nasil">
         <h2>🧩 Adım adım oynanış</h2>
         <ol class="steps">
-          <li><span>1</span><div><strong>Maç tipini ve modu seç</strong><small>Derecesiz ya da dereceli; 24'ten 1000 parçaya kadar.</small></div></li>
+          <li><span>1</span><div><strong>Maç tipini ve modu seç</strong><small>Rakip türünü (botlar ya da online), parça sayısını ve resmi seç; 24'ten 1000 parçaya kadar.</small></div></li>
           <li><span>2</span><div><strong>Geri sayımı bekle</strong><small>Parçalar masaya dağılır; 3-2-1 sonra süre başlar.</small></div></li>
           <li><span>3</span><div><strong>Parçaları birleştir</strong><small>Doğru komşuya yaklaştırdığın parça "tık" diye yapışır ve birlikte hareket eder.</small></div></li>
           <li><span>4</span><div><strong>Tahtaya yerleştir</strong><small>Ortadaki çerçeve resmin gerçek yeridir. Doğru yere bırakılan parçalar kilitlenir.</small></div></li>
@@ -225,7 +225,7 @@
       <h2>🏆 Dereceli & Derecesiz</h2>
       <div class="compare">
         <div class="col">
-          <h3>🎯 Derecesiz</h3>
+          <h3>🤖 Botlara karşı · Derecesiz</h3>
           <ul>
             <li>{{ game.short }} lig puanın <strong>değişmez</strong></li>
             <li>XP ve altın kazanırsın</li>
@@ -233,13 +233,18 @@
           </ul>
         </div>
         <div class="col ranked">
-          <h3>🏆 Dereceli</h3>
+          <h3>🌐 Online · Dereceli</h3>
           <ul>
+            <li>Sadece <strong>gerçek oyunculara</strong> karşı oynanır</li>
             <li>{{ game.short }} lig puanını <strong>kazanır ya da kaybedersin</strong></li>
             <li>+%25 XP ve +%50 altın bonusu</li>
             <li>Uzun modlar derecelide yoktur</li>
           </ul>
         </div>
+      </div>
+      <div class="callout info">
+        <strong>🤖 Botlara karşı dereceli yoktur.</strong> Bot maçları her zaman derecesizdir; lig puanı yalnızca online maçlarda değişir.
+        Online eşleşme yakında geliyor.
       </div>
       <div class="callout warn">
         <strong>🔒 Yeni oyuncu kuralı:</strong> Her oyunda dereceli açılmadan önce <strong>o oyunda 3 derecesiz maç</strong> oynaman gerekir.
