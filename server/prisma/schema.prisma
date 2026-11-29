@@ -1,0 +1,180 @@
+// PuzzleArena database schema.
+// Local development uses XAMPP's MariaDB/MySQL. Switching to PostgreSQL later
+// only requires changing `provider` and DATABASE_URL.
+//
+// All DateTime values are stored in UTC (Prisma standard). For a readable,
+// Turkish-time overview open the `v_mac_ozet` view in phpMyAdmin
+// (created by prisma/views.sql when the server starts).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  username     String    @unique @db.VarChar(24)
+  email        String?   @unique @db.VarChar(191)
+  passwordHash String?   @map("password_hash") @db.VarChar(100)
+  /// Filled when the player signs in through Steam (Electron build).
+  steamId      String?   @unique @map("steam_id") @db.VarChar(32)
+  avatar       String    @default("😎") @db.VarChar(16)
+  /// Equipped cosmetics (item ids from `items`).
+  frameItemId  String?   @map("frame_item_id") @db.VarChar(32)
+  tableItemId  String?   @map("table_item_id") @db.VarChar(32)
+  /// Account level comes from XP (shared by all games).
+  /// League rating is per game, see UserRating.
+  xp           Int       @default(0)
+  /// In-game currency for the market.
+  coins        Int       @default(100)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  lastLoginAt  DateTime? @map("last_login_at")
+
+  matches   MatchPlayer[]
+  items     UserItem[]
+  ratings   UserRating[]
+  purchases Purchase[]
+
+  @@map("users")
+}
+
+/// One race. Every player in it got the same seed → same picture, cut and scatter.
+model Match {
+  id           Int       @id @default(autoincrement())
+  /// 'jigsaw' now; 'sudoku', 'memory' later.
+  gameType     String    @default("jigsaw") @map("game_type") @db.VarChar(16)
+  /// Dereceli (true) affects rating; derecesiz (false) does not.
+  ranked       Boolean   @default(false)
+  /// Requested mode (24, 48, 100 …) and the actual grid size used.
+  mode         Int
+  pieceCount   Int       @map("piece_count")
+  seed         Int       @db.UnsignedInt
+  picture      String    @db.VarChar(32)
+  playerCount  Int       @default(1) @map("player_count")
+  /// Name of the first finisher (player or bot) and their user id if registered.
+  winnerName   String?   @map("winner_name") @db.VarChar(32)
+  winnerUserId Int?      @map("winner_user_id")
+  startedAt    DateTime? @map("started_at")
+  endedAt      DateTime? @map("ended_at")
+  /// Winner's finishing time.
+  durationMs   Int?      @map("duration_ms")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  players MatchPlayer[]
+
+  @@index([gameType, mode])
+  @@index([createdAt])
+  @@map("matches")
+}
+
+/// A participant in a match: a registered user or (for now) a simulated bot.
+model MatchPlayer {
+  id           Int      @id @default(autoincrement())
+  matchId      Int      @map("match_id")
+  userId       Int?     @map("user_id")
+  isBot        Boolean  @default(false) @map("is_bot")
+  /// Display name and avatar at the time of the match.
+  name         String   @default("") @db.VarChar(32)
+  avatar       String   @default("") @db.VarChar(16)
+  /// Kept for older rows; new rows use `name` + `isBot`.
+  botName      String?  @map("bot_name") @db.VarChar(32)
+  placement    Int
+  /// null when the player didn't finish (e.g. a bot still racing).
+  finishTimeMs Int?     @map("finish_time_ms")
+  /// 0 … 1000 (per-mille) to avoid floats.
+  progress     Int
+  xpGained     Int      @default(0) @map("xp_gained")
+  coinsGained  Int      @default(0) @map("coins_gained")
+  ratingBefore Int?     @map("rating_before")
+  ratingChange Int?     @map("rating_change")
+  /// Play statistics (only recorded for real players).
+  moves        Int?
+  previewUsed  Boolean? @map("preview_used")
+  ghostUsed    Boolean? @map("ghost_used")
+  edgesUsed    Boolean? @map("edges_used")
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([matchId])
+  @@index([finishTimeMs])
+  @@map("match_players")
+}
+
+/// Market catalogue. Rows are kept in sync from src/shop/catalog.ts on startup.
+model Item {
+  id          String  @id @db.VarChar(32)
+  /// 'avatar' | 'frame' | 'table'
+  type        String  @db.VarChar(16)
+  name        String  @db.VarChar(48)
+  description String  @db.VarChar(160)
+  price       Int
+  /// Emoji for avatars, CSS colour/gradient for frames and tables.
+  value       String  @db.VarChar(255)
+  /// 'common' | 'rare' | 'epic' | 'legendary'
+  rarity      String  @default("common") @db.VarChar(16)
+  sortOrder   Int     @default(0) @map("sort_order")
+  active      Boolean @default(true)
+
+  owners UserItem[]
+
+  @@map("items")
+}
+
+model UserItem {
+  userId     Int      @map("user_id")
+  itemId     String   @map("item_id") @db.VarChar(32)
+  pricePaid  Int      @map("price_paid")
+  acquiredAt DateTime @default(now()) @map("acquired_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, itemId])
+  @@map("user_items")
+}
+
+/// Ranked rating per game: a great sudoku player still starts at 1000 in memory cards.
+model UserRating {
+  userId     Int      @map("user_id")
+  /// jigsaw | sudoku | memory
+  gameType   String   @map("game_type") @db.VarChar(16)
+  rating     Int      @default(1000)
+  peakRating Int      @default(1000) @map("peak_rating")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, gameType])
+  @@index([gameType, rating])
+  @@map("user_ratings")
+}
+
+/// Real-money coin purchase (order). Provider is "dev" locally and "steam" in the Steam build
+/// (Steam microtransactions: InitTxn -> user approves in overlay -> FinalizeTxn).
+model Purchase {
+  id          String    @id @db.VarChar(36)
+  userId      Int       @map("user_id")
+  packageId   String    @map("package_id") @db.VarChar(32)
+  coins       Int
+  priceCents  Int       @map("price_cents")
+  currency    String    @default("USD") @db.VarChar(3)
+  /// dev | steam
+  provider    String    @db.VarChar(16)
+  /// pending | completed | failed | refunded
+  status      String    @db.VarChar(16)
+  /// Steam order/transaction id once the Steam flow exists.
+  externalId  String?   @map("external_id") @db.VarChar(64)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  completedAt DateTime? @map("completed_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("purchases")
+}

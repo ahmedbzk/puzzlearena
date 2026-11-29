@@ -1,27 +1,78 @@
-# Puzzlearena
+# PuzzleArena
 
-This project was generated with [Angular CLI](https://github.com/angular/angular-cli) version 17.3.7.
+Rekabetçi, çok oyunculu bulmaca arenası: Puzzle Yarışı, Sudoku Düellosu (yakında), Hafıza Kartları (yakında).
+Aynı bulmaca, aynı anda, aynı süre.
 
-## Development server
+## Çalıştırma
 
-Run `ng serve` for a dev server. Navigate to `http://localhost:4200/`. The application will automatically reload if you change any of the source files.
+```bash
+npm install
+npx ng serve --port 4300   # http://localhost:4300 (4200 başka projede kullanılıyor)
+npm test                   # birim + etkileşim testleri (Chrome gerekir)
+```
 
-## Code scaffolding
+Hesap olmadan giriş yoktur: tüm sayfalar oturum ister (`authGuard`). Şimdilik kullanıcı adı + şifre ile kayıt olunur;
+Steam sürümünde bunun yerini Steam hesabıyla otomatik giriş alacak (`users.steam_id` alanı hazır).
 
-Run `ng generate component component-name` to generate a new component. You can also use `ng generate directive|pipe|service|class|guard|interface|enum|module`.
+## Sunucu ve veritabanı
 
-## Build
+1. XAMPP Control Panel'de **MySQL → Start**.
+2. İlk kurulumda (`puzzlearena` veritabanı önceden oluşturulmuş olmalı):
+   ```bash
+   cd server
+   npm install
+   cp .env.example .env     # sonra JWT_SECRET'i uzun rastgele bir değerle değiştirin
+   npx prisma db push       # tabloları oluşturur
+   ```
+3. `npm run dev` → API: http://localhost:3000/api
+4. Tabloları görmek için phpMyAdmin (http://localhost/phpmyadmin) veya `npm run db:studio`.
+   Okunaklı özetler (Türkiye saatiyle): **`v_mac_ozet`**, **`v_oyuncu_ozet`**, **`v_lig_ozet`**, **`v_satin_alma`**.
+   Sunucu her açılışta görünümleri `prisma/views.sql`'den yeniden kurar ve market kataloğunu `src/shop/catalog.ts`'den senkronize eder.
 
-Run `ng build` to build the project. The build artifacts will be stored in the `dist/` directory.
+> Windows notu: `prisma generate` / `db push` öncesi çalışan API sunucusunu durdurun, yoksa Prisma'nın DLL dosyası kilitli kalır.
 
-## Running unit tests
+| Uç nokta | Açıklama |
+|---|---|
+| POST /api/auth/register, /api/auth/login | Kayıt / giriş (JWT döner) |
+| GET /api/auth/me | Profil: seviye, altın, kuşanılan eşyalar, **oyun başına** lig/kilit bilgisi (`games.jigsaw`, `games.sudoku`, `games.memory`) |
+| POST /api/matches | Maç sonucunu kaydet (oyun başına dereceli kuralları, XP, altın, lig puanı) |
+| GET /api/matches/mine?limit=15&game=jigsaw | Son maçlar (isteğe bağlı oyun filtresi) |
+| GET /api/matches/:id | Maç detayı (sadece katılımcılar) |
+| GET /api/matches/stats?game=jigsaw | İstatistikler ve en iyi süreler |
+| GET /api/leaderboard?game=jigsaw&mode=48, /rating?game=jigsaw, /xp | En hızlılar, oyunun lig sıralaması, XP sıralaması |
+| GET /api/shop, POST /api/shop/:id/buy, /:id/equip, /unequip/:type | Kozmetik market |
+| GET /api/shop/coins, POST /api/shop/coins/:id/purchase, GET /api/shop/purchases | Altın paketleri, satın alma, sipariş geçmişi |
 
-Run `ng test` to execute the unit tests via [Karma](https://karma-runner.github.io).
+**Kurallar** (sunucu: `src/users/progression.ts`):
+- Her oyunun **ayrı ligi** vardır (`user_ratings` tablosu). Herkes her oyunda 1000 puanla Bronz'dan başlar.
+- Bir oyunda dereceli, **o oyunda** 3 derecesiz maçtan sonra açılır.
+- Puzzle derecelisi 24/48/100/300 parça, resim rastgele; 4 kişilik maçta +30/+13/-3/-20 (büyük puzzle'da biraz daha fazla).
+- Herkes 100 altınla başlar.
 
-## Running end-to-end tests
+**Altın satın alma** (`src/shop/coin-packages.ts`): Her alım `purchases` tablosuna sipariş olarak yazılır.
+`ALLOW_DEV_PURCHASES=true` iken ödeme alınmadan tamamlanır (provider `dev`). Steam sürümünde bu bayrak kapatılacak ve
+akış Steam mikro işlemlerine (InitTxn → Steam overlay onayı → FinalizeTxn) bağlanacak; altın ancak FinalizeTxn başarılı olunca eklenecek.
 
-Run `ng e2e` to execute the end-to-end tests via a platform of your choice. To use this command, you need to first add a package that implements end-to-end testing capabilities.
+## Yapı
 
-## Further help
+```
+src/app/
+  games/jigsaw/core/     Saf TS: seed'den kesim, dağıtım, isabet testi (ileride sunucu ile ortak)
+  games/jigsaw/render/   PixiJS motoru: atlas, kabartma, gölge, sürükle-bırak, gruplama, kamera, efektler
+  core/                  API istemcisi, oturum + authGuard, oyun kataloğu (games.ts), ses, botlar, resim temaları
+  pages/lobby            Lobi: oyun seçimi (her kartta o oyundaki lig)
+  pages/game             Oyun havuzu: Oyna / Sıralama / Rehber sekmeleri, oyuna özel rehber
+  pages/play             Puzzle maç ekranı
+  pages/profile, match, market, auth
+```
 
-To get more help on the Angular CLI use `ng help` or go check out the [Angular CLI Overview and Command Reference](https://angular.io/cli) page.
+Kısayollar (Puzzle): **P** önizleme · **G** hayalet resim · **E** kenarları topla · **F** sığdır · fare tekerleği yakınlaştırma.
+
+## Yol haritası
+
+1. ✅ Tek oyunculu puzzle + bot rakipler
+2. ✅ Hesaplar, maç kaydı, XP, oyun başına lig, market, altın siparişleri (NestJS + Prisma + MySQL)
+3. Sudoku Düellosu ve Hafıza Kartları oyun motorları
+4. Gerçek zamanlı çok oyunculu: Colyseus + Redis, eşleştirme
+5. Electron + steamworks.js (Steam girişi, Steam mikro işlemleri, başarımlar, davet)
+6. Günlük bulmaca, hayalet yarış

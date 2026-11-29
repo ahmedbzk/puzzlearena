@@ -1,0 +1,99 @@
+import { Type } from 'class-transformer';
+import { GAME_IDS, GameId } from '../users/progression';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsBoolean,
+  IsDateString,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Length,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+export class StandingDto {
+  @IsBoolean()
+  isPlayer: boolean;
+
+  @IsString()
+  @Length(1, 32)
+  name: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(0, 16)
+  avatar?: string;
+
+  /** ms since race start, null if the racer hadn't finished. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  finishedAt: number | null;
+
+  @IsNumber()
+  @Min(0)
+  @Max(1)
+  progress: number;
+}
+
+export class PlayStatsDto {
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  moves: number;
+
+  @IsBoolean()
+  previewUsed: boolean;
+
+  @IsBoolean()
+  ghostUsed: boolean;
+
+  @IsBoolean()
+  edgesUsed: boolean;
+}
+
+export class SubmitMatchDto {
+  @IsIn(GAME_IDS)
+  gameType: GameId;
+
+  @IsBoolean()
+  ranked: boolean;
+
+  @IsInt()
+  @Min(2)
+  @Max(5000)
+  mode: number;
+
+  @IsInt()
+  @Min(4)
+  @Max(5000)
+  pieceCount: number;
+
+  @IsInt()
+  @Min(0)
+  seed: number;
+
+  @IsString()
+  @Length(1, 32)
+  picture: string;
+
+  /** When the countdown ended (client clock, ISO 8601). */
+  @IsDateString()
+  startedAt: string;
+
+  @ValidateNested()
+  @Type(() => PlayStatsDto)
+  stats: PlayStatsDto;
+
+  /** Final order, best first. Exactly one entry is the player. */
+  @ValidateNested({ each: true })
+  @Type(() => StandingDto)
+  @ArrayMinSize(1)
+  @ArrayMaxSize(8)
+  standings: StandingDto[];
+}

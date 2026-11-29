@@ -1,0 +1,181 @@
+/* Full screen, no scrolling: intro on the left, form on the right. */
+.auth {
+  height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 460px) 420px;
+  justify-content: center;
+  align-items: center;
+  gap: 64px;
+  padding: 16px;
+}
+.intro { display: grid; gap: 14px; }
+.games {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-weight: 700;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+  }
+  span { font-size: 24px; }
+  small { margin-left: auto; font-size: 11px; color: #fde68a; font-weight: 800; }
+}
+
+.brand {
+  font-size: 44px;
+  font-weight: 800;
+  color: var(--text);
+  text-decoration: none;
+  span {
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+.card {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 20px;
+  padding: 22px;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+  animation: rise 0.45s ease-out both;
+}
+
+.tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 20px;
+  button {
+    position: relative;
+    z-index: 1;
+    border: none;
+    background: none;
+    padding: 10px;
+    font-weight: 700;
+    color: var(--text-dim);
+    transition: color 0.2s;
+    &.active { color: var(--text); }
+  }
+}
+.indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(124, 92, 255, 0.55), rgba(34, 211, 238, 0.45));
+  transition: transform 0.25s ease;
+  &.right { transform: translateX(100%); }
+}
+
+form {
+  display: grid;
+  gap: 14px;
+}
+label {
+  display: grid;
+  gap: 6px;
+  span { font-size: 13px; font-weight: 600; }
+  em { color: var(--text-dim); font-weight: 400; font-style: normal; }
+  small { font-size: 11px; color: var(--text-dim); }
+}
+input {
+  font: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 12px 14px;
+  outline: none;
+  user-select: text;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  &:focus {
+    border-color: var(--accent-2);
+    box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.2);
+  }
+}
+
+.avatar-picker > span { font-size: 13px; font-weight: 600; }
+.avatars {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4px;
+  margin-top: 6px;
+  button {
+    font-size: 20px;
+    padding: 5px 0;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.05);
+    transition: transform 0.15s, background 0.2s;
+    &:hover { transform: scale(1.1); }
+    &.selected {
+      border-color: var(--accent-2);
+      background: rgba(34, 211, 238, 0.18);
+    }
+  }
+}
+
+.error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(244, 63, 94, 0.15);
+  border: 1px solid rgba(244, 63, 94, 0.4);
+  color: #fecdd3;
+  font-size: 13px;
+}
+
+.primary {
+  margin-top: 4px;
+  border: none;
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 16px;
+  font-weight: 800;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: 0 10px 28px rgba(124, 92, 255, 0.45);
+  transition: filter 0.2s, transform 0.15s;
+  &:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+  &:disabled { opacity: 0.45; cursor: not-allowed; }
+}
+
+.slogan {
+  margin: -6px 0 0;
+  font-size: 18px;
+  color: var(--text-dim);
+}
+
+.footnote {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+@media (max-width: 900px) {
+  .auth { grid-template-columns: minmax(0, 420px); gap: 16px; }
+  .intro .games, .intro .footnote { display: none; }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}

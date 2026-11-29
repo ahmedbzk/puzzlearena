@@ -1,0 +1,77 @@
+<!-- Match type -->
+<div class="row">
+  <div class="segmented">
+    <button [class.active]="!ranked()" (click)="setMatchType('unranked')">🎯 Derecesiz</button>
+    <button [class.active]="ranked()" [class.locked]="rankedLocked()" (click)="setMatchType('ranked')">
+      {{ rankedLocked() ? '🔒' : '🏆' }} Dereceli
+      @if (rankedLocked() && game(); as g) {
+        <span class="lock-count">{{ g.unrankedPlayed }}/{{ g.unrankedRequired }}</span>
+      }
+    </button>
+  </div>
+  <p class="explain">
+    @if (ranked()) {
+      Puzzle lig puanın değişir. Resim rastgele seçilir.
+    } @else if (rankedLocked()) {
+      Pratik maç. Dereceli için {{ (game()?.unrankedRequired ?? 3) - (game()?.unrankedPlayed ?? 0) }} derecesiz maç daha oyna.
+    } @else {
+      Pratik maç: XP ve altın kazanırsın, lig puanın değişmez.
+    }
+  </p>
+</div>
+
+<!-- Mode -->
+<div class="modes">
+  @for (mode of modes; track mode.pieces) {
+    <button
+      class="mode"
+      [class.selected]="selectedMode() === mode"
+      [class.disabled]="ranked() && !mode.rankedAllowed"
+      [attr.data-tier]="mode.tier"
+      (click)="selectMode(mode)"
+      [title]="ranked() && !mode.rankedAllowed ? 'Derecelide yok' : mode.hint"
+    >
+      <span class="count">{{ mode.pieces }}</span>
+      <span class="name">{{ mode.name }} · {{ mode.hint }}</span>
+    </button>
+  }
+</div>
+
+<!-- Picture (fills the remaining height) -->
+@if (ranked()) {
+  <div class="ranked-picture">
+    <span>🎲</span>
+    <strong>Resim maç başlayınca rastgele seçilir</strong>
+    <small>Herkes aynı resmi ilk kez görür, kimse önceden ezberleyemez.</small>
+  </div>
+} @else {
+  <div class="pictures">
+    @for (theme of themes(); track theme.id) {
+      <button class="picture" [class.selected]="selectedPicture() === theme.id" (click)="selectedPicture.set(theme.id)">
+        <img [src]="theme.preview" [alt]="theme.name" />
+        <span class="picture-name">{{ theme.name }}</span>
+      </button>
+    }
+    <label class="picture upload" [class.selected]="selectedPicture() === 'custom'">
+      <input type="file" accept="image/*" (change)="onFile($event)" hidden />
+      @if (setup.customImageUrl(); as url) {
+        <img [src]="url" alt="Kendi resmin" />
+      } @else {
+        <span class="upload-icon">＋</span>
+      }
+      <span class="picture-name">Kendi resmin</span>
+    </label>
+    <button class="shuffle" (click)="shufflePreviews()" title="Yeni resimler üret">🎲</button>
+  </div>
+}
+
+<!-- Start -->
+<div class="start-bar" [class.is-ranked]="ranked()">
+  <div class="summary">
+    <strong>{{ selectedMode().pieces }} parça · {{ ranked() ? 'Dereceli' : 'Derecesiz' }}</strong>
+    <small>Sen + 3 rakip · aynı anda başlarsınız</small>
+  </div>
+  <button class="start" (click)="start()" [disabled]="!canStart()">
+    {{ ranked() ? 'Dereceli Maça Başla' : 'Yarışı Başlat' }} ▶
+  </button>
+</div>

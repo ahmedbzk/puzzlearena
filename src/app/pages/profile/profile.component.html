@@ -1,0 +1,116 @@
+@if (auth.user(); as u) {
+  <!-- ============================================================ LEFT -->
+  <aside class="left">
+    <section class="panel card">
+      <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="84" />
+      <h1>{{ u.username }}</h1>
+      <p class="since">Üyelik: {{ dateTime(u.createdAt) }}</p>
+      <div class="level">
+        <span class="lvl">Seviye {{ u.level }}</span>
+        <div class="bar"><div [style.width.%]="auth.levelProgress() * 100"></div></div>
+        <small>{{ u.xp - u.levelStartXp }}/{{ u.nextLevelXp - u.levelStartXp }} XP</small>
+      </div>
+      @if (stats(); as s) {
+        <div class="mini-stats">
+          <div><strong>{{ s.played }}</strong><small>Maç</small></div>
+          <div><strong>{{ s.wins }}</strong><small>Galibiyet</small></div>
+          <div><strong>%{{ winRate() }}</strong><small>Kazanma</small></div>
+          <div><strong>{{ duration(s.totalPlayMs) }}</strong><small>Süre</small></div>
+        </div>
+      }
+      <div class="actions">
+        <a class="btn gold" routerLink="/market" [queryParams]="{ tab: 'coins' }">🪙 {{ u.coins }} · Altın Al</a>
+        <button class="btn danger" (click)="logout()">⏻ Çıkış</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3 class="panel-title">🏆 Liglerin</h3>
+      <div class="leagues">
+        @for (g of games; track g.id) {
+          @if (u.games[g.id]; as r) {
+            <a class="league" [routerLink]="['/siralama', g.id]" [style.--c]="tier(r.tier).color">
+              <span class="l-game">{{ g.icon }}</span>
+              <div class="l-body">
+                <strong>{{ g.short }}</strong>
+                <small>{{ r.rankedUnlocked ? r.rankedPlayed + ' dereceli maç' : '🔒 Dereceli ' + r.unrankedPlayed + '/' + r.unrankedRequired }}</small>
+              </div>
+              <span class="l-tier">{{ tier(r.tier).icon }} {{ r.rating }}</span>
+            </a>
+          }
+        }
+      </div>
+    </section>
+
+  </aside>
+
+  <!-- ============================================================ RIGHT -->
+  <section class="panel history">
+    <h3 class="panel-title">
+      📜 Son 15 maç
+      <span class="chips">
+        <button [class.active]="filter() === null" (click)="setFilter(null)">Tümü</button>
+        @for (g of games; track g.id) {
+          <button [class.active]="filter() === g.id" (click)="setFilter(g.id)">{{ g.icon }} {{ g.short }}</button>
+        }
+      </span>
+    </h3>
+
+    <div class="records">
+      <span class="rec-label">⏱ Puzzle rekorların</span>
+      @for (mode of modes; track mode.pieces) {
+        <div class="rec">
+          <small>{{ mode.pieces }}</small>
+          <strong>{{ jigsawBest()?.bestByMode?.[mode.pieces] ? format(jigsawBest()!.bestByMode[mode.pieces]) : '–' }}</strong>
+        </div>
+      }
+    </div>
+
+    <div class="scroll table-box">
+      @if (history(); as list) {
+        @if (list.length === 0) {
+          <p class="empty-note">Bu filtrede maç yok. <a routerLink="/">Lobiden bir oyun seç!</a></p>
+        } @else {
+          <table>
+            <thead>
+              <tr>
+                <th>Tarih / Saat</th>
+                <th>Oyun</th>
+                <th>Tür</th>
+                <th>Sıra</th>
+                <th>Süre</th>
+                <th>Kazanan</th>
+                <th>XP</th>
+                <th>Altın</th>
+                <th>Lig</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of list; track m.matchId) {
+                <tr (click)="open(m)" title="Maç detayını aç">
+                  <td class="date">{{ dateTime(m.startedAt) }}</td>
+                  <td>{{ gameOf(m.gameType)?.icon }} {{ m.pieceCount }} parça</td>
+                  <td><span class="type" [class.ranked]="m.ranked">{{ m.ranked ? 'Dereceli' : 'Derecesiz' }}</span></td>
+                  <td class="place">{{ medal(m.placement) }}<small>/{{ m.playerCount }}</small></td>
+                  <td class="num">{{ m.finishTimeMs !== null ? format(m.finishTimeMs) : '%' + (m.progress * 100).toFixed(0) }}</td>
+                  <td>{{ m.winnerName ?? '-' }}</td>
+                  <td class="num xp">+{{ m.xpGained }}</td>
+                  <td class="num gold">+{{ m.coinsGained }}</td>
+                  <td class="num">
+                    @if (m.ratingChange !== null) {
+                      <span [class.up]="m.ratingChange > 0" [class.down]="m.ratingChange < 0">
+                        {{ m.ratingChange > 0 ? '+' : '' }}{{ m.ratingChange }}
+                      </span>
+                    } @else {
+                      <span class="muted">–</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      }
+    </div>
+  </section>
+}

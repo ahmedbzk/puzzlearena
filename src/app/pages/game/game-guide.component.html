@@ -1,0 +1,296 @@
+<div class="layout" [style.--a]="game.accent">
+  <nav class="toc">
+    <h3>{{ game.icon }} {{ game.short }} Rehberi</h3>
+    @for (s of sections; track s.id) {
+      <button [class.active]="active() === s.id" (click)="scrollTo(s.id)">{{ s.icon }} {{ s.title }}</button>
+    }
+  </nav>
+
+  <article class="content" #content (scroll)="onScroll()">
+    @if (!game.available) {
+      <div class="callout warn">
+        <strong>🚧 {{ game.name }} henüz geliştiriliyor.</strong>
+        Aşağıdaki kurallar oyunun planlanan hâlidir; çıkışta küçük değişiklikler olabilir.
+      </div>
+    }
+
+    <!-- ================================================================ JIGSAW -->
+    @if (game.id === 'jigsaw') {
+      <section id="g-amac">
+        <h1>🎯 Puzzle Yarışı'nın amacı</h1>
+        <p class="lead">
+          Rakiplerinle <strong>aynı anda</strong> ve <strong>aynı bulmacayı</strong> çözersin. Herkesin önünde aynı resim, aynı kesim ve aynı
+          başlangıç dağılımı vardır. Dağınık parçaları birleştirip resmi herkesten önce tamamlayan kazanır.
+        </p>
+        <div class="cards three">
+          <div class="card"><span>⏱️</span><strong>Aynı anda başla</strong><small>3-2-1 geri sayımıyla herkes aynı saniyede başlar.</small></div>
+          <div class="card"><span>📊</span><strong>Canlı takip et</strong><small>Rakiplerinin yüzde kaçta olduğunu anlık görürsün.</small></div>
+          <div class="card"><span>🏅</span><strong>Ödülünü al</strong><small>Sıralamana göre XP, altın ve Puzzle lig puanı kazanırsın.</small></div>
+        </div>
+      </section>
+
+      <section id="g-nasil">
+        <h2>🧩 Adım adım oynanış</h2>
+        <ol class="steps">
+          <li><span>1</span><div><strong>Maç tipini ve modu seç</strong><small>Derecesiz ya da dereceli; 24'ten 1000 parçaya kadar.</small></div></li>
+          <li><span>2</span><div><strong>Geri sayımı bekle</strong><small>Parçalar masaya dağılır; 3-2-1 sonra süre başlar.</small></div></li>
+          <li><span>3</span><div><strong>Parçaları birleştir</strong><small>Doğru komşuya yaklaştırdığın parça "tık" diye yapışır ve birlikte hareket eder.</small></div></li>
+          <li><span>4</span><div><strong>Tahtaya yerleştir</strong><small>Ortadaki çerçeve resmin gerçek yeridir. Doğru yere bırakılan parçalar kilitlenir.</small></div></li>
+          <li><span>5</span><div><strong>Bitir!</strong><small>Tüm parçalar birleştiğinde süren durur ve sıralaman belirlenir.</small></div></li>
+        </ol>
+        <div class="callout info">
+          <strong>İlerleme nasıl hesaplanır?</strong> Her başarılı birleşme ilerlemeni artırır. 100 parçalık bir puzzle'da 99 birleşme vardır;
+          tahtanın dışında grup kurmak da ilerleme sayılır.
+        </div>
+      </section>
+
+      <section id="g-kontroller">
+        <h2>🖱️ Kontroller</h2>
+        <table class="keys">
+          <tbody>
+            <tr><td><kbd>Sol tık</kbd> + sürükle</td><td>Parçayı veya grubu taşı</td></tr>
+            <tr><td>Boş alanda sürükle</td><td>Masayı kaydır</td></tr>
+            <tr><td><kbd>Fare tekerleği</kbd></td><td>Yakınlaş / uzaklaş (imlecin olduğu yere)</td></tr>
+            <tr><td><kbd>P</kbd></td><td>Önizleme resmini aç / kapat</td></tr>
+            <tr><td><kbd>G</kbd></td><td>Tahtada silik "hayalet" resim</td></tr>
+            <tr><td><kbd>E</kbd></td><td>Kenar parçalarını tahtanın üstüne topla</td></tr>
+            <tr><td><kbd>F</kbd></td><td>Kamerayı tüm masayı gösterecek şekilde sığdır</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="g-yardimcilar">
+        <h2>🧰 Yardımcı araçlar</h2>
+        <div class="cards three">
+          <div class="card"><span>🖼️</span><strong>Önizleme</strong><small>Tamamlanmış resmin küçük bir kopyası.</small></div>
+          <div class="card"><span>👻</span><strong>Hayalet</strong><small>Tahtanın içinde resmin silik izi belirir.</small></div>
+          <div class="card"><span>🧱</span><strong>Kenarlar</strong><small>Düz kenarlı parçaları tek tıkla bir araya toplar.</small></div>
+        </div>
+        <p class="note">Yardımcılar ceza getirmez, ama maç detayında hangilerini kullandığın kayıt altına alınır.</p>
+      </section>
+
+      <section id="g-modlar">
+        <h2>📏 Modlar</h2>
+        <table class="data">
+          <thead><tr><th>Parça</th><th>Mod</th><th>Tahmini süre</th><th>Dereceli</th></tr></thead>
+          <tbody>
+            @for (m of modes; track m.pieces) {
+              <tr><td><strong>{{ m.pieces }}</strong></td><td>{{ m.name }}</td><td>{{ m.hint }}</td><td>{{ m.rankedAllowed ? '✅ Var' : '— Sadece derecesiz' }}</td></tr>
+            }
+          </tbody>
+        </table>
+        <p class="note">Parça sayısı resmin oranına göre birkaç adet değişebilir (ör. 100 yerine 99).</p>
+      </section>
+
+      <section id="g-ipuclari">
+        <h2>💡 İpuçları</h2>
+        <ol class="tips">
+          <li><strong>Önce kenarlar.</strong> <kbd>E</kbd> ile kenarları topla, çerçeveyi kur.</li>
+          <li><strong>Renge göre grupla.</strong> Gökyüzü, dağlar, binalar… benzer renkleri ayrı köşelerde topla.</li>
+          <li><strong>Belirgin detaylardan başla.</strong> Güneş, ay, tabela gibi ayırt edici yerler en kolay eşleşir.</li>
+          <li><strong>Grupları taşı.</strong> Dışarıda kurduğun gruplar da ilerleme sayılır; sonra tek hamlede yerine bırak.</li>
+          <li><strong>Yakınlaş.</strong> Büyük modlarda tekerlekle yakınlaş, <kbd>F</kbd> ile genel görünüme dön.</li>
+        </ol>
+      </section>
+    }
+
+    <!-- ================================================================ SUDOKU -->
+    @if (game.id === 'sudoku') {
+      <section id="g-amac">
+        <h1>🎯 Sudoku Düellosu'nun amacı</h1>
+        <p class="lead">
+          Rakiplerinle <strong>aynı sudoku tahtasını</strong> aynı anda çözersin. Tahtayı hatasız ve en hızlı dolduran kazanır.
+          Hız önemli ama dikkat daha önemli: her yanlış rakam süreni uzatır.
+        </p>
+      </section>
+
+      <section id="g-kurallar">
+        <h2>📐 Sudoku kuralları</h2>
+        <div class="sudoku-demo">
+          @for (row of [[5,3,0,0,7,0,0,0,0],[6,0,0,1,9,5,0,0,0],[0,9,8,0,0,0,0,6,0]]; track $index) {
+            @for (n of row; track $index) {
+              <span [class.given]="n">{{ n || '' }}</span>
+            }
+          }
+        </div>
+        <ul class="plain">
+          <li>Tahta 9×9 hücreden ve 9 adet 3×3 kutudan oluşur.</li>
+          <li>Her <strong>satırda</strong>, her <strong>sütunda</strong> ve her <strong>3×3 kutuda</strong> 1'den 9'a kadar rakamlar birer kez yer almalıdır.</li>
+          <li>Başlangıçta verilen rakamlar değiştirilemez.</li>
+          <li>Her bulmacanın tek bir doğru çözümü vardır; tahmin etmeden, mantıkla çözülebilir.</li>
+        </ul>
+      </section>
+
+      <section id="g-duello">
+        <h2>⚔️ Düello nasıl işler?</h2>
+        <ol class="steps">
+          <li><span>1</span><div><strong>Aynı tahta</strong><small>Herkes aynı seed'den üretilen aynı bulmacayı alır.</small></div></li>
+          <li><span>2</span><div><strong>Canlı ilerleme</strong><small>Rakiplerinin doldurduğu doğru hücre yüzdesini görürsün (rakamları değil!).</small></div></li>
+          <li><span>3</span><div><strong>Hata cezası</strong><small>Yanlış rakam girersen +10 saniye ceza eklenir ve hücre kırmızı yanar.</small></div></li>
+          <li><span>4</span><div><strong>Bitiş</strong><small>İlk tamamen doğru çözen kazanır; diğerleri doğru hücre oranına göre sıralanır.</small></div></li>
+        </ol>
+        <table class="keys">
+          <tbody>
+            <tr><td><kbd>1</kbd> – <kbd>9</kbd></td><td>Seçili hücreye rakam yaz</td></tr>
+            <tr><td><kbd>N</kbd></td><td>Not modu (küçük aday rakamlar)</td></tr>
+            <tr><td><kbd>Ok tuşları</kbd></td><td>Hücreler arasında gezin</td></tr>
+            <tr><td><kbd>Del</kbd></td><td>Hücreyi temizle</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="g-zorluk">
+        <h2>📏 Zorluk seviyeleri</h2>
+        <table class="data">
+          <thead><tr><th>Seviye</th><th>Verilen rakam</th><th>Tahmini süre</th><th>Dereceli</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Kolay</strong></td><td>36 – 40</td><td>~5 dk</td><td>✅ Var</td></tr>
+            <tr><td><strong>Orta</strong></td><td>30 – 35</td><td>~10 dk</td><td>✅ Var</td></tr>
+            <tr><td><strong>Zor</strong></td><td>26 – 29</td><td>~20 dk</td><td>✅ Var</td></tr>
+            <tr><td><strong>Uzman</strong></td><td>22 – 25</td><td>~35 dk</td><td>— Sadece derecesiz</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="g-ipuclari">
+        <h2>💡 İpuçları</h2>
+        <ol class="tips">
+          <li><strong>Tek aday.</strong> Bir hücreye sadece tek rakam sığıyorsa hemen yaz.</li>
+          <li><strong>Gizli tekli.</strong> Bir rakam bir satır/sütun/kutuda sadece tek yere gidebiliyorsa oradır.</li>
+          <li><strong>Notları kullan.</strong> Zor tahtalarda adayları not modunda işaretle.</li>
+          <li><strong>Tahmin etme.</strong> Yanlış rakam +10 saniye; emin olmadığın yere yazma.</li>
+        </ol>
+      </section>
+    }
+
+    <!-- ================================================================ MEMORY -->
+    @if (game.id === 'memory') {
+      <section id="g-amac">
+        <h1>🎯 Hafıza Kartları'nın amacı</h1>
+        <p class="lead">
+          Kapalı kartların arasından <strong>aynı resmi taşıyan eşleri</strong> bul. Herkesin destesi aynı sırayla karıştırılır;
+          tüm eşleri ilk bulan kazanır.
+        </p>
+      </section>
+
+      <section id="g-kurallar">
+        <h2>🃏 Kurallar</h2>
+        <div class="memory-demo">
+          @for (c of ['🦊', '❔', '❔', '🐼', '❔', '🦊', '❔', '❔']; track $index) {
+            <span [class.open]="c !== '❔'">{{ c }}</span>
+          }
+        </div>
+        <ul class="plain">
+          <li>Her turda iki kart açarsın.</li>
+          <li>İki kart aynıysa <strong>açık kalır</strong> ve eşleşme sayılır.</li>
+          <li>Farklıysa kısa süre sonra <strong>tekrar kapanır</strong>; yerlerini aklında tutmalısın.</li>
+          <li>Tüm eşleri bulduğunda süren durur.</li>
+        </ul>
+      </section>
+
+      <section id="g-duello">
+        <h2>⚔️ Yarış nasıl işler?</h2>
+        <ol class="steps">
+          <li><span>1</span><div><strong>Aynı deste</strong><small>Herkes aynı seed ile karıştırılmış aynı desteyi oynar.</small></div></li>
+          <li><span>2</span><div><strong>Canlı ilerleme</strong><small>Rakiplerinin kaç eş bulduğunu anlık görürsün.</small></div></li>
+          <li><span>3</span><div><strong>Bitiş</strong><small>Tüm eşleri ilk bulan kazanır; beraberlikte daha az hamle yapan önde.</small></div></li>
+        </ol>
+      </section>
+
+      <section id="g-zorluk">
+        <h2>📏 Deste boyutları</h2>
+        <table class="data">
+          <thead><tr><th>Kart</th><th>Eş</th><th>Tahmini süre</th><th>Dereceli</th></tr></thead>
+          <tbody>
+            <tr><td><strong>16</strong></td><td>8</td><td>~1 dk</td><td>✅ Var</td></tr>
+            <tr><td><strong>24</strong></td><td>12</td><td>~2 dk</td><td>✅ Var</td></tr>
+            <tr><td><strong>36</strong></td><td>18</td><td>~4 dk</td><td>✅ Var</td></tr>
+            <tr><td><strong>64</strong></td><td>32</td><td>~8 dk</td><td>— Sadece derecesiz</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="g-ipuclari">
+        <h2>💡 İpuçları</h2>
+        <ol class="tips">
+          <li><strong>Sistemli aç.</strong> Kartları satır satır aç, rastgele değil.</li>
+          <li><strong>Bölgelere ayır.</strong> Masayı köşeler, kenarlar ve orta olarak aklında grupla.</li>
+          <li><strong>İlk kartı bilinenle eşle.</strong> Açtığın kartın eşini daha önce gördüysen hemen onu aç.</li>
+        </ol>
+      </section>
+    }
+
+    <!-- ================================================================ COMMON -->
+    <section id="g-dereceli">
+      <h2>🏆 Dereceli & Derecesiz</h2>
+      <div class="compare">
+        <div class="col">
+          <h3>🎯 Derecesiz</h3>
+          <ul>
+            <li>{{ game.short }} lig puanın <strong>değişmez</strong></li>
+            <li>XP ve altın kazanırsın</li>
+            <li>Tüm modlar açık</li>
+          </ul>
+        </div>
+        <div class="col ranked">
+          <h3>🏆 Dereceli</h3>
+          <ul>
+            <li>{{ game.short }} lig puanını <strong>kazanır ya da kaybedersin</strong></li>
+            <li>+%25 XP ve +%50 altın bonusu</li>
+            <li>Uzun modlar derecelide yoktur</li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout warn">
+        <strong>🔒 Yeni oyuncu kuralı:</strong> Her oyunda dereceli açılmadan önce <strong>o oyunda 3 derecesiz maç</strong> oynaman gerekir.
+        Başka bir oyunda oynadığın maçlar sayılmaz.
+      </div>
+      <div class="callout info">
+        <strong>Her oyunun ligi ayrıdır.</strong> Puzzle'da Elmas olsan bile {{ game.short === 'Puzzle' ? 'Sudoku' : game.short }} ligine
+        1000 puanla, Bronz'dan başlarsın. Böylece her ligde gerçekten o oyunda iyi olanlar yükselir.
+      </div>
+      <table class="data">
+        <thead><tr><th>Sıra (4 oyuncu)</th><th>XP / altın payı</th><th>Lig puanı</th></tr></thead>
+        <tbody>
+          @for (r of rewards; track r.place) {
+            <tr><td>{{ r.place }}</td><td>{{ r.share }}</td><td [class.up]="r.rating.startsWith('+')" [class.down]="r.rating.startsWith('-')">{{ r.rating }}</td></tr>
+          }
+        </tbody>
+      </table>
+      <p class="note">Uzun maçlarda puan değişimi biraz daha yüksektir. Lig puanı 0'ın altına düşmez.</p>
+    </section>
+
+    <section id="g-lig">
+      <h2>💎 Lig kademeleri</h2>
+      <p>Herkes her oyunda <strong>1000 puanla</strong> Bronz ligde başlar.</p>
+      <div class="tier-row">
+        @for (t of tiers; track t.name) {
+          <div class="tier" [style.--c]="tier(t.name).color">
+            <span>{{ tier(t.name).icon }}</span>
+            <strong>{{ t.name }}</strong>
+            <small>{{ t.range }}</small>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section id="g-odul">
+      <h2>🪙 XP, seviye ve altın</h2>
+      <div class="cards three">
+        <div class="card"><span>⭐</span><strong>XP</strong><small>Tüm oyunlardan kazanılır, hesap seviyeni yükseltir. Hiç azalmaz.</small></div>
+        <div class="card"><span>📈</span><strong>Seviye</strong><small>Seviye 2: 100 XP, seviye 3: 300 XP, seviye 4: 600 XP…</small></div>
+        <div class="card"><span>🪙</span><strong>Altın</strong><small>Maçlardan kazanılır ya da marketten satın alınır; kozmetik eşyalarda harcanır.</small></div>
+      </div>
+      <p class="note"><a routerLink="/market">Markete git →</a></p>
+    </section>
+
+    <section id="g-adil">
+      <h2>⚖️ Adil oyun</h2>
+      <p>
+        Her maçın bir <strong>seed</strong> numarası vardır; bu numara bulmacayı belirler ve maçtaki herkes aynı seed'i kullanır.
+        İnsan eliyle imkânsız derecede hızlı sonuçlar sunucu tarafından reddedilir. Marketteki eşyalar sadece görünüşü değiştirir;
+        oyunda avantaj satın alınamaz.
+      </p>
+    </section>
+  </article>
+</div>

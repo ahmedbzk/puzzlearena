@@ -1,0 +1,40 @@
+<header class="head">
+  <div>
+    <h1>{{ learn() ? '📘 Hangi oyunu öğrenmek istiyorsun?' : '🎮 Hangi oyunu oynamak istiyorsun?' }}</h1>
+    <p>{{ learn() ? 'Oyunu seç, kurallarını ve ipuçlarını adım adım öğren.' : 'Her oyunun kendi ligi var; bir oyundaki derecen diğerlerini etkilemez.' }}</p>
+  </div>
+</header>
+
+<section class="games">
+  @for (g of games; track g.id; let i = $index) {
+    <button class="game" [class.soon]="!g.available" [style.--g]="g.gradient" [style.--a]="g.accent" [style.animation-delay.ms]="i * 80" (click)="choose(g)">
+      <div class="art">
+        <span class="glyph g1">{{ g.glyphs[0] }}</span>
+        <span class="glyph g2">{{ g.glyphs[1] }}</span>
+        <span class="big-icon">{{ g.icon }}</span>
+        @if (!g.available) {
+          <span class="ribbon">Yakında</span>
+        }
+      </div>
+      <div class="body">
+        <h2>{{ g.name }}</h2>
+        <p>{{ g.tagline }}</p>
+        @if (auth.user()?.games?.[g.id]; as r) {
+          <div class="league" [style.--c]="tier(r.tier).color">
+            {{ tier(r.tier).icon }} {{ r.tier }} · {{ r.rating }}
+            @if (!r.rankedUnlocked) {
+              <small>🔒 Dereceli {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
+            }
+          </div>
+        }
+        <span class="cta">
+          @if (learn()) {
+            📘 Kuralları öğren
+          } @else {
+            {{ g.available ? '▶ Oyna' : '👀 İncele' }}
+          }
+        </span>
+      </div>
+    </button>
+  }
+</section>

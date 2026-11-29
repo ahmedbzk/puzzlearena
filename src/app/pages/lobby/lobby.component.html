@@ -1,0 +1,105 @@
+@if (auth.user(); as u) {
+  <!-- ============================================================ TOP HUD -->
+  <header class="top">
+    <button class="profile-card" (click)="go('/profil')" title="Profil">
+      <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="46" />
+      <span class="pc-text">
+        <strong>{{ u.username }}</strong>
+        <span class="pc-level">
+          <b>{{ u.level }}</b>
+          <span class="pc-bar"><span [style.width.%]="auth.levelProgress() * 100"></span></span>
+        </span>
+      </span>
+    </button>
+
+    <div class="brand"><app-logo [size]="40" /></div>
+
+    <div class="currencies">
+      <button class="chip coins" (click)="go('/market', { tab: 'coins' })" title="Altın satın al">
+        <span class="c-icon">🪙</span> {{ u.coins }} <span class="plus">+</span>
+      </button>
+      <div class="menu-wrap">
+        <button class="hud-btn" (click)="menuOpen.set(!menuOpen())" title="Menü">☰</button>
+        @if (menuOpen()) {
+          <div class="menu" (click)="$event.stopPropagation()">
+            <button (click)="go('/profil')">👤 Profil</button>
+            <button (click)="go('/market')">🛒 Market</button>
+            <button (click)="go('/oyunlar', { hedef: 'egitim' })">📘 Eğitim</button>
+            <hr />
+            <button class="danger" (click)="logout()">⏻ Çıkış Yap</button>
+          </div>
+        }
+      </div>
+    </div>
+  </header>
+
+  <!-- ============================================================ LEFT SIDE -->
+  <nav class="left">
+    <button class="tile shop" (click)="go('/market')">
+      <span class="t-icon">🛒</span>
+      <span class="t-label">Market</span>
+    </button>
+    <button class="tile learn" (click)="go('/oyunlar', { hedef: 'egitim' })">
+      <span class="t-icon">📘</span>
+      <span class="t-label">Eğitim</span>
+    </button>
+    <button class="tile profile" (click)="go('/profil')">
+      <span class="t-icon">👤</span>
+      <span class="t-label">Profil</span>
+    </button>
+  </nav>
+
+  <!-- ============================================================ CENTER STAGE -->
+  <section class="stage">
+    <div class="spot"></div>
+    <div class="hero">
+      <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="heroSize()" />
+    </div>
+    <div class="pedestal"></div>
+    <button class="wardrobe" (click)="go('/market')">
+      <span>🎨</span>
+      <span class="w-text"><strong>Görünümünü Değiştir</strong><small>Avatar, çerçeve ve masa → Market</small></span>
+    </button>
+  </section>
+
+  <!-- ============================================================ RIGHT SIDE: leagues -->
+  <aside class="right">
+    <h3 class="side-title">🏆 Liglerin</h3>
+    @for (g of games; track g.id) {
+      @if (u.games[g.id]; as r) {
+        <button class="league" [style.--c]="tier(r.tier).color" (click)="go('/siralama/' + g.id)" [title]="g.name + ' sıralamasını aç'">
+          <span class="l-game">{{ g.icon }}</span>
+          <span class="l-body">
+            <small class="l-name">{{ g.short }}</small>
+            <strong>{{ tier(r.tier).icon }} {{ r.tier }} · {{ r.rating }}</strong>
+            @if (r.rankedUnlocked) {
+              <small class="l-rank">Sıralaman <b>#{{ r.rank }}</b></small>
+            } @else {
+              <small>🔒 Dereceli {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
+            }
+          </span>
+          <span class="l-go">›</span>
+        </button>
+      }
+    }
+  </aside>
+
+  <!-- ============================================================ BOTTOM -->
+  <footer class="bottom">
+    @if (selected.game(); as g) {
+      <button class="mode" [style.--g]="g.gradient" (click)="go('/oyunlar')" title="Oyunu değiştir">
+        <span class="m-icon">{{ g.icon }}</span>
+        <span class="m-text">
+          <small>Seçili oyun · değiştirmek için tıkla</small>
+          <strong>{{ g.name }}</strong>
+        </span>
+        <span class="m-swap">⇄</span>
+      </button>
+    }
+    <button class="play" (click)="play()">OYNA</button>
+  </footer>
+}
+
+@if (menuOpen()) {
+  <div class="backdrop" (click)="menuOpen.set(false)"></div>
+}

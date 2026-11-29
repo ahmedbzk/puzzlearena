@@ -1,0 +1,174 @@
+@if (game(); as g) {
+  <header class="head" [style.--g]="g.gradient">
+    <span class="icon">{{ g.icon }}</span>
+    <div class="title">
+      @switch (view()) {
+        @case ('ranking') {
+          <h1>{{ g.short }} Sıralaması</h1>
+          <p>Sadece {{ g.short }} ligi. Diğer oyunlardaki derecen burayı etkilemez.</p>
+        }
+        @case ('guide') {
+          <h1>{{ g.short }} Rehberi</h1>
+          <p>Kurallar, kontroller ve ipuçları.</p>
+        }
+        @default {
+          <h1>{{ g.name }}</h1>
+          <p>{{ g.tagline }}</p>
+        }
+      }
+    </div>
+
+    @if (rating(); as r) {
+      <div class="league" [style.--c]="tier(r.tier).color">
+        <span class="l-icon">{{ tier(r.tier).icon }}</span>
+        <div>
+          <strong>{{ r.tier }} · {{ r.rating }}</strong>
+          @if (r.rankedUnlocked) {
+            <small>Sıralaman #{{ r.rank }}</small>
+          } @else {
+            <small>🔒 Dereceli {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
+          }
+        </div>
+      </div>
+    }
+  </header>
+
+  <!-- ============================================================ PLAY (after OYNA) -->
+  @if (view() === 'play') {
+    <div class="body play">
+      @if (g.id === 'jigsaw') {
+        <div class="left-col">
+          <app-jigsaw-setup />
+          <section class="panel keys">
+            <h3 class="panel-title">⌨️ Maçta işine yarayacaklar</h3>
+            <div class="key-list">
+              <span><kbd>P</kbd> Önizleme</span>
+              <span><kbd>G</kbd> Hayalet resim</span>
+              <span><kbd>E</kbd> Kenarları topla</span>
+              <span><kbd>F</kbd> Tümünü göster</span>
+              <span><kbd>Tekerlek</kbd> Yakınlaş</span>
+            </div>
+            <p class="tip">💡 Önce kenarları topla ve çerçeveyi kur; iç parçalar çok daha hızlı yerine oturur.</p>
+          </section>
+        </div>
+      } @else {
+        <section class="coming" [style.--g]="g.gradient">
+          <span class="c-icon">{{ g.icon }}</span>
+          <h2>{{ g.name }} çok yakında!</h2>
+          <p>{{ g.description }}</p>
+          <p class="muted">Açıldığında herkes {{ g.short }} ligine 1000 puanla başlayacak.</p>
+          <button class="btn" (click)="openGuide()">📘 Kuralları öğren</button>
+        </section>
+      }
+
+      <aside class="panel side-recent">
+        <h3 class="panel-title">🕘 Son {{ g.short }} maçların</h3>
+        <div class="scroll">
+          @if (recent(); as list) {
+            @if (list.length === 0) {
+              <p class="empty-note">Bu oyunda henüz maçın yok.</p>
+            } @else {
+              <ul class="recent">
+                @for (m of list; track m.matchId) {
+                  <li (click)="openMatch(m.matchId)">
+                    <span class="place">{{ medal(m.placement) }}</span>
+                    <div class="r-body">
+                      <strong>{{ m.pieceCount }} parça · {{ m.ranked ? 'Dereceli' : 'Derecesiz' }}</strong>
+                      <small>{{ dateTime(m.startedAt) }}</small>
+                    </div>
+                    @if (m.ratingChange !== null) {
+                      <span class="delta" [class.up]="m.ratingChange > 0" [class.down]="m.ratingChange < 0">
+                        {{ m.ratingChange > 0 ? '+' : '' }}{{ m.ratingChange }}
+                      </span>
+                    } @else {
+                      <span class="delta xp">+{{ m.xpGained }} XP</span>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          }
+        </div>
+      </aside>
+    </div>
+  }
+
+  <!-- ============================================================ RANKING (from the lobby) -->
+  @if (view() === 'ranking') {
+    <div class="body ranks">
+      <section class="panel col">
+        <h3 class="panel-title">🏆 {{ g.short }} lig sıralaması</h3>
+        <div class="scroll">
+          @if (ladder(); as rows) {
+            @if (rows.length === 0) {
+              <p class="empty-note">Bu ligde henüz derece alan yok. İlk sen ol!</p>
+            } @else {
+              <table>
+                <thead><tr><th>#</th><th>Oyuncu</th><th>Lig</th><th>Puan</th><th>Dereceli maç</th></tr></thead>
+                <tbody>
+                  @for (r of rows; track r.userId) {
+                    <tr [class.me]="r.userId === auth.user()?.id">
+                      <td class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</td>
+                      <td><span class="av">{{ r.avatar }}</span> {{ r.username }}</td>
+                      <td [style.color]="tier(r.tier).color">{{ tier(r.tier).icon }} {{ r.tier }}</td>
+                      <td class="num">{{ r.rating }}</td>
+                      <td class="num">{{ r.rankedPlayed }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          }
+        </div>
+      </section>
+
+      @if (g.id === 'jigsaw') {
+        <section class="panel col">
+          <h3 class="panel-title">⏱ En hızlılar</h3>
+          <div class="mode-chips">
+            @for (m of modes; track m.pieces) {
+              <button [class.active]="fastestMode() === m.pieces" (click)="setFastestMode(m.pieces)">{{ m.pieces }}</button>
+            }
+          </div>
+          <div class="scroll">
+            @if (fastest(); as rows) {
+              @if (rows.length === 0) {
+                <p class="empty-note">Bu modda henüz kimse bitirmedi.</p>
+              } @else {
+                <ol class="rows">
+                  @for (r of rows; track r.userId) {
+                    <li [class.me]="r.userId === auth.user()?.id">
+                      <span class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</span>
+                      <span class="av">{{ r.avatar }}</span>
+                      <span class="name">{{ r.username }}</span>
+                      <span class="val">{{ format(r.bestMs) }}</span>
+                    </li>
+                  }
+                </ol>
+              }
+            }
+          </div>
+        </section>
+      }
+
+      <section class="panel col">
+        <h3 class="panel-title">📊 Senin {{ g.short }} istatistiklerin</h3>
+        @if (stats(); as s) {
+          <div class="tiles">
+            <div><small>Maç</small><strong>{{ s.played }}</strong></div>
+            <div><small>Galibiyet</small><strong>{{ s.wins }}</strong></div>
+            <div><small>Kazanma</small><strong>%{{ winRate() }}</strong></div>
+            <div><small>Dereceli</small><strong>{{ s.rankedPlayed }}</strong></div>
+            <div><small>Podyum</small><strong>{{ s.podiums }}</strong></div>
+            <div><small>Süre</small><strong>{{ duration(s.totalPlayMs) }}</strong></div>
+          </div>
+        }
+      </section>
+    </div>
+  }
+
+  <!-- ============================================================ GUIDE (from the lobby's Eğitim) -->
+  @if (view() === 'guide') {
+    <app-game-guide class="body" [game]="g" />
+  }
+}

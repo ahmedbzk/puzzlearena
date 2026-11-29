@@ -1,0 +1,113 @@
+@if (error()) {
+  <p class="empty">{{ error() }}</p>
+} @else {
+@if (match(); as m) {
+  <section class="head">
+    <div class="thumb">
+      @if (picture(); as src) {
+        <img [src]="src" [alt]="pictureName(m.picture)" />
+      } @else {
+        <span>🖼️</span>
+      }
+    </div>
+    <div class="head-body">
+      <small>Maç #{{ m.id }}</small>
+      <h1>🧩 Puzzle Yarışı · {{ m.pieceCount }} parça</h1>
+      <div class="chips">
+        <span class="chip" [class.ranked]="m.ranked">{{ m.ranked ? '🏆 Dereceli' : '🎯 Derecesiz' }}</span>
+        <span class="chip">🖼️ {{ pictureName(m.picture) }}</span>
+        <span class="chip">👥 {{ m.playerCount }} oyuncu</span>
+        <span class="chip">🔑 Seed {{ m.seed }}</span>
+      </div>
+    </div>
+    @if (me(); as p) {
+      <div class="my-place">
+        <span class="big">{{ medal(p.placement) }}</span>
+        <strong>{{ p.placement }}. oldun</strong>
+      </div>
+    }
+  </section>
+
+  <section class="facts">
+    <div class="fact"><small>Başlangıç</small><strong>{{ dateTime(m.startedAt) }}</strong></div>
+    <div class="fact"><small>Bitiş</small><strong>{{ dateTime(m.endedAt) }}</strong></div>
+    <div class="fact"><small>Kazanan</small><strong>🏆 {{ m.winnerName ?? '-' }}</strong></div>
+    <div class="fact"><small>Kazananın süresi</small><strong>{{ m.durationMs !== null ? format(m.durationMs) : '-' }}</strong></div>
+    <div class="fact"><small>Maç uzunluğu</small><strong>{{ format(realDuration()) }}</strong></div>
+  </section>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>📊 Sonuç tablosu</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Sıra</th>
+            <th>Oyuncu</th>
+            <th>Süre / İlerleme</th>
+            <th>XP</th>
+            <th>Altın</th>
+            <th>Lig puanı</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of m.players; track p.placement) {
+            <tr [class.me]="p.isMe">
+              <td class="place">{{ medal(p.placement) }}</td>
+              <td>
+                <span class="av">{{ p.avatar || '🙂' }}</span>
+                {{ p.name }}
+                @if (p.isBot) {
+                  <span class="tag">bot</span>
+                }
+                @if (p.isMe) {
+                  <span class="tag me-tag">sen</span>
+                }
+              </td>
+              <td>
+                @if (p.finishTimeMs !== null) {
+                  <strong class="num">{{ format(p.finishTimeMs) }}</strong>
+                } @else {
+                  <div class="prog">
+                    <div class="bar"><div [style.width.%]="p.progress * 100"></div></div>
+                    <span>%{{ (p.progress * 100).toFixed(0) }} · bitirmedi</span>
+                  </div>
+                }
+              </td>
+              <td class="num">{{ p.isBot ? '-' : '+' + p.xpGained }}</td>
+              <td class="num">{{ p.isBot ? '-' : '+' + p.coinsGained }}</td>
+              <td class="num">
+                @if (p.ratingChange !== null) {
+                  <span [class.up]="p.ratingChange > 0" [class.down]="p.ratingChange < 0">
+                    {{ p.ratingBefore }} → {{ (p.ratingBefore ?? 0) + p.ratingChange }}
+                    ({{ p.ratingChange > 0 ? '+' : '' }}{{ p.ratingChange }})
+                  </span>
+                } @else {
+                  -
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    @if (me(); as p) {
+      <section class="panel mine">
+        <h2>🕹️ Senin oyunun</h2>
+        <ul>
+          <li><span>Hamle (parça tutma)</span><strong>{{ p.moves ?? '-' }}</strong></li>
+          <li><span>Önizleme kullandın mı?</span><strong>{{ p.previewUsed === null ? '-' : p.previewUsed ? 'Evet' : 'Hayır' }}</strong></li>
+          <li><span>Hayalet resim</span><strong>{{ p.ghostUsed === null ? '-' : p.ghostUsed ? 'Evet' : 'Hayır' }}</strong></li>
+          <li><span>Kenarları topla</span><strong>{{ p.edgesUsed === null ? '-' : p.edgesUsed ? 'Evet' : 'Hayır' }}</strong></li>
+          @if (p.moves && p.finishTimeMs) {
+            <li><span>Hamle başına süre</span><strong>{{ (p.finishTimeMs / p.moves / 1000).toFixed(1) }} sn</strong></li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+} @else {
+  <p class="empty">Maç yükleniyor…</p>
+}
+}

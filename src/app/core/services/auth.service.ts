@@ -1,0 +1,101 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { CanActivateFn, Router } from '@angular/router';
+import { Observable, tap } from 'rxjs';
+import { ApiService, AuthResponse, GameId, UserProfile, readToken, writeToken } from '../api/api.service';
+
+/**
+ * Current player session. There is no guest mode: every page needs an account.
+ * In the Steam build the account is created/signed in from the Steam ticket.
+ */
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private api = inject(ApiService);
+
+  readonly user = signal<UserProfile | null>(null);
+  readonly loggedIn = computed(() => this.user() !== null);
+  /** True while the stored token is being checked on startup. */
+  readonly restoring = signal(!!readToken());
+  private restore?: Promise<boolean>;
+
+  /** 0 … 1 progress inside the current level. */
+  readonly levelProgress = computed(() => {
+    const u = this.user();
+    if (!u) return 0;
+    return (u.xp - u.levelStartXp) / Math.max(1, u.nextLevelXp - u.levelStartXp);
+  });
+
+  constructor() {
+    if (readToken()) this.restore = this.loadProfile();
+  }
+
+  /** 0 … 1 progress towards the next league tier in one game (1 at the top tier). */
+  tierProgress(game: GameId): number {
+    const g = this.user()?.games[game];
+    if (!g || g.nextTierMin === null) return 1;
+    return Math.min(1, Math.max(0, (g.rating - g.tierMin) / (g.nextTierMin - g.tierMin)));
+  }
+
+  /** Resolves true when a valid session exists (waits for the startup check). */
+  ensureSession(): Promise<boolean> {
+    if (this.user()) return Promise.resolve(true);
+    if (!readToken()) return Promise.resolve(false);
+    this.restore ??= this.loadProfile();
+    return this.restore;
+  }
+
+  login(login: string, password: string): Observable<AuthResponse> {
+    return this.api.login({ login, password }).pipe(tap((res) => this.setSession(res)));
+  }
+
+  register(data: { username: string; password: string; email?: string; avatar?: string }): Observable<AuthResponse> {
+    return this.api.register(data).pipe(tap((res) => this.setSession(res)));
+  }
+
+  logout(): void {
+    writeToken(null);
+    this.restore = undefined;
+    this.user.set(null);
+  }
+
+  refresh(): void {
+    void this.loadProfile();
+  }
+
+  /** Replace the cached profile with a fresh copy from the server. */
+  setUser(user: UserProfile): void {
+    this.user.set(user);
+  }
+
+  private loadProfile(): Promise<boolean> {
+    return new Promise((resolve) => {
+      this.api.me().subscribe({
+        next: (u) => {
+          this.user.set(u);
+          this.restoring.set(false);
+          resolve(true);
+        },
+        error: (err: HttpErrorResponse) => {
+          // Only drop the session when the token is really invalid, not when the server is down.
+          if (err.status === 401 || err.status === 404) this.logout();
+          this.restoring.set(false);
+          resolve(false);
+        },
+      });
+    });
+  }
+
+  private setSession(res: AuthResponse): void {
+    writeToken(res.token);
+    this.user.set(res.user);
+    this.restoring.set(false);
+  }
+}
+
+/** Route guard: no account, no entry. Remembers where the player wanted to go. */
+export const authGuard: CanActivateFn = async (_route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (await auth.ensureSession()) return true;
+  return router.createUrlTree(['/giris'], { queryParams: { r: state.url } });
+};

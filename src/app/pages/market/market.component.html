@@ -1,0 +1,132 @@
+<aside class="sidebar">
+  <h1>🛒 Market</h1>
+  @if (auth.user(); as u) {
+    <div class="balance">
+      <small>Bakiyen</small>
+      <strong>🪙 {{ u.coins }}</strong>
+    </div>
+  }
+  <nav class="cats">
+    @for (t of tabs; track t.id) {
+      <button [class.active]="tab() === t.id" (click)="tab.set(t.id)">
+        <span class="c-icon">{{ t.icon }}</span>
+        <span class="c-text"><strong>{{ t.label }}</strong><small>{{ t.hint }}</small></span>
+      </button>
+    }
+  </nav>
+  <p class="side-note">Eşyalar sadece görünüşü değiştirir; oyunda avantaj sağlamaz.</p>
+</aside>
+
+<div class="content scroll">
+  @if (tab() === 'coins') {
+    @if (coinStore(); as store) {
+      @if (store.devPurchases) {
+        <div class="dev-note">
+          🧪 <strong>Test modu:</strong> Satın almalar gerçek ödeme alınmadan tamamlanır ve sipariş olarak kaydedilir.
+          Steam sürümünde ödeme Steam cüzdanıyla yapılacak.
+        </div>
+      }
+      <div class="packages">
+        @for (p of store.packages; track p.id; let i = $index) {
+          <article class="package" [class.featured]="!!p.badge" [style.--i]="i">
+            @if (p.badge) {
+              <span class="badge">{{ p.badge }}</span>
+            }
+            <div class="pile">
+              @for (c of piles[i < 4 ? i : 3]; track c) {
+                <span>🪙</span>
+              }
+            </div>
+            <strong class="p-name">{{ p.name }}</strong>
+            <span class="p-coins">{{ p.coins + p.bonus }}</span>
+            <small class="p-sub">
+              {{ p.coins }} altın
+              @if (p.bonus) {
+                <b>+{{ p.bonus }} bonus</b>
+              }
+            </small>
+            <button (click)="confirming.set(p)" [disabled]="busy() !== null">{{ price(p.priceCents) }}</button>
+          </article>
+        }
+      </div>
+      <p class="fine">Altın sadece kozmetik eşyalarda kullanılır, oyunda avantaj sağlamaz. Fiyatlar USD; Steam kendi para biriminde gösterir.</p>
+
+      @if (orders().length) {
+        <h3 class="orders-title">🧾 Siparişlerin</h3>
+        <ul class="orders">
+          @for (o of orders(); track o.id) {
+            <li>
+              <span>🪙 {{ o.coins }}</span>
+              <small>{{ dateTime(o.createdAt) }}</small>
+              <small class="status">{{ o.status === 'completed' ? '✓ Tamamlandı' : o.status }}{{ o.provider === 'dev' ? ' · test' : '' }}</small>
+              <strong>{{ price(o.priceCents) }}</strong>
+            </li>
+          }
+        </ul>
+      }
+    }
+  } @else if (loadError()) {
+    <p class="empty-note">{{ loadError() }}</p>
+  } @else if (items() === null) {
+    <p class="empty-note">Market yükleniyor…</p>
+  } @else {
+    <div class="grid">
+      @for (item of visible(); track item.id) {
+        <article class="card" [class.equipped]="item.equipped" [style.--r]="rarity[item.rarity].color">
+          <div class="preview" [style.background]="item.type === 'table' ? item.value : null">
+            @switch (item.type) {
+              @case ('avatar') {
+                <app-avatar [emoji]="item.value" [frame]="auth.user()?.frame?.value" [size]="64" />
+              }
+              @case ('frame') {
+                <app-avatar [emoji]="auth.user()?.avatar" [frame]="item.value" [size]="64" />
+              }
+              @case ('table') {
+                <span class="mini-pieces">🧩🧩</span>
+              }
+            }
+            <span class="rarity">{{ rarity[item.rarity].label }}</span>
+          </div>
+          <strong class="name">{{ item.name }}</strong>
+          <div class="actions">
+            @if (item.equipped) {
+              <span class="state">✓ Kuşanıldı</span>
+              @if (item.type !== 'avatar') {
+                <button class="ghost" (click)="unequip(item)" [disabled]="busy() === item.id">Çıkar</button>
+              }
+            } @else if (item.owned) {
+              <button class="equip" (click)="equip(item)" [disabled]="busy() === item.id">Kuşan</button>
+            } @else {
+              <button class="buy" (click)="buy(item)" [disabled]="busy() === item.id || !canAfford(item)" [title]="canAfford(item) ? item.description : 'Yeterli altının yok'">
+                🪙 {{ item.price }}
+              </button>
+            }
+          </div>
+        </article>
+      }
+    </div>
+  }
+</div>
+
+@if (toast(); as t) {
+  <div class="toast" [class.error]="t.error">{{ t.text }}</div>
+}
+
+@if (confirming(); as p) {
+  <div class="modal-backdrop" (click)="confirming.set(null)">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <span class="m-icon">🪙</span>
+      <h3>{{ p.name }}</h3>
+      <p><strong>{{ p.coins + p.bonus }} altın</strong> · {{ price(p.priceCents) }}</p>
+      @if (coinStore()?.devPurchases) {
+        <p class="m-note">Test modu: gerçek ödeme alınmaz.</p>
+      }
+      <div class="m-actions">
+        <button class="ghost" (click)="confirming.set(null)">Vazgeç</button>
+        <button class="buy" (click)="confirmBuyCoins()" [disabled]="busy() !== null">
+          {{ busy() ? 'İşleniyor…' : 'Satın Al' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
