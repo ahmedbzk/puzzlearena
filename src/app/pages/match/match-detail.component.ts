@@ -3,6 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { ApiService, MatchDetail, errorMessage } from '../../core/api/api.service';
 import { ART_THEMES, ArtThemeId, createArtCanvas } from '../../core/art/procedural-art';
 import { formatTime } from '../../core/format';
+import { gameInfo, sizeLabel } from '../../core/games';
 import { PICTURE_NAMES, formatDateTime, medal } from '../../core/tiers';
 
 @Component({
@@ -29,6 +30,8 @@ export class MatchDetailComponent implements OnInit {
     new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   readonly short = formatDateTime;
   readonly medal = medal;
+  readonly gameOf = gameInfo;
+  readonly sizeLabel = sizeLabel;
   readonly pictureName = (id: string) => PICTURE_NAMES[id] ?? id;
 
   ngOnInit(): void {

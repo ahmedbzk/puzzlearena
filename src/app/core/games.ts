@@ -54,11 +54,16 @@ export const GAMES: GameInfo[] = [
     description: 'Herkesin destesi aynı sırayla karıştırılır. Kartları aç, eşleri bul, hafızana güven.',
     gradient: 'linear-gradient(135deg, #059669 0%, #0d9488 50%, #0891b2 100%)',
     accent: '#34d399',
-    available: false,
+    available: true,
     glyphs: ['🂡', '🂱', '🃁'],
     facts: ['16 – 64 kart', 'Aynı deste', 'Ayrı lig'],
   },
 ];
+
+/** "48 parça" for puzzle, "16 kart" for memory, "Kolay" etc. later for sudoku. */
+export function sizeLabel(gameType: string | null | undefined, size: number): string {
+  return gameType === 'memory' ? `${size} kart` : `${size} parça`;
+}
 
 export function gameInfo(id: string | null | undefined): GameInfo | undefined {
   return GAMES.find((g) => g.id === id);

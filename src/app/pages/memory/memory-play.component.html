@@ -1,0 +1,129 @@
+<div class="play" [style.background]="tableBackground()">
+  <!-- Top bar (same look as the puzzle match) -->
+  <header class="topbar">
+    <div class="left">
+      <button class="icon-btn" (click)="home()" title="Hafıza ekranına dön">←</button>
+      <div class="match-info">
+        <strong>🃏 {{ size().cards }} kart · {{ size().name }}</strong>
+        <small>
+          <span class="kind" [class.ranked]="ranked()">{{ ranked() ? '🏆 Dereceli' : '🎯 Derecesiz' }}</span>
+          {{ moves() }} hamle
+        </small>
+      </div>
+    </div>
+    <div class="center">
+      <div class="timer" [class.running]="phase() === 'playing'">{{ timeText() }}</div>
+      <div class="my-progress">
+        <div class="bar"><div class="fill" [style.width.%]="progress() * 100"></div></div>
+        <span>{{ found() }}/{{ pairs() }}</span>
+      </div>
+    </div>
+    <div class="right"></div>
+  </header>
+
+  <!-- Live standings -->
+  <aside class="rivals">
+    <h3>Canlı Sıralama</h3>
+    @for (r of racers(); track r.id; let i = $index) {
+      <div class="racer" [class.me]="r.isPlayer" [style.--c]="r.color">
+        <span class="place">{{ i + 1 }}</span>
+        <span class="avatar">{{ r.avatar }}</span>
+        <div class="racer-body">
+          <div class="racer-top">
+            <span class="name">{{ r.name }}</span>
+            @if (r.finishedAt !== null) {
+              <span class="done">✓ {{ format(r.finishedAt) }}</span>
+            } @else {
+              <span class="pct">%{{ (r.progress * 100).toFixed(0) }}</span>
+            }
+          </div>
+          <div class="bar"><div class="fill" [style.width.%]="r.progress * 100"></div></div>
+        </div>
+      </div>
+    }
+  </aside>
+
+  <!-- Card table -->
+  <div class="board" #board>
+    <div class="grid" [style.grid-template-columns]="'repeat(' + size().cols + ', ' + cardW() + 'px)'">
+      @for (card of deck(); track card.index) {
+        <button
+          class="card"
+          [class.up]="isUp(card.index)"
+          [class.matched]="matched().has(card.index)"
+          [style.width.px]="cardW()"
+          [style.height.px]="cardW() * 4 / 3"
+          (click)="flip(card)"
+        >
+          <span class="inner">
+            <span class="face back"><span class="logo">🧩</span></span>
+            <span class="face front" [style.font-size.px]="cardW() * 0.55">{{ card.face }}</span>
+          </span>
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (toast(); as t) {
+    <div class="toast">{{ t }}</div>
+  }
+
+  @if (phase() === 'countdown') {
+    <div class="overlay countdown">
+      @for (c of [countdown()]; track c) {
+        <span class="count" [class.go]="c === 'BAŞLA!'">{{ c }}</span>
+      }
+    </div>
+  }
+
+  @if (result(); as res) {
+    <div class="overlay result">
+      <div class="result-card">
+        <div class="medal">{{ medal(res.placement) }}</div>
+        <h2>{{ res.placement === 1 ? 'Şampiyon!' : res.placement + '. oldun' }}</h2>
+        <p class="time">Süre: <strong>{{ format(res.timeMs) }}</strong> · {{ moves() }} hamle</p>
+        <div class="save">
+          @if (savedResult(); as r) {
+            <span class="xp">+{{ r.xpGained }} XP</span>
+            <span class="coin">+{{ r.coinsGained }} 🪙</span>
+            @if (r.ratingChange !== null) {
+              <span class="rating" [class.up]="r.ratingChange >= 0" [class.down]="r.ratingChange < 0">
+                {{ r.ratingChange >= 0 ? '▲ +' : '▼ ' }}{{ r.ratingChange }} Hafıza ligi → {{ r.ratingAfter }}
+              </span>
+            }
+            @if (r.personalBest) {
+              <span class="pb">⏱ Kişisel rekor!</span>
+            }
+            @if (r.tierChanged; as t) {
+              <span class="tier-change" [style.--c]="tier(t.to).color">{{ tier(t.to).icon }} {{ t.from }} → {{ t.to }}</span>
+            }
+            @if (!r.user.games.memory.rankedUnlocked) {
+              <span class="muted">Hafıza dereceli kilidi: {{ r.user.games.memory.unrankedPlayed }}/{{ r.user.games.memory.unrankedRequired }}</span>
+            }
+          } @else if (saveError()) {
+            <span class="err">Kaydedilemedi: {{ saveError() }}</span>
+          } @else {
+            <span class="muted">Sonuç kaydediliyor…</span>
+          }
+        </div>
+        <ol class="standings">
+          @for (r of res.standings; track r.id; let i = $index) {
+            <li [class.me]="r.isPlayer">
+              <span>{{ medal(i + 1) }}</span>
+              <span class="avatar">{{ r.avatar }}</span>
+              <span class="name">{{ r.name }}</span>
+              <span class="val">{{ r.finishedAt !== null ? format(r.finishedAt) : '%' + (r.progress * 100).toFixed(0) }}</span>
+            </li>
+          }
+        </ol>
+        <div class="actions">
+          <button class="secondary" (click)="home()">Hafıza Ekranı</button>
+          @if (savedResult(); as r) {
+            <button class="secondary" (click)="openMatch(r.matchId)">Detay</button>
+          }
+          <button class="primary" (click)="playAgain()">Rövanş</button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

@@ -3,12 +3,13 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService, GameId, LeaderboardRow, MatchSummary, PlayerStats, RatingRow } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
-import { GameInfo, gameInfo } from '../../core/games';
+import { GameInfo, gameInfo, sizeLabel } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
 import { GAME_MODES } from '../../core/services/game-setup.service';
 import { formatDateTime, formatDuration, medal, tierStyle } from '../../core/tiers';
 import { GameGuideComponent } from './game-guide.component';
 import { JigsawSetupComponent } from './jigsaw-setup.component';
+import { MemorySetupComponent } from './memory-setup.component';
 
 /** play: setup after OYNA · ranking / guide: opened from the lobby. */
 export type HubView = 'play' | 'ranking' | 'guide';
@@ -17,7 +18,7 @@ export type HubView = 'play' | 'ranking' | 'guide';
 @Component({
   selector: 'app-game-hub',
   standalone: true,
-  imports: [JigsawSetupComponent, GameGuideComponent],
+  imports: [JigsawSetupComponent, MemorySetupComponent, GameGuideComponent],
   templateUrl: './game-hub.component.html',
   styleUrl: './game-hub.component.scss',
 })
@@ -46,6 +47,7 @@ export class GameHubComponent implements OnInit, OnDestroy {
   readonly format = formatTime;
   readonly duration = formatDuration;
   readonly dateTime = formatDateTime;
+  readonly sizeLabel = sizeLabel;
 
   private subs: Subscription[] = [];
 

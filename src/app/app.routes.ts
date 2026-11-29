@@ -27,5 +27,10 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./pages/play/play.component').then((m) => m.PlayComponent),
   },
+  {
+    path: 'hafiza',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/memory/memory-play.component').then((m) => m.MemoryPlayComponent),
+  },
   { path: '**', redirectTo: '' },
 ];

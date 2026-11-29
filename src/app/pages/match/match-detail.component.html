@@ -7,15 +7,17 @@
       @if (picture(); as src) {
         <img [src]="src" [alt]="pictureName(m.picture)" />
       } @else {
-        <span>🖼️</span>
+        <span>{{ m.gameType === 'memory' ? '🃏' : '🖼️' }}</span>
       }
     </div>
     <div class="head-body">
       <small>Maç #{{ m.id }}</small>
-      <h1>🧩 Puzzle Yarışı · {{ m.pieceCount }} parça</h1>
+      <h1>{{ gameOf(m.gameType)?.icon }} {{ gameOf(m.gameType)?.name }} · {{ sizeLabel(m.gameType, m.pieceCount) }}</h1>
       <div class="chips">
         <span class="chip" [class.ranked]="m.ranked">{{ m.ranked ? '🏆 Dereceli' : '🎯 Derecesiz' }}</span>
-        <span class="chip">🖼️ {{ pictureName(m.picture) }}</span>
+        @if (m.gameType === 'jigsaw') {
+          <span class="chip">🖼️ {{ pictureName(m.picture) }}</span>
+        }
         <span class="chip">👥 {{ m.playerCount }} oyuncu</span>
         <span class="chip">🔑 Seed {{ m.seed }}</span>
       </div>
@@ -96,10 +98,12 @@
       <section class="panel mine">
         <h2>🕹️ Senin oyunun</h2>
         <ul>
-          <li><span>Hamle (parça tutma)</span><strong>{{ p.moves ?? '-' }}</strong></li>
+          <li><span>{{ m.gameType === 'memory' ? 'Hamle (iki kart açma)' : 'Hamle (parça tutma)' }}</span><strong>{{ p.moves ?? '-' }}</strong></li>
+          @if (m.gameType === 'jigsaw') {
           <li><span>Önizleme kullandın mı?</span><strong>{{ p.previewUsed === null ? '-' : p.previewUsed ? 'Evet' : 'Hayır' }}</strong></li>
           <li><span>Hayalet resim</span><strong>{{ p.ghostUsed === null ? '-' : p.ghostUsed ? 'Evet' : 'Hayır' }}</strong></li>
           <li><span>Kenarları topla</span><strong>{{ p.edgesUsed === null ? '-' : p.edgesUsed ? 'Evet' : 'Hayır' }}</strong></li>
+          }
           @if (p.moves && p.finishTimeMs) {
             <li><span>Hamle başına süre</span><strong>{{ (p.finishTimeMs / p.moves / 1000).toFixed(1) }} sn</strong></li>
           }

@@ -51,6 +51,14 @@
             <p class="tip">💡 Önce kenarları topla ve çerçeveyi kur; iç parçalar çok daha hızlı yerine oturur.</p>
           </section>
         </div>
+      } @else if (g.id === 'memory') {
+        <div class="left-col">
+          <app-memory-setup />
+          <section class="panel keys">
+            <h3 class="panel-title">💡 Nasıl kazanılır?</h3>
+            <p class="tip">İki kart aç; aynıysa açık kalır, değilse kapanır. Açtığın kartların yerini aklında tut: köşeler, kenarlar, orta. Tüm eşleri ilk bulan kazanır.</p>
+          </section>
+        </div>
       } @else {
         <section class="coming" [style.--g]="g.gradient">
           <span class="c-icon">{{ g.icon }}</span>
@@ -73,7 +81,7 @@
                   <li (click)="openMatch(m.matchId)">
                     <span class="place">{{ medal(m.placement) }}</span>
                     <div class="r-body">
-                      <strong>{{ m.pieceCount }} parça · {{ m.ranked ? 'Dereceli' : 'Derecesiz' }}</strong>
+                      <strong>{{ sizeLabel(m.gameType, m.pieceCount) }} · {{ m.ranked ? 'Dereceli' : 'Derecesiz' }}</strong>
                       <small>{{ dateTime(m.startedAt) }}</small>
                     </div>
                     @if (m.ratingChange !== null) {

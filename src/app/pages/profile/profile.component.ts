@@ -2,7 +2,7 @@ import { Component, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService, GameId, MatchSummary, PlayerStats } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
-import { GAMES, gameInfo } from '../../core/games';
+import { GAMES, gameInfo, sizeLabel } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
 import { GAME_MODES } from '../../core/services/game-setup.service';
 import { formatDateTime, formatDuration, medal, tierStyle } from '../../core/tiers';
@@ -33,6 +33,7 @@ export class ProfileComponent {
   readonly medal = medal;
   readonly tier = tierStyle;
   readonly gameOf = gameInfo;
+  readonly sizeLabel = sizeLabel;
 
   constructor() {
     effect(
