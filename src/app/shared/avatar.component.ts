@@ -1,12 +1,14 @@
 import { Component, Input } from '@angular/core';
+import { FaceComponent } from './faces/face.component';
 
 /** Emoji avatar with an optional cosmetic frame (CSS gradient ring). */
 @Component({
   selector: 'app-avatar',
   standalone: true,
+  imports: [FaceComponent],
   template: `
     <span class="ring" [class.framed]="!!frame" [style.background]="frame || null" [style.--size.px]="size">
-      <span class="face">{{ emoji || '😎' }}</span>
+      <span class="face"><app-face [value]="emoji" [fill]="isSvg()" /></span>
     </span>
   `,
   styles: [
@@ -34,6 +36,7 @@ import { Component, Input } from '@angular/core';
         line-height: 1;
       }
       .ring:not(.framed) .face { background: transparent; }
+      .face .pa-face.fill { width: 92%; height: 92%; }
     `,
   ],
 })
@@ -41,4 +44,8 @@ export class AvatarComponent {
   @Input() emoji: string | null | undefined = '😎';
   @Input() frame: string | null | undefined = null;
   @Input() size = 40;
+
+  isSvg(): boolean {
+    return !!this.emoji?.startsWith('svg:');
+  }
 }

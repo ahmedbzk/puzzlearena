@@ -14,6 +14,8 @@
         <span class="big-icon">{{ g.icon }}</span>
         @if (!g.available) {
           <span class="ribbon">{{ 'games.soon' | t }}</span>
+        } @else if (!learn() && selected.game().id === g.id) {
+          <span class="ribbon last">{{ 'games.last' | t }}</span>
         }
       </div>
       <div class="body">
@@ -21,7 +23,7 @@
         <p>{{ 'game.' + g.id + '.tagline' | t }}</p>
         @if (auth.user()?.games?.[g.id]; as r) {
           <div class="league" [style.--c]="tier(r.tier).color">
-            {{ tier(r.tier).icon }} {{ r.tier }} · {{ r.rating }}
+            {{ tier(r.tier).icon }} {{ tier(r.tier).name }} · {{ r.rating }}
             @if (!r.rankedUnlocked) {
               <small>🔒 {{ 'lobby.rankedLocked' | t }} {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
             }

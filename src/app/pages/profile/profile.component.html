@@ -4,28 +4,29 @@
     <section class="panel card">
       <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="84" />
       <h1>{{ u.username }}</h1>
-      <p class="since">Üyelik: {{ dateTime(u.createdAt) }}</p>
+      <p class="since">{{ 'profile.since' | t: { date: dateTime(u.createdAt) } }}</p>
       <div class="level">
-        <span class="lvl">Seviye {{ u.level }}</span>
+        <span class="lvl">{{ 'lobby.level' | t }} {{ u.level }}</span>
         <div class="bar"><div [style.width.%]="auth.levelProgress() * 100"></div></div>
         <small>{{ u.xp - u.levelStartXp }}/{{ u.nextLevelXp - u.levelStartXp }} XP</small>
       </div>
       @if (stats(); as s) {
         <div class="mini-stats">
-          <div><strong>{{ s.played }}</strong><small>Maç</small></div>
-          <div><strong>{{ s.wins }}</strong><small>Galibiyet</small></div>
-          <div><strong>%{{ winRate() }}</strong><small>Kazanma</small></div>
-          <div><strong>{{ duration(s.totalPlayMs) }}</strong><small>Süre</small></div>
+          <div><strong>{{ s.played }}</strong><small>{{ 'profile.matches' | t }}</small></div>
+          <div><strong>{{ s.wins }}</strong><small>{{ 'profile.wins' | t }}</small></div>
+          <div><strong>{{ 'profile.percent' | t: { n: winRate() } }}</strong><small>{{ 'profile.winRate' | t }}</small></div>
+          <div><strong>{{ duration(s.totalPlayMs) }}</strong><small>{{ 'profile.time' | t }}</small></div>
         </div>
       }
       <div class="actions">
-        <a class="btn gold" routerLink="/market" [queryParams]="{ tab: 'coins' }">🪙 {{ u.coins }} · Altın Al</a>
-        <button class="btn danger" (click)="logout()">⏻ Çıkış</button>
+        <a class="btn gold" routerLink="/market" [queryParams]="{ tab: 'coins' }">🪙 {{ u.coins }} · {{ 'profile.buyCoins' | t }}</a>
+        <a class="btn gold" routerLink="/market" [queryParams]="{ tab: 'gems' }">💎 {{ u.gems }} · Elmas al</a>
+        <button class="btn danger" (click)="logout()">⏻ {{ 'profile.logout' | t }}</button>
       </div>
     </section>
 
     <section class="panel">
-      <h3 class="panel-title">🏆 Liglerin</h3>
+      <h3 class="panel-title">🏆 {{ 'lobby.leagues' | t }}</h3>
       <div class="leagues">
         @for (g of games; track g.id) {
           @if (u.games[g.id]; as r) {
@@ -33,7 +34,7 @@
               <span class="l-game">{{ g.icon }}</span>
               <div class="l-body">
                 <strong>{{ g.short }}</strong>
-                <small>{{ r.rankedUnlocked ? r.rankedPlayed + ' dereceli maç' : '🔒 Dereceli ' + r.unrankedPlayed + '/' + r.unrankedRequired }}</small>
+                <small>{{ r.rankedUnlocked ? ('profile.rankedPlayed' | t: { n: r.rankedPlayed }) : ('profile.rankedLocked' | t: { n: r.unrankedPlayed, total: r.unrankedRequired }) }}</small>
               </div>
               <span class="l-tier">{{ tier(r.tier).icon }} {{ r.rating }}</span>
             </a>
@@ -47,9 +48,9 @@
   <!-- ============================================================ RIGHT -->
   <section class="panel history">
     <h3 class="panel-title">
-      📜 Son 15 maç
+      📜 {{ 'profile.last15' | t }}
       <span class="chips">
-        <button [class.active]="filter() === null" (click)="setFilter(null)">Tümü</button>
+        <button [class.active]="filter() === null" (click)="setFilter(null)">{{ 'profile.all' | t }}</button>
         @for (g of games; track g.id) {
           <button [class.active]="filter() === g.id" (click)="setFilter(g.id)">{{ g.icon }} {{ g.short }}</button>
         }
@@ -57,7 +58,7 @@
     </h3>
 
     <div class="records">
-      <span class="rec-label">⏱ Puzzle rekorların</span>
+      <span class="rec-label">⏱ {{ 'profile.records' | t }}</span>
       @for (mode of modes; track mode.pieces) {
         <div class="rec">
           <small>{{ mode.pieces }}</small>
@@ -69,30 +70,30 @@
     <div class="scroll table-box">
       @if (history(); as list) {
         @if (list.length === 0) {
-          <p class="empty-note">Bu filtrede maç yok. <a routerLink="/">Lobiden bir oyun seç!</a></p>
+          <p class="empty-note">{{ 'profile.empty' | t }} <a routerLink="/">{{ 'profile.emptyLink' | t }}</a></p>
         } @else {
           <table>
             <thead>
               <tr>
-                <th>Tarih / Saat</th>
-                <th>Oyun</th>
-                <th>Tür</th>
-                <th>Sıra</th>
-                <th>Süre</th>
-                <th>Kazanan</th>
+                <th>{{ 'profile.col.date' | t }}</th>
+                <th>{{ 'profile.col.game' | t }}</th>
+                <th>{{ 'profile.col.type' | t }}</th>
+                <th>{{ 'profile.col.place' | t }}</th>
+                <th>{{ 'profile.time' | t }}</th>
+                <th>{{ 'profile.col.winner' | t }}</th>
                 <th>XP</th>
-                <th>Altın</th>
-                <th>Lig</th>
+                <th>{{ 'profile.col.coins' | t }}</th>
+                <th>{{ 'profile.col.league' | t }}</th>
               </tr>
             </thead>
             <tbody>
               @for (m of list; track m.matchId) {
-                <tr (click)="open(m)" title="Maç detayını aç">
+                <tr (click)="open(m)" [title]="'profile.openMatch' | t">
                   <td class="date">{{ dateTime(m.startedAt) }}</td>
                   <td>{{ gameOf(m.gameType)?.icon }} {{ sizeLabel(m.gameType, m.pieceCount) }}</td>
-                  <td><span class="type" [class.ranked]="m.ranked">{{ m.ranked ? 'Dereceli' : 'Derecesiz' }}</span></td>
+                  <td><span class="type" [class.ranked]="m.ranked">{{ (m.ranked ? 'profile.ranked' : 'profile.unranked') | t }}</span></td>
                   <td class="place">{{ medal(m.placement) }}<small>/{{ m.playerCount }}</small></td>
-                  <td class="num">{{ m.finishTimeMs !== null ? format(m.finishTimeMs) : '%' + (m.progress * 100).toFixed(0) }}</td>
+                  <td class="num">{{ m.finishTimeMs !== null ? format(m.finishTimeMs) : ('profile.percent' | t: { n: (m.progress * 100).toFixed(0) }) }}</td>
                   <td>{{ m.winnerName ?? '-' }}</td>
                   <td class="num xp">+{{ m.xpGained }}</td>
                   <td class="num gold">+{{ m.coinsGained }}</td>

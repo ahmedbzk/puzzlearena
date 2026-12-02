@@ -1,28 +1,26 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  START_RATING,
-  UNRANKED_REQUIRED,
-  coinsForResult,
-  gameById,
-  levelInfo,
-  ratingChangeFor,
-  tierFor,
-  xpForResult,
-} from '../users/progression';
-import { applyCoins } from '../users/coin-ledger';
-import { ONLINE_ENABLED } from '../users/progression';
+import { gameById } from '../users/progression';
+import { MatchRecorder } from './match-recorder.service';
 import { UsersService } from '../users/users.service';
 import { SubmitMatchDto } from './matches.dto';
 
 /** Faster than this per piece is not humanly possible → reject as invalid. */
 const MIN_MS_PER_PIECE = 250;
+/** Jigsaw builds the nearest grid to the requested count (e.g. 100 → 99), so allow some drift. */
+const PIECE_COUNT_TOLERANCE = 0.2;
+/** Clock jitter allowed when checking that two matches of one player don't overlap in time. */
+const OVERLAP_SLACK_MS = 2000;
 
 @Injectable()
 export class MatchesService {
+  /** One submit at a time per player, so the overlap check can't be raced. */
+  private readonly submitLocks = new Map<number, Promise<unknown>>();
+
   constructor(
     private prisma: PrismaService,
     private users: UsersService,
+    private recorder: MatchRecorder,
   ) {}
 
   /**
@@ -30,133 +28,107 @@ export class MatchesService {
    *
    * NOTE: while rivals are client-side bots the client is trusted for the
    * result. Once the realtime server runs matches it will write results itself.
+   * Until then the checks below keep forged results within what a real match
+   * could produce (valid mode/size, plausible times, no overlapping matches).
    */
-  async submit(userId: number, dto: SubmitMatchDto) {
+  submit(userId: number, dto: SubmitMatchDto) {
+    const previous = this.submitLocks.get(userId) ?? Promise.resolve();
+    const run = previous.catch(() => undefined).then(() => this.submitNow(userId, dto));
+    this.submitLocks.set(userId, run);
+    run
+      .finally(() => {
+        if (this.submitLocks.get(userId) === run) this.submitLocks.delete(userId);
+      })
+      .catch(() => undefined);
+    return run;
+  }
+
+  private async submitNow(userId: number, dto: SubmitMatchDto) {
     const game = gameById(dto.gameType);
     if (!game?.available) throw new BadRequestException('Bu oyun henüz açılmadı.');
+
+    if (!(game.modes as readonly number[]).includes(dto.mode)) {
+      throw new BadRequestException('Bu oyunda böyle bir mod yok.');
+    }
+    const sizeOk =
+      dto.gameType === 'memory' || dto.gameType === 'sudoku'
+        ? dto.pieceCount === dto.mode
+        : Math.abs(dto.pieceCount - dto.mode) <= dto.mode * PIECE_COUNT_TOLERANCE;
+    if (!sizeOk) throw new BadRequestException('Parça sayısı seçilen modla uyuşmuyor.');
 
     const players = dto.standings.filter((s) => s.isPlayer);
     if (players.length !== 1) throw new BadRequestException('Sonuçta tam olarak bir oyuncu olmalı.');
     const me = players[0];
-    const placement = dto.standings.indexOf(me) + 1;
     const finished = me.finishedAt !== null && me.finishedAt !== undefined;
+
+    // Standings must be in race order: finishers by time, then the rest by progress.
+    const minFinishMs = dto.pieceCount * MIN_MS_PER_PIECE;
+    for (let i = 0; i < dto.standings.length; i++) {
+      const s = dto.standings[i];
+      const done = s.finishedAt ?? null;
+      if (done !== null && done < minFinishMs) throw new BadRequestException('Geçersiz süre.');
+      if (i === 0) continue;
+      const prev = dto.standings[i - 1];
+      const prevDone = prev.finishedAt ?? null;
+      const ordered = prevDone !== null ? done === null || prevDone <= done : done === null && prev.progress >= s.progress;
+      if (!ordered) throw new BadRequestException('Sıralama geçersiz.');
+    }
+
+    // A player can't be in two matches at once: this race must fit after the previous one ended.
+    const raceMs = finished
+      ? me.finishedAt!
+      : Math.max(minFinishMs, ...dto.standings.map((s) => s.finishedAt ?? 0));
+    const last = await this.prisma.match.findFirst({
+      where: { players: { some: { userId } } },
+      orderBy: { id: 'desc' },
+      select: { endedAt: true, createdAt: true },
+    });
+    const lastEnd = (last?.endedAt ?? last?.createdAt)?.getTime();
+    if (lastEnd !== undefined && Date.now() - lastEnd < raceMs - OVERLAP_SLACK_MS) {
+      throw new BadRequestException('Bu maç önceki maçınla aynı anda oynanmış olamaz.');
+    }
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Kullanıcı bulunamadı.');
 
-    if (dto.ranked && !ONLINE_ENABLED) {
+    // Matches submitted by the client are always against client-side bots, so never ranked:
+    // ranked matches are played online and their results are decided by the arena server.
+    if (dto.ranked) {
       throw new BadRequestException('Dereceli maçlar sadece online modda, gerçek oyunculara karşı oynanır.');
     }
-
-    if (dto.ranked) {
-      // The unlock rule is per game: unranked matches of another game don't count.
-      const unranked = await this.prisma.matchPlayer.count({
-        where: { userId, match: { ranked: false, gameType: dto.gameType } },
-      });
-      if (unranked < UNRANKED_REQUIRED) {
-        throw new ForbiddenException(`Bu oyunda dereceli için önce ${UNRANKED_REQUIRED} derecesiz maç oynamalısın.`);
-      }
-      if (!(game.rankedModes as readonly number[]).includes(dto.mode)) {
-        throw new BadRequestException('Bu mod derecelide oynanamaz.');
-      }
-      if (dto.picture === 'custom') throw new BadRequestException('Derecelide kendi resmin kullanılamaz.');
-    }
-
-    if (finished && me.finishedAt! < dto.pieceCount * MIN_MS_PER_PIECE) {
-      throw new BadRequestException('Geçersiz süre.');
-    }
-
-    const current = await this.prisma.userRating.findUnique({
-      where: { userId_gameType: { userId, gameType: dto.gameType } },
-    });
-    const ratingBefore = current?.rating ?? START_RATING;
 
     const now = new Date();
     const startedAt = new Date(dto.startedAt);
     // Clamp an obviously wrong client clock to something sensible.
     const safeStart = Math.abs(now.getTime() - startedAt.getTime()) > 6 * 3600_000 ? now : startedAt;
 
-    const xpGained = xpForResult(dto.pieceCount, placement, finished, dto.ranked);
-    const coinsGained = coinsForResult(dto.pieceCount, placement, finished, dto.ranked);
-    const ratingChange = dto.ranked ? ratingChangeFor(placement, dto.standings.length, dto.pieceCount) : null;
-    const ratingAfter = Math.max(0, ratingBefore + (ratingChange ?? 0));
-    const winner = dto.standings[0];
-
-    const match = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.match.create({
-        data: {
-          gameType: dto.gameType,
-          ranked: dto.ranked,
-          mode: dto.mode,
-          pieceCount: dto.pieceCount,
-          seed: dto.seed >>> 0,
-          picture: dto.picture,
-          playerCount: dto.standings.length,
-          winnerName: winner.isPlayer ? user.username : winner.name,
-          winnerUserId: winner.isPlayer ? userId : null,
-          durationMs: winner.finishedAt ?? null,
-          startedAt: safeStart,
-          endedAt: now,
-          players: {
-            create: dto.standings.map((s, i) => ({
-              userId: s.isPlayer ? userId : null,
-              isBot: !s.isPlayer,
-              name: s.isPlayer ? user.username : s.name,
-              avatar: s.isPlayer ? user.avatar : (s.avatar ?? ''),
-              placement: i + 1,
-              finishTimeMs: s.finishedAt ?? null,
-              progress: Math.round(s.progress * 1000),
-              ...(s.isPlayer
-                ? {
-                    xpGained,
-                    coinsGained,
-                    ratingBefore: dto.ranked ? ratingBefore : null,
-                    ratingChange,
-                    moves: dto.stats.moves,
-                    previewUsed: dto.stats.previewUsed,
-                    ghostUsed: dto.stats.ghostUsed,
-                    edgesUsed: dto.stats.edgesUsed,
-                  }
-                : {}),
-            })),
-          },
-        },
-      });
-      await tx.user.update({ where: { id: userId }, data: { xp: { increment: xpGained } } });
-      await applyCoins(
-        tx,
-        userId,
-        coinsGained,
-        'match',
-        created.id,
-        `${game.name} · ${dto.ranked ? 'dereceli' : 'derecesiz'} · ${placement}. sıra`,
-      );
-      if (dto.ranked) {
-        await tx.userRating.upsert({
-          where: { userId_gameType: { userId, gameType: dto.gameType } },
-          create: { userId, gameType: dto.gameType, rating: ratingAfter, peakRating: Math.max(START_RATING, ratingAfter) },
-          update: { rating: ratingAfter, peakRating: Math.max(current?.peakRating ?? START_RATING, ratingAfter) },
-        });
-      }
-      return created;
-    });
-
-    const best = await this.bestTime(userId, dto.gameType, dto.mode);
-    const updated = await this.users.publicProfile(userId);
-    const tierBefore = tierFor(ratingBefore).tier;
-    const tierAfter = tierFor(ratingAfter).tier;
-    return {
-      matchId: match.id,
+    const { matchId, outcomes } = await this.recorder.record({
       gameType: dto.gameType,
-      placement,
-      xpGained,
-      coinsGained,
-      ratingChange,
-      ratingAfter,
-      tierChanged: dto.ranked && tierBefore !== tierAfter ? { from: tierBefore, to: tierAfter } : null,
-      levelUp: levelInfo(user.xp).level !== updated.level ? updated.level : null,
-      personalBest: finished && best === me.finishedAt,
-      user: updated,
+      kind: 'bots',
+      ranked: false,
+      variant: dto.variant ?? 'classic',
+      mode: dto.mode,
+      pieceCount: dto.pieceCount,
+      seed: dto.seed,
+      picture: dto.picture,
+      startedAt: safeStart,
+      endedAt: now,
+      players: dto.standings.map((s) => ({
+        userId: s.isPlayer ? userId : null,
+        name: s.isPlayer ? user.username : s.name,
+        avatar: s.isPlayer ? user.avatar : (s.avatar ?? ''),
+        finishTimeMs: s.finishedAt ?? null,
+        progress: s.progress,
+        stats: s.isPlayer ? dto.stats : undefined,
+      })),
+    });
+    const outcome = outcomes.get(userId)!;
+    return {
+      matchId,
+      gameType: dto.gameType,
+      ...outcome,
+      personalBest: finished && outcome.personalBest,
+      user: await this.users.publicProfile(userId),
     };
   }
 
@@ -172,6 +144,8 @@ export class MatchesService {
       matchId: r.matchId,
       gameType: r.match.gameType,
       ranked: r.match.ranked,
+      kind: r.match.kind,
+      variant: r.match.variant,
       mode: r.match.mode,
       pieceCount: r.match.pieceCount,
       picture: r.match.picture,
@@ -191,7 +165,7 @@ export class MatchesService {
   async detail(matchId: number, userId: number) {
     const match = await this.prisma.match.findUnique({
       where: { id: matchId },
-      include: { players: { orderBy: { placement: 'asc' } } },
+      include: { players: { orderBy: { placement: 'asc' } }, replays: { select: { userId: true } } },
     });
     if (!match) throw new NotFoundException('Maç bulunamadı.');
     if (!match.players.some((p) => p.userId === userId)) throw new ForbiddenException('Bu maçın detayını göremezsin.');
@@ -199,6 +173,8 @@ export class MatchesService {
       id: match.id,
       gameType: match.gameType,
       ranked: match.ranked,
+      kind: match.kind,
+      variant: match.variant,
       mode: match.mode,
       pieceCount: match.pieceCount,
       seed: match.seed,
@@ -210,6 +186,8 @@ export class MatchesService {
       endedAt: match.endedAt ?? match.createdAt,
       players: match.players.map((p) => ({
         placement: p.placement,
+        userId: p.userId,
+        hasReplay: p.userId !== null && match.replays.some((r) => r.userId === p.userId),
         name: p.name || p.botName || '?',
         avatar: p.avatar,
         isBot: p.isBot,
@@ -234,7 +212,7 @@ export class MatchesService {
       select: {
         placement: true,
         finishTimeMs: true,
-        match: { select: { mode: true, ranked: true, startedAt: true, endedAt: true } },
+        match: { select: { mode: true, ranked: true, kind: true, startedAt: true, endedAt: true } },
       },
     });
     const bestByMode: Record<number, number> = {};
@@ -242,7 +220,8 @@ export class MatchesService {
     for (const r of rows) {
       if (r.match.startedAt && r.match.endedAt) totalPlayMs += r.match.endedAt.getTime() - r.match.startedAt.getTime();
       else if (r.finishTimeMs) totalPlayMs += r.finishTimeMs;
-      if (r.finishTimeMs === null) continue;
+      // Rush/royale times cover several puzzles, so they're not a best time for one size.
+      if (r.finishTimeMs === null || r.match.kind === 'rush' || r.match.kind === 'royale') continue;
       const m = r.match.mode;
       bestByMode[m] = Math.min(bestByMode[m] ?? Infinity, r.finishTimeMs);
     }
@@ -258,12 +237,42 @@ export class MatchesService {
     };
   }
 
-  private async bestTime(userId: number, gameType: string, mode: number): Promise<number | null> {
-    const best = await this.prisma.matchPlayer.findFirst({
-      where: { userId, finishTimeMs: { not: null }, match: { mode, gameType } },
-      orderBy: { finishTimeMs: 'asc' },
-      select: { finishTimeMs: true },
+  // ------------------------------------------------------------ replays
+
+  /** Stores the player's own moves for a match they played (once). */
+  async saveReplay(userId: number, matchId: number, durationMs: number, data: string) {
+    const player = await this.prisma.matchPlayer.findFirst({ where: { matchId, userId }, select: { id: true } });
+    if (!player) throw new ForbiddenException('Sadece oynadığın maçın tekrarını kaydedebilirsin.');
+    await this.prisma.matchReplay.upsert({
+      where: { matchId_userId: { matchId, userId } },
+      create: { matchId, userId, durationMs, data },
+      update: {},
     });
-    return best?.finishTimeMs ?? null;
+    return { ok: true };
+  }
+
+  /** A participant's replay; any player of that match may watch it. */
+  async replay(viewerId: number, matchId: number, ownerId: number) {
+    const match = await this.prisma.match.findUnique({
+      where: { id: matchId },
+      include: { players: { select: { userId: true, name: true, avatar: true, placement: true, finishTimeMs: true } } },
+    });
+    if (!match) throw new NotFoundException('Maç bulunamadı.');
+    if (!match.players.some((p) => p.userId === viewerId)) throw new ForbiddenException('Bu maçın tekrarını göremezsin.');
+    const row = await this.prisma.matchReplay.findUnique({ where: { matchId_userId: { matchId, userId: ownerId } } });
+    if (!row) throw new NotFoundException('Bu oyuncunun tekrarı yok.');
+    const owner = match.players.find((p) => p.userId === ownerId);
+    return {
+      matchId,
+      gameType: match.gameType,
+      kind: match.kind,
+      variant: match.variant,
+      mode: match.mode,
+      seed: match.seed,
+      picture: match.picture,
+      player: owner ? { name: owner.name, avatar: owner.avatar, placement: owner.placement, finishTimeMs: owner.finishTimeMs } : null,
+      durationMs: row.durationMs,
+      data: row.data,
+    };
   }
 }

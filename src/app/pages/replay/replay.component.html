@@ -1,0 +1,53 @@
+<div class="play replay">
+  <div #stage class="stage"></div>
+
+  <header class="topbar">
+    <div class="left">
+      <button class="icon-btn" (click)="back()" [title]="'replay.backTitle' | t">←</button>
+      <div class="match-info">
+        @if (info(); as i) {
+          <strong>🎬 <app-face [value]="i.player?.avatar" /> {{ i.player?.name }} · {{ 'replay.place' | t: { n: i.player?.placement ?? '' } }}</strong>
+          <small>{{ 'replay.pieces' | t: { n: total() + 1 } }}{{ i.variant === 'rotate' ? ('replay.rotate' | t) : '' }}</small>
+        } @else {
+          <strong>{{ 'replay.title' | t }}</strong>
+        }
+      </div>
+    </div>
+    <div class="center">
+      <div class="timer running">{{ format(time()) }} / {{ format(duration()) }}</div>
+      <div class="my-progress">
+        <div class="bar"><div class="fill" [style.width.%]="progress() * 100"></div></div>
+        <span>{{ 'replay.percent' | t: { p: (progress() * 100).toFixed(0) } }}</span>
+      </div>
+    </div>
+    <div class="right"></div>
+  </header>
+
+  <nav class="toolbar">
+    @if (playing()) {
+      <button (click)="pause()" [title]="'replay.pause' | t">⏸<span>{{ 'replay.pause' | t }}</span></button>
+    } @else {
+      <button (click)="play()" [title]="(done() ? 'replay.watchFromStart' : 'replay.play') | t">{{ done() ? '🔁' : '▶️' }}<span>{{ (done() ? 'replay.watchAgain' : 'replay.play') | t }}</span></button>
+    }
+    <button (click)="restart()" [title]="'replay.restartTitle' | t">⏮<span>{{ 'replay.restart' | t }}</span></button>
+    <button (click)="skip()" [title]="'replay.skipTitle' | t">⏭<span>{{ 'replay.skip' | t }}</span></button>
+    <span class="sep"></span>
+    @for (s of speeds; track s) {
+      <button [class.on]="speed() === s" (click)="setSpeed(s)">{{ s }}×</button>
+    }
+  </nav>
+
+  <div class="scrub"><div class="fill" [style.width.%]="duration() ? (time() / duration()) * 100 : 0"></div></div>
+
+  @if (error()) {
+    <div class="overlay">
+      <p>⚠️ {{ error() }}</p>
+      <button class="icon-btn" (click)="back()">{{ 'replay.goBack' | t }}</button>
+    </div>
+  } @else if (!info()) {
+    <div class="overlay">
+      <div class="spinner"></div>
+      <p>{{ 'replay.loading' | t }}</p>
+    </div>
+  }
+</div>

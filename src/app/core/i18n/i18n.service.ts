@@ -1,4 +1,5 @@
 import { Injectable, Pipe, PipeTransform, inject, signal } from '@angular/core';
+import { BUNDLES } from './strings';
 
 export type Lang = 'tr' | 'en';
 
@@ -30,6 +31,8 @@ const TR: Dict = {
   'lobby.dailyTomorrow': 'Yarın yine gel',
   'lobby.quests': 'Görevler',
   'lobby.questsHint': 'Günlük · Haftalık · Aylık',
+  'lobby.season': 'Sezon Bileti',
+  'lobby.seasonHint': '30 kademe ödül',
   'lobby.selectedGame': 'Seçili oyun · değiştirmek için tıkla',
   'lobby.play': 'OYNA',
   'lobby.logout': 'Çıkış Yap',
@@ -46,6 +49,7 @@ const TR: Dict = {
   'games.view': '👀 İncele',
   'games.learn': '📘 Kuralları öğren',
   'games.soon': 'Yakında',
+  'games.last': 'Son oynadığın',
   // settings
   'settings.title': 'Ayarlar',
   'settings.subtitle': 'Ayarların hesabına kaydedilir; hangi bilgisayardan girersen gir seninle gelir.',
@@ -119,6 +123,8 @@ const EN: Dict = {
   'lobby.dailyTomorrow': 'Come back tomorrow',
   'lobby.quests': 'Quests',
   'lobby.questsHint': 'Daily · Weekly · Monthly',
+  'lobby.season': 'Season Pass',
+  'lobby.seasonHint': '30 reward tiers',
   'lobby.selectedGame': 'Selected game · click to change',
   'lobby.play': 'PLAY',
   'lobby.logout': 'Sign Out',
@@ -133,6 +139,7 @@ const EN: Dict = {
   'games.view': '👀 Preview',
   'games.learn': '📘 Learn the rules',
   'games.soon': 'Soon',
+  'games.last': 'Last played',
   'settings.title': 'Settings',
   'settings.subtitle': 'Saved to your account, so they follow you to any computer.',
   'settings.sound': 'Sound',
@@ -185,15 +192,66 @@ const EN: Dict = {
   'time.min': 'min',
 };
 
+/** Per-screen string bundles (src/app/core/i18n/strings/*), merged into the base dictionaries. */
+for (const bundle of BUNDLES) {
+  Object.assign(TR, bundle.tr);
+  Object.assign(EN, bundle.en);
+}
+
+/** Exposed for the key-parity spec. */
+export const DICTIONARIES: Record<Lang, Readonly<Dict>> = { tr: TR, en: EN };
 const DICTS: Record<Lang, Dict> = { tr: TR, en: EN };
 const STORAGE_KEY = 'pa.lang';
 
+/** The active language. Module-level so plain functions and constants can translate too. */
+const currentLang = signal<Lang>(readLang());
+
+type Params = Record<string, string | number>;
+
+/**
+ * Translate a key; {name} placeholders are replaced from params. Reads a signal,
+ * so templates, computed() and effects re-run when the language changes.
+ */
+export function translate(key: string, params?: Params): string {
+  let text = DICTS[currentLang()][key] ?? TR[key] ?? key;
+  if (params) for (const [k, v] of Object.entries(params)) text = text.split(`{${k}}`).join(String(v));
+  return text;
+}
+
+/** The active locale for number/date formatting ('tr-TR' / 'en-GB'). */
+export function currentLocale(): string {
+  return currentLang() === 'en' ? 'en-GB' : 'tr-TR';
+}
+
+/**
+ * Turn string fields of a constant into live translations: each listed field
+ * becomes a getter returning translate(key) (or an array of translations).
+ * The object keeps its shape, so existing callers keep working.
+ */
+export function localized<T extends object>(target: T, keys: { [K in keyof T]?: string | string[] }): T {
+  for (const [field, key] of Object.entries(keys) as [string, string | string[]][]) {
+    Object.defineProperty(target, field, {
+      enumerable: true,
+      configurable: true,
+      get: () => (Array.isArray(key) ? key.map((k) => translate(k)) : translate(key)),
+    });
+  }
+  return target;
+}
+
+/** A Record whose values are live translations of `${prefix}${id}`. */
+export function localizedRecord(prefix: string, ids: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const id of ids) Object.defineProperty(out, id, { enumerable: true, get: () => translate(prefix + id) });
+  return out;
+}
+
 @Injectable({ providedIn: 'root' })
 export class I18nService {
-  readonly lang = signal<Lang>(readLang());
+  readonly lang = currentLang;
 
   set(lang: Lang): void {
-    this.lang.set(lang);
+    currentLang.set(lang);
     document.documentElement.lang = lang;
     try {
       localStorage.setItem(STORAGE_KEY, lang);
@@ -203,10 +261,13 @@ export class I18nService {
   }
 
   /** Translate a key; {name} placeholders are replaced from params. */
-  t(key: string, params?: Record<string, string | number>): string {
-    let text = DICTS[this.lang()][key] ?? TR[key] ?? key;
-    if (params) for (const [k, v] of Object.entries(params)) text = text.split(`{${k}}`).join(String(v));
-    return text;
+  t(key: string, params?: Params): string {
+    return translate(key, params);
+  }
+
+  /** Locale for toLocaleString() etc. */
+  locale(): string {
+    return currentLocale();
   }
 }
 

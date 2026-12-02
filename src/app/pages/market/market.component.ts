@@ -1,10 +1,14 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FaceComponent } from '../../shared/faces/face.component';
+import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
 import { ActivatedRoute } from '@angular/router';
 import { Observable } from 'rxjs';
 import {
   ApiService,
   CoinPackage,
   CoinStore,
+  GemPackage,
+  GoldOffer,
   ItemType,
   PurchaseRecord,
   ShopItem,
@@ -14,11 +18,14 @@ import {
 import { AuthService } from '../../core/services/auth.service';
 import { RARITY_LABEL, formatDateTime } from '../../core/tiers';
 import { AvatarComponent } from '../../shared/avatar.component';
+import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
+
+type SortMode = 'rarity' | 'cheap' | 'expensive' | 'name';
 
 @Component({
   selector: 'app-market',
   standalone: true,
-  imports: [AvatarComponent],
+  imports: [FaceComponent, TableBgComponent, AvatarComponent, TranslatePipe],
   templateUrl: './market.component.html',
   styleUrl: './market.component.scss',
 })
@@ -28,9 +35,18 @@ export class MarketComponent implements OnInit {
   readonly auth = inject(AuthService);
 
   readonly items = signal<ShopItem[] | null>(null);
-  readonly tab = signal<ItemType | 'coins'>('avatar');
+  readonly tab = signal<ItemType | 'coins' | 'gems'>('avatar');
   readonly coinStore = signal<CoinStore | null>(null);
-  readonly confirming = signal<CoinPackage | null>(null);
+  /** Real-money package waiting for confirmation (gold or gems). */
+  readonly confirming = signal<CoinPackage | GemPackage | null>(null);
+  /** Gold-for-gems offer waiting for confirmation. */
+  readonly confirmingGold = signal<GoldOffer | null>(null);
+  isGemPack(p: CoinPackage | GemPackage): p is GemPackage {
+    return 'gems' in p;
+  }
+  amount(p: CoinPackage | GemPackage): number {
+    return (this.isGemPack(p) ? p.gems : p.coins) + p.bonus;
+  }
   readonly orders = signal<PurchaseRecord[]>([]);
   readonly dateTime = formatDateTime;
   /** Small coin pile per package (1 … 4 coins). */
@@ -39,20 +55,73 @@ export class MarketComponent implements OnInit {
   readonly toast = signal<{ text: string; error: boolean } | null>(null);
   readonly loadError = signal<string | null>(null);
 
-  readonly tabs: { id: ItemType | 'coins'; label: string; icon: string; hint: string }[] = [
-    { id: 'coins', label: 'Altın', icon: '🪙', hint: 'Altın paketleri' },
-    { id: 'avatar', label: 'Avatarlar', icon: '😎', hint: 'Profil simgen' },
-    { id: 'frame', label: 'Çerçeveler', icon: '⭕', hint: 'Avatar halkası' },
-    { id: 'table', label: 'Masa Temaları', icon: '🟩', hint: 'Oyun masası rengi' },
-    { id: 'emote', label: 'Emojiler', icon: '😂', hint: 'Maçta rakiplerine gönder' },
-  ];
 
-  readonly visible = computed(() => (this.items() ?? []).filter((i) => i.type === this.tab()));
+  // ---- categories, sorting, details
+  /** One simple row of categories; each has its own colour. */
+  readonly cats: { id: ItemType | 'gems' | 'coins'; label: string; icon: string; color: string }[] = [
+    { id: 'avatar', label: 'Avatarlar', icon: '😎', color: '#a855f7' },
+    { id: 'frame', label: 'Çerçeveler', icon: '⭕', color: '#22d3ee' },
+    { id: 'table', label: 'Masalar', icon: '🟩', color: '#22c55e' },
+    { id: 'emote', label: 'Emojiler', icon: '😂', color: '#f97316' },
+    { id: 'gems', label: 'Elmas', icon: '💎', color: '#38bdf8' },
+    { id: 'coins', label: 'Altın', icon: '🪙', color: '#facc15' },
+  ];
+  readonly cat = computed(() => this.cats.find((c) => c.id === this.tab()) ?? this.cats[0]);
+  readonly show = signal<'all' | 'buy' | 'owned'>('all');
+  readonly sort = signal<SortMode>('rarity');
+  readonly sorts: { id: SortMode; label: string }[] = [
+    { id: 'rarity', label: 'Nadirliğe göre' },
+    { id: 'cheap', label: 'Ucuzdan pahalıya' },
+    { id: 'expensive', label: 'Pahalıdan ucuza' },
+    { id: 'name', label: 'İsme göre (A-Z)' },
+  ];
+  /** Item opened in the big preview. */
+  readonly detail = signal<ShopItem | null>(null);
+  private readonly rarityOrder: ShopItem['rarity'][] = ['legendary', 'epic', 'rare', 'common'];
+  readonly rarityIcon: Record<ShopItem['rarity'], string> = { legendary: '👑', epic: '💜', rare: '💠', common: '⚪' };
+
+  /** Items of this tab (for the counts). */
+  readonly tabItems = computed(() => (this.items() ?? []).filter((i) => i.type === this.tab()));
+  count(type: string, owned = false): number {
+    return (this.items() ?? []).filter((i) => i.type === type && (!owned || i.owned)).length;
+  }
+  /** Comparable price: gold, or gems at ~20 gold each. */
+  private worth(i: ShopItem): number {
+    return i.price > 0 ? i.price : (i.gemPrice ?? 0) * 20;
+  }
+  readonly visible = computed(() => {
+    const show = this.show();
+    const list = this.tabItems().filter((i) => show === 'all' || (show === 'owned') === i.owned);
+    const byWorth = (x: ShopItem, y: ShopItem) => this.worth(x) - this.worth(y);
+    switch (this.sort()) {
+      case 'cheap':
+        return [...list].sort(byWorth);
+      case 'expensive':
+        return [...list].sort((x, y) => byWorth(y, x));
+      case 'name':
+        return [...list].sort((x, y) => x.name.localeCompare(y.name, 'tr'));
+      default:
+        return [...list].sort((x, y) => this.rarityOrder.indexOf(x.rarity) - this.rarityOrder.indexOf(y.rarity) || byWorth(x, y));
+    }
+  });
+  /** Sorted by rarity: one section per rarity, rarest first. Otherwise one flat list. */
+  readonly groups = computed(() => {
+    const list = this.visible();
+    if (this.sort() !== 'rarity') return [{ rarity: null as ShopItem['rarity'] | null, items: list }];
+    return this.rarityOrder.map((r) => ({ rarity: r as ShopItem['rarity'] | null, items: list.filter((i) => i.rarity === r) })).filter((g) => g.items.length);
+  });
+  /** Code-drawn animated avatars/emotes ("svg:") and table themes ("anim:"). */
+  isAnimated(i: ShopItem): boolean {
+    return i.value.startsWith('svg:') || i.value.startsWith('anim:');
+  }
+  readonly typeName: Record<string, string> = { avatar: 'Avatar', frame: 'Çerçeve', table: 'Masa teması', emote: 'Emoji' };
   readonly rarity = RARITY_LABEL;
+  readonly tableCss = tableCss;
   private toastTimer?: ReturnType<typeof setTimeout>;
 
   ngOnInit(): void {
-    if (this.route.snapshot.queryParamMap.get('tab') === 'coins') this.tab.set('coins');
+    const tab = this.route.snapshot.queryParamMap.get('tab');
+    if (tab === 'coins' || tab === 'gems') this.tab.set(tab);
     this.load();
     this.api.coinStore().subscribe({ next: (s) => this.coinStore.set(s) });
     this.loadOrders();
@@ -78,12 +147,14 @@ export class MarketComponent implements OnInit {
     const pkg = this.confirming();
     if (!pkg) return;
     this.busy.set(pkg.id);
-    this.api.buyCoins(pkg.id).subscribe({
+    const gems = this.isGemPack(pkg);
+    const request: Observable<{ user: UserProfile; coinsAdded?: number; gemsAdded?: number }> = gems ? this.api.buyGems(pkg.id) : this.api.buyCoins(pkg.id);
+    request.subscribe({
       next: (res) => {
         this.auth.setUser(res.user);
         this.confirming.set(null);
         this.busy.set(null);
-        this.showToast(`🪙 ${res.coinsAdded} altın hesabına eklendi!`, false);
+        this.showToast(gems ? `💎 +${res.gemsAdded} elmas hesabına eklendi!` : translate('market.coinsAdded', { n: res.coinsAdded ?? 0 }), false);
         this.loadOrders();
       },
       error: (err) => {
@@ -94,18 +165,41 @@ export class MarketComponent implements OnInit {
     });
   }
 
-  buy(item: ShopItem): void {
-    this.run(item, this.api.buy(item.id), `${item.name} satın alındı! Şimdi kuşanabilirsin.`);
+  buy(item: ShopItem, currency: 'coins' | 'gems' = 'coins'): void {
+    this.run(item, this.api.buy(item.id, currency), translate('market.bought', { name: item.name }));
+  }
+
+  confirmGold(): void {
+    const offer = this.confirmingGold();
+    if (!offer) return;
+    this.busy.set(offer.id);
+    this.api.exchangeGold(offer.id).subscribe({
+      next: (res) => {
+        this.auth.setUser(res.user);
+        this.confirmingGold.set(null);
+        this.busy.set(null);
+        this.showToast(`🪙 +${res.coinsAdded} altın hesabına eklendi!`, false);
+      },
+      error: (err) => {
+        this.confirmingGold.set(null);
+        this.busy.set(null);
+        this.showToast(errorMessage(err), true);
+      },
+    });
+  }
+
+  canAffordGems(gems: number | null): boolean {
+    return gems !== null && (this.auth.user()?.gems ?? 0) >= gems;
   }
 
   equip(item: ShopItem): void {
-    this.run(item, this.api.equip(item.id), `${item.name} kuşanıldı.`);
+    this.run(item, this.api.equip(item.id), translate('market.equippedToast', { name: item.name }));
   }
 
   unequip(item: ShopItem): void {
     // Only frames and table themes can be taken off (avatars are swapped, emotes are never equipped).
     if (item.type !== 'frame' && item.type !== 'table') return;
-    this.run(item, this.api.unequip(item.type), `${item.name} çıkarıldı.`);
+    this.run(item, this.api.unequip(item.type), translate('market.unequippedToast', { name: item.name }));
   }
 
   canAfford(item: ShopItem): boolean {

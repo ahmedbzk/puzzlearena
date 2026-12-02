@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { CanActivateFn } from '@angular/router';
+import { CanActivateFn, Router } from '@angular/router';
 import { SoundService } from '../../core/services/sound.service';
 
 /**
@@ -25,9 +25,24 @@ export class CurtainService {
   private closedAt = 0;
   private closing?: Promise<void>;
   private splashUntil = performance.now() + SPLASH_MIN_MS;
+  /** Timers of the reveal in progress; a new navigation cancels them. */
+  private openTimers: ReturnType<typeof setTimeout>[] = [];
+  /** Callers waiting for the new screen to be fully visible. */
+  private revealWaiters: (() => void)[] = [];
+
+  /**
+   * Resolves once the curtain is fully open, so the screen is really visible.
+   * Match countdowns wait for this; otherwise "3" plays behind the panels.
+   */
+  whenRevealed(): Promise<void> {
+    if (this.state() === 'idle') return Promise.resolve();
+    return new Promise((resolve) => this.revealWaiters.push(resolve));
+  }
 
   /** Resolves once the panels fully cover the screen. */
   close(): Promise<void> {
+    // A reveal still pending (or mid-animation) must not finish behind the new navigation.
+    this.cancelOpen();
     const s = this.state();
     if (s === 'splash' || s === 'closed') return Promise.resolve();
     if (s === 'closing' && this.closing) return this.closing;
@@ -55,16 +70,41 @@ export class CurtainService {
       s === 'splash'
         ? Math.max(0, this.splashUntil - performance.now())
         : Math.max(0, HOLD_MS - (performance.now() - this.closedAt));
-    setTimeout(() => {
-      this.state.set('opening');
-      if (s !== 'splash') this.sound.swoosh();
-      setTimeout(() => this.state.set('idle'), OPEN_MS);
-    }, wait);
+    this.cancelOpen();
+    this.openTimers.push(
+      setTimeout(() => {
+        this.state.set('opening');
+        if (s !== 'splash') this.sound.swoosh();
+        this.openTimers.push(
+          setTimeout(() => {
+            this.state.set('idle');
+            const waiters = this.revealWaiters;
+            this.revealWaiters = [];
+            waiters.forEach((w) => w());
+          }, OPEN_MS),
+        );
+      }, wait),
+    );
+  }
+
+  private cancelOpen(): void {
+    this.openTimers.forEach(clearTimeout);
+    this.openTimers = [];
   }
 }
 
-/** Route guard: close the curtain before the new page is shown (no abrupt cut). */
-export const curtainGuard: CanActivateFn = async () => {
-  await inject(CurtainService).close();
+/** Match screens: the curtain only plays when entering or leaving one of these. */
+const MATCH_PATHS = ['play', 'arena', 'hafiza', 'sudoku', 'tekrar'];
+const isMatchUrl = (url: string): boolean => MATCH_PATHS.includes(url.replace(/^\/+/, '').split(/[/?#]/)[0]);
+
+/**
+ * Route guard: closes the curtain before a match screen is entered or left, so the
+ * big switch feels deliberate. Moving between menu screens is instant (no curtain).
+ */
+export const curtainGuard: CanActivateFn = async (route) => {
+  const curtain = inject(CurtainService);
+  const from = inject(Router).url;
+  const to = route.pathFromRoot.map((r) => r.url.map((u) => u.path).join('/')).filter(Boolean).join('/');
+  if (curtain.state() === 'splash' || isMatchUrl(from) || isMatchUrl(to)) await curtain.close();
   return true;
 };

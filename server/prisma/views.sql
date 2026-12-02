@@ -7,6 +7,11 @@ SELECT
   m.id                                                        AS mac_no,
   CASE m.game_type WHEN 'jigsaw' THEN 'Puzzle' WHEN 'sudoku' THEN 'Sudoku' WHEN 'memory' THEN 'Hafıza' ELSE m.game_type END AS oyun,
   IF(m.ranked, 'Dereceli', 'Derecesiz')                       AS tur,
+  CASE m.kind
+    WHEN 'bots' THEN 'Botlara karşı' WHEN 'quick' THEN 'Hızlı maç' WHEN 'ranked' THEN 'Dereceli (online)'
+    WHEN 'duel' THEN 'Düello' WHEN 'royale' THEN 'Eleme' WHEN 'private' THEN CONCAT('Özel oda ', IFNULL(m.room_code, ''))
+    WHEN 'daily' THEN 'Günün bulmacası' WHEN 'rush' THEN 'Hız modu' ELSE m.kind END AS oyun_modu,
+  IF(m.variant = 'rotate', 'Dönen parçalar', 'Klasik')        AS kural,
   m.piece_count                                               AS parca,
   m.picture                                                   AS resim,
   DATE_FORMAT(CONVERT_TZ(COALESCE(m.started_at, m.created_at), '+00:00', '+03:00'), '%d.%m.%Y %H:%i:%s') AS baslangic_tr,
@@ -30,6 +35,7 @@ SELECT
   u.avatar,
   u.xp,
   u.coins                                                     AS altin,
+  u.gems                                                      AS elmas,
   IFNULL((SELECT r.rating FROM user_ratings r WHERE r.user_id = u.id AND r.game_type = 'jigsaw'), 1000) AS puzzle_lig,
   IFNULL((SELECT r.rating FROM user_ratings r WHERE r.user_id = u.id AND r.game_type = 'sudoku'), 1000) AS sudoku_lig,
   IFNULL((SELECT r.rating FROM user_ratings r WHERE r.user_id = u.id AND r.game_type = 'memory'), 1000) AS hafiza_lig,
@@ -69,6 +75,7 @@ SELECT
   u.username                                                  AS kullanici_adi,
   p.package_id                                                AS paket,
   p.coins                                                     AS altin,
+  p.gems                                                      AS elmas,
   CONCAT(FORMAT(p.price_cents / 100, 2), ' ', p.currency)     AS tutar,
   p.provider                                                  AS odeme_yolu,
   p.status                                                    AS durum,
@@ -89,6 +96,10 @@ SELECT
     WHEN 'coin_purchase' THEN 'Altın satın alma'
     WHEN 'item_purchase' THEN 'Marketten eşya'
     WHEN 'opening_balance' THEN 'Açılış bakiyesi'
+    WHEN 'season_pass' THEN 'Premium sezon bileti'
+    WHEN 'season_reward' THEN 'Sezon bileti ödülü'
+    WHEN 'season_end' THEN 'Sezon sonu lig ödülü'
+    WHEN 'gem_exchange' THEN 'Elmasla altın alma'
     ELSE t.reason END                                         AS islem,
   t.amount                                                    AS miktar,
   t.balance_after                                             AS bakiye,
@@ -98,6 +109,44 @@ SELECT
 FROM coin_transactions t
 JOIN users u ON u.id = t.user_id
 ORDER BY t.id DESC;
+-- ;;
+CREATE OR REPLACE VIEW v_elmas_hareketleri AS
+SELECT
+  t.id                                                        AS islem_no,
+  u.username                                                  AS kullanici_adi,
+  CASE t.reason
+    WHEN 'gem_purchase' THEN 'Elmas satın alma'
+    WHEN 'item_purchase' THEN 'Marketten eşya'
+    WHEN 'gold_exchange' THEN 'Elmasla altın alma'
+    WHEN 'admin' THEN 'Yönetici'
+    ELSE t.reason END                                         AS islem,
+  t.amount                                                    AS miktar,
+  t.balance_after                                             AS bakiye,
+  t.note                                                      AS aciklama,
+  t.ref_id                                                    AS ilgili_kayit,
+  DATE_FORMAT(CONVERT_TZ(t.created_at, '+00:00', '+03:00'), '%d.%m.%Y %H:%i:%s') AS tarih_tr
+FROM gem_transactions t
+JOIN users u ON u.id = t.user_id
+ORDER BY t.id DESC;
+-- ;;
+CREATE OR REPLACE VIEW v_urunler AS
+SELECT
+  i.id                                                        AS urun_kodu,
+  i.name                                                      AS urun,
+  CASE i.type WHEN 'avatar' THEN 'Avatar' WHEN 'frame' THEN 'Çerçeve' WHEN 'table' THEN 'Masa' WHEN 'emote' THEN 'İfade' ELSE i.type END AS tur,
+  i.rarity                                                    AS nadirlik,
+  IF(i.price > 0, i.price, NULL)                              AS altin_fiyati,
+  i.gem_price                                                 AS elmas_fiyati,
+  CASE
+    WHEN i.price = 0 AND i.gem_price IS NULL THEN 'Ücretsiz'
+    WHEN i.price = 0 THEN 'Sadece elmas (premium)'
+    WHEN i.gem_price IS NULL THEN 'Sadece altın'
+    ELSE 'Altın veya elmas' END                               AS satis,
+  (SELECT COUNT(*) FROM user_items ui WHERE ui.item_id = i.id)                       AS sahip_sayisi,
+  (SELECT COUNT(*) FROM user_items ui WHERE ui.item_id = i.id AND ui.currency = 'gems') AS elmasla_alan
+FROM items i
+WHERE i.active = 1
+ORDER BY i.sort_order;
 -- ;;
 CREATE OR REPLACE VIEW v_ayarlar AS
 SELECT
@@ -111,3 +160,49 @@ SELECT
 FROM users u
 LEFT JOIN user_settings s ON s.user_id = u.id
 ORDER BY u.id;
+-- ;;
+CREATE OR REPLACE VIEW v_sezon AS
+SELECT
+  u.username                                                  AS oyuncu,
+  sp.season_key                                               AS sezon,
+  sp.xp                                                       AS sezon_xp,
+  LEAST(30, sp.xp DIV 150)                                    AS kademe,
+  IF(sp.premium, 'Evet', 'Hayır')                             AS premium,
+  (SELECT COUNT(*) FROM season_claims c
+     WHERE c.user_id = sp.user_id AND c.season_key = sp.season_key)                      AS alinan_odul_sayisi,
+  (SELECT COUNT(*) FROM season_claims c
+     WHERE c.user_id = sp.user_id AND c.season_key = sp.season_key AND c.track = 'premium') AS alinan_premium_odul,
+  (SELECT GROUP_CONCAT(
+            CONCAT(CASE r.game_type WHEN 'jigsaw' THEN 'Puzzle' WHEN 'sudoku' THEN 'Sudoku' WHEN 'memory' THEN 'Hafıza' ELSE r.game_type END,
+                   ': ', r.tier, ' (', r.final_rating, ', +', r.reward_coins, ' altın)')
+            ORDER BY r.game_type SEPARATOR ' | ')
+     FROM season_results r WHERE r.user_id = sp.user_id AND r.season_key = sp.season_key) AS sezon_sonu_lig,
+  DATE_FORMAT(CONVERT_TZ(sp.updated_at, '+00:00', '+03:00'), '%d.%m.%Y %H:%i') AS guncelleme_tr
+FROM season_progress sp
+JOIN users u ON u.id = sp.user_id
+ORDER BY sp.season_key DESC, sp.xp DESC;
+-- ;;
+CREATE OR REPLACE VIEW v_gunun_bulmacasi AS
+SELECT
+  d.day                                                       AS gun,
+  CASE d.game_type WHEN 'jigsaw' THEN 'Puzzle' WHEN 'sudoku' THEN 'Sudoku' WHEN 'memory' THEN 'Hafıza' ELSE d.game_type END AS oyun,
+  (SELECT COUNT(*) FROM daily_results x WHERE x.game_type = d.game_type AND x.day = d.day AND x.time_ms < d.time_ms) + 1 AS sira,
+  u.username                                                  AS oyuncu,
+  SEC_TO_TIME(d.time_ms DIV 1000)                             AS sure,
+  d.match_id                                                  AS mac_no,
+  DATE_FORMAT(CONVERT_TZ(d.created_at, '+00:00', '+03:00'), '%d.%m.%Y %H:%i:%s') AS zaman_tr
+FROM daily_results d
+JOIN users u ON u.id = d.user_id
+ORDER BY d.day DESC, d.time_ms ASC;
+-- ;;
+CREATE OR REPLACE VIEW v_hiz_modu AS
+SELECT
+  u.username                                                  AS oyuncu,
+  CASE r.game_type WHEN 'jigsaw' THEN 'Puzzle' WHEN 'sudoku' THEN 'Sudoku' WHEN 'memory' THEN 'Hafıza' ELSE r.game_type END AS oyun,
+  r.score                                                     AS cozulen_bulmaca,
+  r.pieces                                                    AS parca,
+  r.match_id                                                  AS mac_no,
+  DATE_FORMAT(CONVERT_TZ(r.created_at, '+00:00', '+03:00'), '%d.%m.%Y %H:%i:%s') AS zaman_tr
+FROM rush_results r
+JOIN users u ON u.id = r.user_id
+ORDER BY r.score DESC, r.pieces DESC;

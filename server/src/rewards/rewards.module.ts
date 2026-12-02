@@ -1,9 +1,21 @@
 import { BadRequestException, Controller, Get, Injectable, Module, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
+import { isUniqueViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
+import { addSeasonXp } from '../seasons/season-xp';
 import { applyCoins } from '../users/coin-ledger';
 import { ONLINE_ENABLED } from '../users/progression';
 import { UsersService } from '../users/users.service';
+
+/** Runs a claim; a parallel duplicate caught by the unique index gets a clear 400 instead of a 500. */
+async function onceOnly<T>(message: string, claim: () => Promise<T>): Promise<T> {
+  try {
+    return await claim();
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new BadRequestException(message);
+    throw e;
+  }
+}
 
 // ------------------------------------------------------------ time windows (Turkey time, UTC+3)
 
@@ -163,8 +175,8 @@ export class RewardsService {
 
   // ------------------------------------------------------------ daily login reward
 
-  async daily(userId: number) {
-    const today = dayKey();
+  async daily(userId: number, now = new Date()) {
+    const today = dayKey(now);
     const [todayClaim, yesterdayClaim] = await Promise.all([
       this.prisma.dailyClaim.findUnique({ where: { userId_day: { userId, day: today } } }),
       this.prisma.dailyClaim.findUnique({ where: { userId_day: { userId, day: previousDay(today) } } }),
@@ -183,12 +195,18 @@ export class RewardsService {
   }
 
   async claimDaily(userId: number) {
-    const state = await this.daily(userId);
-    if (!state.canClaim) throw new BadRequestException('Bugünün ödülünü zaten aldın. Yarın tekrar gel!');
-    await this.prisma.$transaction(async (tx) => {
-      await tx.dailyClaim.create({ data: { userId, day: dayKey(), streak: state.streak, coins: state.todayCoins } });
-      await applyCoins(tx, userId, state.todayCoins, 'daily', dayKey(), `Günlük ödül · ${state.streak}. gün`);
-    });
+    // One instant for the whole claim, so a claim at midnight can't mix two days.
+    const now = new Date();
+    const day = dayKey(now);
+    const state = await this.daily(userId, now);
+    const already = 'Bugünün ödülünü zaten aldın. Yarın tekrar gel!';
+    if (!state.canClaim) throw new BadRequestException(already);
+    await onceOnly(already, () =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.dailyClaim.create({ data: { userId, day, streak: state.streak, coins: state.todayCoins } });
+        await applyCoins(tx, userId, state.todayCoins, 'daily', day, `Günlük ödül · ${state.streak}. gün`);
+      }),
+    );
     return { coins: state.todayCoins, streak: state.streak, user: await this.users.publicProfile(userId) };
   }
 
@@ -236,13 +254,16 @@ export class RewardsService {
     if (!quest) throw new NotFoundException('Bu görev şu an senin listende yok.');
     if (quest.claimed) throw new BadRequestException('Bu görevin ödülünü zaten aldın.');
     if (!quest.completed) throw new BadRequestException('Görev henüz tamamlanmadı.');
-    await this.prisma.$transaction(async (tx) => {
-      await tx.questClaim.create({
-        data: { userId, period, day: state.key, questId, coins: quest.coins, xp: quest.xp },
-      });
-      await tx.user.update({ where: { id: userId }, data: { xp: { increment: quest.xp } } });
-      await applyCoins(tx, userId, quest.coins, 'quest', questId, `${PERIOD_LABEL[period]} görev: ${quest.title}`);
-    });
+    await onceOnly('Bu görevin ödülünü zaten aldın.', () =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.questClaim.create({
+          data: { userId, period, day: state.key, questId, coins: quest.coins, xp: quest.xp },
+        });
+        await tx.user.update({ where: { id: userId }, data: { xp: { increment: quest.xp } } });
+        await addSeasonXp(tx, userId, quest.xp);
+        await applyCoins(tx, userId, quest.coins, 'quest', questId, `${PERIOD_LABEL[period]} görev: ${quest.title}`);
+      }),
+    );
     return { coins: quest.coins, xp: quest.xp, user: await this.users.publicProfile(userId) };
   }
 

@@ -1,4 +1,9 @@
+import { MatchPauseComponent } from '../../shared/match-pause.component';
+import { botLook } from '../../core/race/bot-looks';
+import { AvatarComponent } from '../../shared/avatar.component';
 import { AfterViewInit, Component, ElementRef, HostListener, NgZone, OnDestroy, ViewChild, computed, inject, signal } from '@angular/core';
+import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
+import { FaceComponent } from '../../shared/faces/face.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, SubmitMatchResponse, errorMessage } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
@@ -7,12 +12,19 @@ import { ART_THEMES, ArtThemeId, coverImageToCanvas, createArtCanvas } from '../
 import { BotRace, Racer } from '../../core/race/bot-race';
 import { EmoteChannel } from '../../core/race/emote-channel';
 import { EmoteBarComponent } from '../../shared/emote-bar.component';
+import { MatchExitComponent } from '../../shared/match-exit.component';
+import { Spectator } from '../arena/spectator';
+import { botLevel } from '../../core/play-modes';
 import { GAME_MODES, GameSetupService } from '../../core/services/game-setup.service';
 import { SoundService } from '../../core/services/sound.service';
 import { tierStyle } from '../../core/tiers';
 import { createJigsawLayout } from '../../games/jigsaw/core/jigsaw-layout';
 import { randomSeed } from '../../games/jigsaw/core/rng';
+import { JigsawRecorder, encodeReplay } from '../../games/jigsaw/core/replay';
 import { JigsawEngine } from '../../games/jigsaw/render/jigsaw-engine';
+import { Variant } from '../../core/api/api.service';
+import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
+import { CurtainService } from '../../shared/curtain/curtain.service';
 
 type Phase = 'loading' | 'countdown' | 'playing' | 'finished';
 
@@ -32,12 +44,13 @@ type SaveState =
 @Component({
   selector: 'app-play',
   standalone: true,
-  imports: [EmoteBarComponent],
+  imports: [MatchPauseComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe],
   templateUrl: './play.component.html',
   styleUrl: './play.component.scss',
 })
 export class PlayComponent implements AfterViewInit, OnDestroy {
   @ViewChild('stage', { static: true }) stageRef!: ElementRef<HTMLDivElement>;
+  @ViewChild('specStage', { static: true }) specStageRef!: ElementRef<HTMLDivElement>;
 
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -46,6 +59,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   private api = inject(ApiService);
   readonly auth = inject(AuthService);
   readonly sound = inject(SoundService);
+  private curtain = inject(CurtainService);
 
   readonly phase = signal<Phase>('loading');
   readonly countdown = signal<string>('3');
@@ -53,12 +67,32 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   readonly connected = signal(0);
   readonly totalSteps = signal(1);
   readonly pieceCount = signal(0);
-  readonly modeName = signal('');
-  readonly pictureName = signal('');
+  private readonly modePieces = signal(0);
+  private readonly pictureId = signal('');
+  readonly modeName = computed(() => GAME_MODES.find((m) => m.pieces === this.modePieces())?.name ?? translate('play.customMode'));
+  readonly pictureName = computed(() => {
+    const id = this.pictureId();
+    return id === 'custom' ? translate('play.customPicture') : ART_THEMES.find((t) => t.id === id)?.name ?? '';
+  });
   readonly previewUrl = signal<string | null>(null);
   readonly showPreview = signal(false);
   readonly ghost = signal(false);
+  readonly edgesOnly = signal(false);
+  readonly variant = signal<Variant>('classic');
   readonly racers = signal<Racer[]>([]);
+  /** The bot whose board is open (click in the standings). */
+  readonly watchId = signal<string | null>(null);
+  readonly watched = computed(() => this.racers().find((r) => r.id === this.watchId()) ?? null);
+  readonly watchLoading = signal(false);
+  /** The watched bot's table theme and frame. */
+  readonly watchLook = computed(() => {
+    const w = this.watched();
+    return w ? botLook(w.name) : { frame: null, table: null };
+  });
+  readonly botStyle = signal('Bot tahtası');
+  private spectator?: Spectator;
+  /** What the spectator needs to rebuild this puzzle. */
+  private specPuzzle?: { seed: number; mode: number; picture: string; variant: Variant; aspect: number; draw: (w: number, h: number) => HTMLCanvasElement };
   readonly toast = signal<string | null>(null);
   readonly result = signal<MatchResult | null>(null);
   readonly save = signal<SaveState>({ kind: 'guest' });
@@ -73,6 +107,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
 
   readonly ranked = signal(false);
   readonly emotes = new EmoteChannel();
+  readonly tableCss = tableCss;
   readonly tableBackground = computed(() => this.auth.user()?.table?.value ?? null);
   readonly tier = tierStyle;
 
@@ -84,6 +119,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   private startAt = 0;
   private timer?: ReturnType<typeof setInterval>;
   private timeouts: ReturnType<typeof setTimeout>[] = [];
+  private destroyed = false;
   private seed = 0;
   private mode = 0;
   private picture = '';
@@ -91,6 +127,8 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   private startedAt = new Date();
   /** Recorded with the result (shown in match detail). */
   private playStats = { moves: 0, previewUsed: false, ghostUsed: false, edgesUsed: false };
+  /** Moves of this solve, uploaded as a replay once the result is saved. */
+  private recorder = new JigsawRecorder();
 
   async ngAfterViewInit(): Promise<void> {
     const params = this.route.snapshot.queryParamMap;
@@ -99,11 +137,18 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     this.seed = Number(params.get('seed')) || randomSeed();
     this.mode = requested;
     this.picture = picture;
-    this.ranked.set(params.get('ranked') === '1');
+    this.variant.set(params.get('variant') === 'rotate' ? 'rotate' : 'classic');
+    // Bot matches are always unranked: ranked is played online in the arena.
+    this.ranked.set(false);
 
-    // Ranked needs an unlocked account (the server checks this too).
+    // Ranked needs an unlocked account, a ranked mode and no custom picture (the server checks this too).
     const u = this.auth.user();
-    if (this.ranked() && !this.auth.restoring() && (!u || !u.games.jigsaw.rankedUnlocked)) {
+    const rankedMode = GAME_MODES.find((m) => m.pieces === requested)?.rankedAllowed ?? false;
+    if (
+      this.ranked() &&
+      !this.auth.restoring() &&
+      (!u || !u.games.jigsaw.rankedUnlocked || !rankedMode || picture === 'custom')
+    ) {
       this.router.navigate(['/oyun', 'jigsaw']);
       return;
     }
@@ -115,21 +160,31 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     }
 
     const aspect = picture === 'custom' && custom ? clamp(custom.width / custom.height, 0.6, 1.9) : 4 / 3;
-    const layout = createJigsawLayout({ seed: this.seed, pieceCount: requested, aspect });
+    const layout = createJigsawLayout({ seed: this.seed, pieceCount: requested, aspect, rotate: this.variant() === 'rotate' });
     const canvas =
       picture === 'custom' && custom
         ? coverImageToCanvas(custom, layout.width, layout.height)
         : createArtCanvas(layout.width, layout.height, picture as ArtThemeId, this.seed);
 
+    this.specPuzzle = {
+      seed: this.seed,
+      mode: requested,
+      picture,
+      variant: this.variant(),
+      aspect,
+      draw: (w, h) => (picture === 'custom' && custom ? coverImageToCanvas(custom, w, h) : createArtCanvas(w, h, picture as ArtThemeId, this.seed)),
+    };
     this.pieceCount.set(layout.pieceCount);
     this.totalSteps.set(layout.pieceCount - 1);
-    this.modeName.set(GAME_MODES.find((m) => m.pieces === requested)?.name ?? 'Özel');
-    this.pictureName.set(picture === 'custom' ? 'Kendi resmin' : ART_THEMES.find((t) => t.id === picture)?.name ?? '');
+    this.modePieces.set(requested);
+    this.pictureId.set(picture);
     this.previewUrl.set(canvas.toDataURL('image/jpeg', 0.8));
 
     // In ranked, rivals get faster as the player's rating climbs.
-    const botSpeed = this.ranked() ? clamp(1000 / (u?.games.jigsaw.rating ?? 1000), 0.75, 1.2) : 1;
-    this.bots = new BotRace(this.seed, layout.pieceCount - 1, 3, botSpeed);
+    const botSpeed = this.ranked() ? clamp(1000 / (u?.games.jigsaw.rating ?? 1000), 0.75, 1.2) : botLevel(params.get('zorluk')).speed;
+    // Rivals chosen in the setup lobby (1-3 bots).
+    const rivals = Math.min(3, Math.max(1, Number(params.get('rakip')) || 3));
+    this.bots = new BotRace(this.seed, layout.pieceCount - 1, rivals, botSpeed);
     this.refreshRacers(null);
 
     // Rendering runs outside Angular's zone; callbacks re-enter it explicitly.
@@ -142,27 +197,86 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
         },
         onSnap: (kind) => (kind === 'board' ? this.sound.board() : this.sound.join()),
         onComplete: () => this.zone.run(() => this.finish()),
+        onAction: (a) => this.recorder.record(a),
       });
       const wide = window.innerWidth > 900;
       this.engine.setSafeArea({ top: 100, right: wide ? 270 : 12, bottom: 70, left: 12 });
       await this.engine.init(this.stageRef.nativeElement);
     });
 
+    // The player may have left while the puzzle was being prepared: ngOnDestroy already
+    // ran, so starting the countdown now would leave its timers running forever.
+    if (this.destroyed) return;
+
     // The await above resumes outside Angular's zone; timers started there would never
     // refresh the screen (frozen clock/countdown), so start the match flow inside the zone.
+    // Wait until the transition curtain is fully open, or "3" is spent behind it.
+    await this.curtain.whenRevealed();
+    if (this.destroyed) return;
     this.zone.run(() => this.runCountdown());
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     clearInterval(this.timer);
     this.timeouts.forEach(clearTimeout);
     this.engine?.destroy();
+    this.spectator?.destroy();
     this.emotes.dispose();
+  }
+
+  // ------------------------------------------------------------ spectating bots
+
+  /** Opens a bot's board: acted out from its progress, like in online matches. */
+  async watch(r: Racer): Promise<void> {
+    if (r.isPlayer) return this.stopWatching();
+    if (!this.specPuzzle) return;
+    if (this.watchId() === r.id) return this.stopWatching();
+    this.spectator?.destroy();
+    this.watchId.set(r.id);
+    this.watchLoading.set(true);
+    const spectator = new Spectator(this.specStageRef.nativeElement, true, specSafeArea());
+    this.spectator = spectator;
+    const progress = r.finishedAt !== null ? 1 : r.progress;
+    await this.zone.runOutsideAngular(() => spectator.load(this.specPuzzle!, [], progress, r.id + r.name));
+    if (this.spectator === spectator) {
+      this.watchLoading.set(false);
+      this.botStyle.set(spectator.style.label);
+    }
+  }
+
+  stopWatching(): void {
+    this.spectator?.destroy();
+    this.spectator = undefined;
+    this.watchId.set(null);
+    this.watchLoading.set(false);
   }
 
   sendEmote(emoji: string): void {
     this.emotes.show('me', emoji);
     this.emotes.playerSent(this.bots?.racers.filter((b) => b.finishedAt === null) ?? []);
+  }
+
+
+  // ------------------------------------------------------------ pause (bot matches)
+
+  readonly paused = signal(false);
+  private pausedAt = 0;
+
+  /** Stops the clock and the bots; on resume the start time moves by the paused span. */
+  togglePause(): void {
+    if (!this.paused()) {
+      if (this.phase() !== 'playing') return;
+      this.paused.set(true);
+      this.pausedAt = performance.now();
+      clearInterval(this.timer);
+      this.engine?.setInteractive(false);
+      return;
+    }
+    this.startAt += performance.now() - this.pausedAt;
+    this.paused.set(false);
+    this.timer = setInterval(() => this.tick(), 100);
+    this.engine?.setInteractive(true);
   }
 
   // ------------------------------------------------------------ toolbar
@@ -186,6 +300,22 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
 
   fit(): void {
     this.engine?.fitView();
+  }
+
+  toggleEdgesOnly(): void {
+    this.edgesOnly.update((v) => !v);
+    this.engine?.setEdgesOnly(this.edgesOnly());
+  }
+
+  rotate(): void {
+    this.engine?.rotateAtPointer();
+  }
+
+  /** Custom pictures aren't stored on the server, so only built-in pictures get a replay. */
+  private uploadReplay(matchId: number): void {
+    if (this.picture === 'custom' || !this.recorder.actions.length) return;
+    const replay = this.recorder.build({ seed: this.seed, pieces: this.mode, picture: this.picture, variant: this.variant() });
+    this.api.saveReplay(matchId, replay.durationMs, encodeReplay(replay)).subscribe({ error: () => undefined });
   }
 
   zoom(factor: number): void {
@@ -215,7 +345,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
 
   @HostListener('window:keydown', ['$event'])
   onKey(e: KeyboardEvent): void {
-    if (e.repeat) return;
+    if (e.repeat || this.paused()) return;
     switch (e.key.toLowerCase()) {
       case 'p':
         this.togglePreview();
@@ -226,11 +356,18 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
       case 'e':
         this.gatherEdges();
         break;
+      case 'k':
+        this.toggleEdgesOnly();
+        break;
+      case 'r':
+        this.rotate();
+        break;
       case 'f':
         this.fit();
         break;
       case 'escape':
         this.showPreview.set(false);
+        this.stopWatching();
         break;
     }
   }
@@ -256,6 +393,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     this.engine?.setInteractive(true);
     this.startAt = performance.now();
     this.startedAt = new Date();
+    this.recorder.restart();
     // Helpers left open from the countdown count as used from the start.
     if (this.showPreview()) this.playStats.previewUsed = true;
     if (this.ghost()) this.playStats.ghostUsed = true;
@@ -267,11 +405,16 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     this.elapsed.set(now);
     this.bots?.update(now);
     this.refreshRacers(null);
+    const watched = this.bots?.racers.find((b) => b.id === this.watchId());
+    if (watched && this.spectator) {
+      const p = watched.finishedAt !== null ? 1 : watched.progress;
+      this.zone.runOutsideAngular(() => this.spectator?.setBotProgress(p));
+    }
     for (const bot of this.bots?.racers ?? []) {
       if (bot.finishedAt !== null && !this.announced.has(bot.id)) {
         this.announced.add(bot.id);
         this.emotes.botFinished(bot);
-        this.showToast(`${bot.avatar} ${bot.name} bitirdi! (${formatTime(bot.finishedAt)})`);
+        this.showToast(translate('play.botFinished', { avatar: bot.avatar, name: bot.name, time: formatTime(bot.finishedAt) }));
       }
     }
   }
@@ -285,6 +428,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     const standings = this.refreshRacers(timeMs);
     const placement = standings.findIndex((r) => r.isPlayer) + 1;
     this.phase.set('finished');
+    this.stopWatching();
     this.submitResult(standings, timeMs);
     this.timeouts.push(
       setTimeout(() => {
@@ -311,6 +455,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
         pieceCount: this.pieceCount(),
         seed: this.seed,
         picture: this.picture,
+        variant: this.variant(),
         standings: standings.map((r) => ({
           isPlayer: r.isPlayer,
           name: r.name,
@@ -323,6 +468,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
         next: (res) => {
           this.save.set({ kind: 'saved', res });
           this.auth.setUser(res.user);
+          this.uploadReplay(res.matchId);
         },
         error: (err) => this.save.set({ kind: 'error', message: errorMessage(err) }),
       });
@@ -332,7 +478,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     const u = this.auth.user();
     const me: Racer = {
       id: 'me',
-      name: u?.username ?? 'Sen',
+      name: u?.username ?? translate('play.you'),
       avatar: u?.avatar ?? '😎',
       color: '#7c5cff',
       isPlayer: true,
@@ -357,6 +503,11 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
 
   readonly medal = (place: number): string => ['🥇', '🥈', '🥉'][place - 1] ?? '🏅';
   readonly format = formatTime;
+}
+
+/** Room the match HUD takes around a watched board. */
+function specSafeArea() {
+  return { top: 110, right: window.innerWidth > 900 ? 270 : 12, bottom: 80, left: 12 };
 }
 
 function clamp(v: number, min: number, max: number): number {

@@ -73,6 +73,7 @@ export class UsersService {
       frame: frame ? { id: frame.id, value: frame.value } : null,
       table: table ? { id: table.id, value: table.value } : null,
       coins: user.coins,
+      gems: user.gems,
       ...levelInfo(user.xp),
       games,
       steamLinked: !!user.steamId,

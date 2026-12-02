@@ -25,8 +25,8 @@ export class DatabaseSetupService implements OnApplicationBootstrap {
       CATALOG.map((item, i) =>
         this.prisma.item.upsert({
           where: { id: item.id },
-          create: { ...item, sortOrder: i },
-          update: { ...item, sortOrder: i, active: true },
+          create: { ...item, gemPrice: item.gemPrice ?? null, sortOrder: i },
+          update: { ...item, gemPrice: item.gemPrice ?? null, sortOrder: i, active: true },
         }),
       ),
     );
@@ -47,6 +47,6 @@ export class DatabaseSetupService implements OnApplicationBootstrap {
     for (const sql of statements) {
       await this.prisma.$executeRawUnsafe(sql.replace(/;\s*$/, ''));
     }
-    this.log.log('phpMyAdmin görünümleri hazır: v_mac_ozet, v_oyuncu_ozet, v_lig_ozet, v_satin_alma, v_altin_hareketleri, v_ayarlar');
+    this.log.log('phpMyAdmin görünümleri hazır: v_mac_ozet, v_oyuncu_ozet, v_lig_ozet, v_satin_alma, v_altin_hareketleri, v_elmas_hareketleri, v_ayarlar');
   }
 }

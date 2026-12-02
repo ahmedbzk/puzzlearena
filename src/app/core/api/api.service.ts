@@ -13,6 +13,10 @@ export interface EquippedItem {
 
 export type GameId = 'jigsaw' | 'sudoku' | 'memory';
 
+/** How a match was played. */
+export type MatchKind = 'bots' | 'quick' | 'ranked' | 'duel' | 'royale' | 'private' | 'daily' | 'rush';
+export type Variant = 'classic' | 'rotate';
+
 /** The player's standing in one game: every game has its own league. */
 export interface GameRating {
   id: GameId;
@@ -40,6 +44,8 @@ export interface UserProfile {
   frame: EquippedItem | null;
   table: EquippedItem | null;
   coins: number;
+  /** Premium currency. */
+  gems: number;
   xp: number;
   level: number;
   levelStartXp: number;
@@ -62,6 +68,7 @@ export interface SubmitMatchRequest {
   seed: number;
   picture: string;
   startedAt: string;
+  variant?: Variant;
   stats: { moves: number; previewUsed: boolean; ghostUsed: boolean; edgesUsed: boolean };
   standings: { isPlayer: boolean; name: string; avatar?: string; finishedAt: number | null; progress: number }[];
 }
@@ -84,6 +91,8 @@ export interface MatchSummary {
   matchId: number;
   gameType: string;
   ranked: boolean;
+  kind: MatchKind;
+  variant: Variant;
   mode: number;
   pieceCount: number;
   picture: string;
@@ -100,6 +109,8 @@ export interface MatchSummary {
 
 export interface MatchPlayerDetail {
   placement: number;
+  userId: number | null;
+  hasReplay: boolean;
   name: string;
   avatar: string;
   isBot: boolean;
@@ -120,6 +131,8 @@ export interface MatchDetail {
   id: number;
   gameType: string;
   ranked: boolean;
+  kind: MatchKind;
+  variant: Variant;
   mode: number;
   pieceCount: number;
   seed: number;
@@ -161,6 +174,49 @@ export interface RatingRow {
   tier: string;
 }
 
+export interface ReplayResponse {
+  matchId: number;
+  gameType: GameId;
+  kind: MatchKind;
+  variant: Variant;
+  mode: number;
+  seed: number;
+  picture: string;
+  player: { name: string; avatar: string; placement: number; finishTimeMs: number | null } | null;
+  durationMs: number;
+  data: string;
+}
+
+export interface DailyBoard {
+  day: string;
+  game: GameId;
+  seed: number;
+  mode: number;
+  picture: string;
+  pieceCount: number;
+  total: number;
+  me: { timeMs: number; rank: number; matchId: number } | null;
+  rows: { position: number; userId: number; username: string; avatar: string; timeMs: number }[];
+}
+
+export interface RushBoard {
+  game: GameId;
+  period: 'all' | 'week';
+  me: { score: number; pieces: number } | null;
+  rows: { position: number; userId: number; username: string; avatar: string; score: number; pieces: number }[];
+}
+
+export interface ArenaInfo {
+  waiting: number;
+  playing: number;
+  online: number;
+  royaleRounds: number[];
+  rush: { durationMs: number; sizes: number[] };
+  privateModes: number[];
+  attack: { cost: number; maxEnergy: number };
+  pictures: string[];
+}
+
 export type ItemType = 'avatar' | 'frame' | 'table' | 'emote';
 
 export interface CoinPackage {
@@ -172,16 +228,37 @@ export interface CoinPackage {
   badge?: string;
 }
 
+export interface GemPackage {
+  id: string;
+  name: string;
+  gems: number;
+  bonus: number;
+  priceCents: number;
+  badge?: string;
+}
+
+/** Gold bought with gems. */
+export interface GoldOffer {
+  id: string;
+  name: string;
+  coins: number;
+  gems: number;
+  badge?: string;
+}
+
 export interface CoinStore {
   devPurchases: boolean;
   currency: string;
   packages: CoinPackage[];
+  gemPackages: GemPackage[];
+  goldOffers: GoldOffer[];
 }
 
 export interface PurchaseRecord {
   id: string;
   packageId: string;
   coins: number;
+  gems: number;
   priceCents: number;
   currency: string;
   provider: string;
@@ -194,7 +271,12 @@ export interface ShopItem {
   type: ItemType;
   name: string;
   description: string;
+  /** Gold price (0 on gem-only items). */
   price: number;
+  /** Gem price; null = not sold for gems. */
+  gemPrice: number | null;
+  /** Gem-only (premium) item. */
+  premium: boolean;
   value: string;
   rarity: 'common' | 'rare' | 'epic' | 'legendary';
   owned: boolean;
@@ -378,12 +460,42 @@ export class ApiService {
     return this.http.get<ShopItem[]>(`${API_URL}/shop`);
   }
 
-  buy(itemId: string): Observable<UserProfile> {
-    return this.http.post<UserProfile>(`${API_URL}/shop/${itemId}/buy`, {});
+  buy(itemId: string, currency: 'coins' | 'gems' = 'coins'): Observable<UserProfile> {
+    return this.http.post<UserProfile>(`${API_URL}/shop/${itemId}/buy`, { currency });
+  }
+
+  /** Gem packages use the same purchase endpoint as coin packages. */
+  buyGems(packageId: string): Observable<{ orderId: string; gemsAdded: number; user: UserProfile }> {
+    return this.http.post<{ orderId: string; gemsAdded: number; user: UserProfile }>(`${API_URL}/shop/coins/${packageId}/purchase`, {});
+  }
+
+  /** Gold for gems. */
+  exchangeGold(offerId: string): Observable<{ coinsAdded: number; user: UserProfile }> {
+    return this.http.post<{ coinsAdded: number; user: UserProfile }>(`${API_URL}/shop/gold/${offerId}/exchange`, {});
   }
 
   equip(itemId: string): Observable<UserProfile> {
     return this.http.post<UserProfile>(`${API_URL}/shop/${itemId}/equip`, {});
+  }
+
+  saveReplay(matchId: number, durationMs: number, data: string): Observable<{ ok: boolean }> {
+    return this.http.post<{ ok: boolean }>(`${API_URL}/matches/${matchId}/replay`, { durationMs, data });
+  }
+
+  replay(matchId: number, userId: number): Observable<ReplayResponse> {
+    return this.http.get<ReplayResponse>(`${API_URL}/matches/${matchId}/replay/${userId}`);
+  }
+
+  arenaInfo(): Observable<ArenaInfo> {
+    return this.http.get<ArenaInfo>(`${API_URL}/arena/info`);
+  }
+
+  dailyBoard(game: GameId, limit = 20): Observable<DailyBoard> {
+    return this.http.get<DailyBoard>(`${API_URL}/arena/daily`, { params: { game, limit } });
+  }
+
+  rushBoard(game: GameId, period: 'all' | 'week' = 'all', limit = 20): Observable<RushBoard> {
+    return this.http.get<RushBoard>(`${API_URL}/arena/rush`, { params: { game, period, limit } });
   }
 
   unequip(type: 'frame' | 'table'): Observable<UserProfile> {

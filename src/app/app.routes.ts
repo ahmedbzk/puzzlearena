@@ -1,6 +1,12 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/services/auth.service';
+import { inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { gameInfo } from './core/games';
 import { curtainGuard } from './shared/curtain/curtain.service';
+
+/** Locked games (built but not open yet) send the player to their info screen. */
+const gameOpen = (id: string) => () => gameInfo(id)?.available || inject(Router).createUrlTree(['/oyun', id]);
 
 /**
  * Every screen goes through curtainGuard first, so the paper transition has fully
@@ -51,9 +57,26 @@ export const routes: Routes = [
     canActivate: [curtainGuard, authGuard],
     loadComponent: () => import('./pages/play/play.component').then((m) => m.PlayComponent),
   },
+  // Online play (queues, private rooms, daily puzzle, rush): results decided by the server.
+  {
+    path: 'arena',
+    canActivate: [curtainGuard, authGuard],
+    loadComponent: () => import('./pages/arena/arena.component').then((m) => m.ArenaComponent),
+  },
+  // Watch a recorded solve.
+  {
+    path: 'tekrar/:matchId/:userId',
+    canActivate: [curtainGuard, authGuard],
+    loadComponent: () => import('./pages/replay/replay.component').then((m) => m.ReplayComponent),
+  },
+  {
+    path: 'sudoku',
+    canActivate: [curtainGuard, authGuard, gameOpen('sudoku')],
+    loadComponent: () => import('./pages/sudoku/sudoku-play.component').then((m) => m.SudokuPlayComponent),
+  },
   {
     path: 'hafiza',
-    canActivate: [curtainGuard, authGuard],
+    canActivate: [curtainGuard, authGuard, gameOpen('memory')],
     loadComponent: () => import('./pages/memory/memory-play.component').then((m) => m.MemoryPlayComponent),
   },
   { path: '**', redirectTo: '' },

@@ -1,6 +1,8 @@
 import { Application, CanvasSource, Container, FederatedPointerEvent, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
 import gsap from 'gsap';
-import { JigsawLayout, neighbours, pointInPolygon } from '../core/jigsaw-layout';
+import { JigsawLayout, neighbours, pointInPolygon, randomTablePosition } from '../core/jigsaw-layout';
+import { JigsawAction } from '../core/replay';
+import { Rng } from '../core/rng';
 
 /**
  * PixiJS renderer + interaction for one jigsaw board.
@@ -16,7 +18,22 @@ export interface JigsawEngineEvents {
   onSnap?: (kind: 'join' | 'board') => void;
   onPickUp?: () => void;
   onComplete?: () => void;
+  /**
+   * One per cluster merge, before onProgress: (a, b) grid neighbours joined, or
+   * (a, -1) the cluster containing a merged into the board (also onto an empty board).
+   */
+  onLink?: (a: number, b: number) => void;
+  /** Every state-changing action from user input or gatherEdges()/scramble()/rotatePiece(). */
+  onAction?: (a: JigsawAction) => void;
 }
+
+type Rot = 0 | 1 | 2 | 3;
+const QUARTER = Math.PI / 2;
+const COS = [1, 0, -1, 0];
+const SIN = [0, 1, 0, -1];
+const ICE_TINT = 0xbfe2ff;
+const HIDDEN_ALPHA = 0.12;
+const DOUBLE_TAP_MS = 300;
 
 interface Piece {
   index: number;
@@ -25,9 +42,15 @@ interface Piece {
   correctX: number;
   correctY: number;
   outline: number[];
+  /** Outer view: position = core top-left. */
   view: Container;
+  /** Holds shadow + sprite, pivoted at the core centre for rotation. */
+  inner: Container;
   shadow: Sprite;
+  sprite: Sprite;
   group: Group;
+  r: Rot;
+  alphaTarget: number;
 }
 
 interface Group {
@@ -51,7 +74,21 @@ export class JigsawEngine {
   private atlas?: Texture;
   private sparkTexture?: Texture;
 
-  private dragging: { group: Group; offsets: { piece: Piece; dx: number; dy: number }[] } | null = null;
+  private dragging: {
+    group: Group;
+    /** The grabbed piece; its rounded position is what the drop action records. */
+    anchor: Piece;
+    starts: { piece: Piece; x: number; y: number }[];
+    offsets: { piece: Piece; dx: number; dy: number }[];
+  } | null = null;
+  private lastTap: { piece: Piece; time: number; x: number; y: number; moved: boolean } | null = null;
+  private lastPointer: { x: number; y: number } | null = null;
+  private frozen = false;
+  private edgesOnly = false;
+  /** Set while applyAction(.., false) runs: tweens jump to their end. */
+  private instant = false;
+  /** The pointer currently dragging or panning; others are ignored until it lifts. */
+  private activePointer: number | null = null;
   private panning: { startX: number; startY: number; worldX: number; worldY: number } | null = null;
   private interactive = false;
   private completed = false;
@@ -61,7 +98,8 @@ export class JigsawEngine {
   private shadowLift = 9;
   private host?: HTMLElement;
   private resizeObserver?: ResizeObserver;
-  private anim = gsap.context(() => undefined);
+  /** Tweens/delayed calls still running; finished ones drop out so big matches don't pile them up. */
+  private live = new Set<gsap.core.Animation>();
 
   constructor(
     private layout: JigsawLayout,
@@ -107,6 +145,7 @@ export class JigsawEngine {
     this.app.stage.on('globalpointermove', this.onPointerMove);
     this.app.stage.on('pointerup', this.onPointerUp);
     this.app.stage.on('pointerupoutside', this.onPointerUp);
+    this.app.stage.on('pointercancel', this.onPointerUp);
 
     this.resizeObserver = new ResizeObserver(() => {
       this.app.stage.hitArea = this.app.screen;
@@ -119,6 +158,102 @@ export class JigsawEngine {
 
   setInteractive(value: boolean): void {
     this.interactive = value;
+  }
+
+  /** Blocks picking up/rotating (drops any current drag first) and tints loose pieces icy. */
+  setFrozen(on: boolean): void {
+    if (on) this.endDrag();
+    this.frozen = on;
+    this.refreshLooks();
+  }
+
+  /** Fades loose clusters without an edge piece and makes them unpickable. */
+  setEdgesOnly(on: boolean): void {
+    this.edgesOnly = on;
+    this.refreshLooks();
+  }
+
+  /** Rotate a loose single piece by +90 deg (rotate variant only). Returns false if not allowed. */
+  rotatePiece(index: number): boolean {
+    const p = this.pieces[index];
+    if (!p || !this.canUserRotate()) return false;
+    this.endDrag();
+    if (!this.canRotate(p)) return false;
+    this.rotateLive(p);
+    return true;
+  }
+
+  /**
+   * Keyboard helper: rotates the dragged single piece (and keeps dragging it),
+   * otherwise the piece under the last known pointer position.
+   */
+  rotateAtPointer(): boolean {
+    if (!this.canUserRotate()) return false;
+    if (this.dragging) {
+      const p = this.dragging.anchor;
+      if (this.dragging.group.pieces.length !== 1) return false;
+      this.endDrag();
+      if (!this.canRotate(p)) return false;
+      this.rotateLive(p);
+      if (!p.group.locked && this.lastPointer) this.startDrag(p, this.world.toLocal(this.lastPointer));
+      return true;
+    }
+    if (!this.lastPointer) return false;
+    const w = this.world.toLocal(this.lastPointer);
+    const p = this.pick(w.x, w.y);
+    if (!p || !this.canRotate(p)) return false;
+    this.rotateLive(p);
+    return true;
+  }
+
+  /** Scramble attack: moves up to n loose single pieces (chosen from seed) to random table spots. */
+  scramble(n: number, seed: number): void {
+    this.endDrag();
+    this.emitAction({ k: 's', seed, n });
+    this.doScramble(n, seed);
+  }
+
+  /**
+   * Reproduces a recorded action deterministically (replay viewer). Does not emit
+   * onAction; onLink/onProgress/onComplete fire as usual.
+   */
+  applyAction(a: JigsawAction, animate = true): void {
+    if (!this.pieces.length) return;
+    this.instant = !animate;
+    try {
+      switch (a.k) {
+        case 'd': {
+          const p = this.pieces[a.i];
+          if (p && Number.isFinite(a.x) && Number.isFinite(a.y)) this.dropAt(p, a.x, a.y);
+          break;
+        }
+        case 'r': {
+          const p = this.pieces[a.i];
+          if (p && this.canRotate(p) && a.r >= 0 && a.r <= 3) this.setRotation(p, a.r);
+          break;
+        }
+        case 'e':
+          this.doGatherEdges();
+          break;
+        case 's':
+          this.doScramble(a.n, a.seed);
+          break;
+      }
+    } finally {
+      this.instant = false;
+    }
+  }
+
+  /** Cluster structure + piece data, for tests and replay checks. */
+  getState(): { clusters: number[][]; board: number[]; rotations: number[]; positions: [number, number][] } {
+    const sorted = (g: Group) => g.pieces.map((p) => p.index).sort((a, b) => a - b);
+    const clusters = [...this.groups].map(sorted).sort((a, b) => a[0] - b[0]);
+    return {
+      clusters,
+      board: sorted(this.boardGroup),
+      rotations: this.pieces.map((p) => p.r),
+      positions: this.pieces.map((p) => [p.x, p.y]),
+    };
   }
 
   setGhostVisible(visible: boolean): void {
@@ -158,6 +293,13 @@ export class JigsawEngine {
 
   /** Collect loose single edge pieces to the area above the board — a classic helper. */
   gatherEdges(): void {
+    this.endDrag();
+    if (!this.pieces.some((p) => this.isLooseSingle(p) && this.isEdgePiece(p.index))) return;
+    this.emitAction({ k: 'e' });
+    this.doGatherEdges();
+  }
+
+  private doGatherEdges(): void {
     const loose = this.pieces.filter((p) => !p.group.locked && p.group.pieces.length === 1 && this.isEdgePiece(p.index));
     const { pieceWidth, pieceHeight, width } = this.layout;
     const perRow = Math.max(1, Math.floor((width * 1.3) / (pieceWidth * 1.35)));
@@ -175,7 +317,8 @@ export class JigsawEngine {
     this.destroyed = true;
     this.resizeObserver?.disconnect();
     // Stop every tween/delayed call this engine started before its objects are destroyed.
-    this.anim.kill();
+    this.live.forEach((a) => a.kill());
+    this.live.clear();
     if (this.app.renderer) {
       this.app.canvas?.removeEventListener('wheel', this.onWheel);
       this.app.destroy(true, { children: true, texture: true, textureSource: true });
@@ -260,13 +403,18 @@ export class JigsawEngine {
         frame: new Rectangle(def.col * cellW, def.row * cellH, cellW, cellH),
       });
       const view = new Container();
+      const inner = new Container();
+      inner.pivot.set(pw / 2, ph / 2);
+      inner.position.set(pw / 2, ph / 2);
+      const r = (def.startRotation ?? 0) as Rot;
+      inner.rotation = r * QUARTER;
       const shadow = new Sprite(tex);
       shadow.tint = 0x000000;
       shadow.alpha = 0.45;
-      shadow.position.set(-m + this.shadowRest, -m + this.shadowRest * 1.3);
       const sprite = new Sprite(tex);
       sprite.position.set(-m, -m);
-      view.addChild(shadow, sprite);
+      inner.addChild(shadow, sprite);
+      view.addChild(inner);
       view.position.set(def.startX, def.startY);
       this.looseLayer.addChild(view);
 
@@ -279,9 +427,14 @@ export class JigsawEngine {
         correctY: def.correctY,
         outline: def.outline,
         view,
+        inner,
         shadow,
+        sprite,
         group,
+        r,
+        alphaTarget: 1,
       };
+      shadow.position.copyFrom(this.shadowPos(piece, this.shadowRest));
       group.pieces.push(piece);
       this.groups.add(group);
       this.pieces.push(piece);
@@ -305,8 +458,24 @@ export class JigsawEngine {
   // ------------------------------------------------------------ input
 
   private onPointerDown = (e: FederatedPointerEvent): void => {
+    // One finger/mouse at a time: a second touch must not steal the group being dragged.
+    // (The same pointer pressing again means its release was missed, so let it start over.)
+    if (this.activePointer !== null && this.activePointer !== e.pointerId) return;
     const world = this.world.toLocal(e.global);
-    const piece = e.button === 0 && this.interactive ? this.pick(world.x, world.y) : null;
+    this.lastPointer = { x: e.global.x, y: e.global.y };
+
+    // Right click rotates a loose single piece (rotate variant).
+    if (e.button === 2 && this.activePointer === null && this.canUserRotate()) {
+      const target = this.pick(world.x, world.y);
+      if (target && this.canRotate(target)) {
+        this.rotateLive(target);
+        return;
+      }
+    }
+
+    this.activePointer = e.pointerId;
+    const canGrab = e.button === 0 && this.interactive && !this.frozen;
+    const piece = canGrab ? this.pick(world.x, world.y) : null;
 
     if (!piece) {
       this.panning = { startX: e.global.x, startY: e.global.y, worldX: this.world.x, worldY: this.world.y };
@@ -314,28 +483,54 @@ export class JigsawEngine {
       return;
     }
 
-    const group = piece.group;
-    this.bringToFront(group);
-    this.dragging = {
-      group,
-      offsets: group.pieces.map((p) => ({ piece: p, dx: p.x - world.x, dy: p.y - world.y })),
-    };
-    for (const p of group.pieces) {
-      gsap.killTweensOf(p.view);
-      p.view.position.set(p.x, p.y);
-      this.tween(p.shadow, {
-        x: -this.layout.margin + this.shadowLift,
-        y: -this.layout.margin + this.shadowLift * 1.3,
-        alpha: 0.35,
-        duration: 0.15,
-      });
+    // Double tap/click on the same unmoved piece rotates it instead of dragging.
+    const now = performance.now();
+    const t = this.lastTap;
+    if (
+      t &&
+      t.piece === piece &&
+      now - t.time < DOUBLE_TAP_MS &&
+      !t.moved &&
+      Math.hypot(e.global.x - t.x, e.global.y - t.y) < 12 &&
+      this.canUserRotate() &&
+      this.canRotate(piece)
+    ) {
+      this.lastTap = null;
+      this.rotateLive(piece);
+      return;
     }
+    this.lastTap = { piece, time: now, x: e.global.x, y: e.global.y, moved: false };
+
+    this.startDrag(piece, world);
     this.app.canvas.style.cursor = 'grabbing';
     this.events.onPickUp?.();
   };
 
+  private startDrag(piece: Piece, world: { x: number; y: number }): void {
+    const group = piece.group;
+    this.bringToFront(group);
+    this.dragging = {
+      group,
+      anchor: piece,
+      starts: group.pieces.map((p) => ({ piece: p, x: p.x, y: p.y })),
+      offsets: group.pieces.map((p) => ({ piece: p, dx: p.x - world.x, dy: p.y - world.y })),
+    };
+    for (const p of group.pieces) {
+      gsap.killTweensOf(p.view, 'x,y');
+      p.view.position.set(p.x, p.y);
+      const s = this.shadowPos(p, this.shadowLift);
+      this.tween(p.shadow, { x: s.x, y: s.y, alpha: 0.35, duration: 0.15 });
+    }
+  }
+
   private onPointerMove = (e: FederatedPointerEvent): void => {
+    if (e.pointerId === this.activePointer || this.activePointer === null) {
+      this.lastPointer = { x: e.global.x, y: e.global.y };
+    }
+    if (e.pointerId !== this.activePointer) return;
     if (this.dragging) {
+      const t = this.lastTap;
+      if (t && !t.moved && Math.hypot(e.global.x - t.x, e.global.y - t.y) > 8) t.moved = true;
       const world = this.world.toLocal(e.global);
       for (const o of this.dragging.offsets) {
         o.piece.x = world.x + o.dx;
@@ -348,22 +543,43 @@ export class JigsawEngine {
     }
   };
 
-  private onPointerUp = (): void => {
+  /** Also handles pointercancel (e.g. a touch interrupted by the OS): the group is dropped where it is. */
+  private onPointerUp = (e: FederatedPointerEvent): void => {
+    if (e.pointerId !== this.activePointer) return;
+    this.activePointer = null;
     this.app.canvas.style.cursor = 'default';
     this.panning = null;
+    this.endDrag();
+  };
+
+  /** Drops the current drag where it is (records a 'd' action). The pointer stays captured. */
+  private endDrag(): void {
     if (!this.dragging) return;
-    const group = this.dragging.group;
+    const { group, anchor, starts } = this.dragging;
     this.dragging = null;
     for (const p of group.pieces) {
-      this.tween(p.shadow, {
-        x: -this.layout.margin + this.shadowRest,
-        y: -this.layout.margin + this.shadowRest * 1.3,
-        alpha: 0.45,
-        duration: 0.2,
-      });
+      const s = this.shadowPos(p, this.shadowRest);
+      this.tween(p.shadow, { x: s.x, y: s.y, alpha: 0.45, duration: 0.2 });
     }
+    // Round, then move the group rigidly from where it was picked up (exactly what a replay does).
+    const x = Math.round(anchor.x * 10) / 10;
+    const y = Math.round(anchor.y * 10) / 10;
+    for (const st of starts) {
+      st.piece.x = st.x;
+      st.piece.y = st.y;
+    }
+    this.emitAction({ k: 'd', i: anchor.index, x, y });
+    this.dropAt(anchor, x, y);
+  }
+
+  /** Moves the group of piece p so p's core is at (x, y), then resolves the drop. */
+  private dropAt(p: Piece, x: number, y: number): void {
+    const group = p.group;
+    if (group.locked) return;
+    this.translateGroup(group, x - p.x, y - p.y);
+    this.bringToFront(group);
     this.resolveDrop(group);
-  };
+  }
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
@@ -392,13 +608,114 @@ export class JigsawEngine {
     const ph = this.layout.pieceHeight;
     for (let i = children.length - 1; i >= 0; i--) {
       const view = children[i];
-      const lx = wx - view.x;
-      const ly = wy - view.y;
-      if (lx < -m || ly < -m || lx > pw + m || ly > ph + m) continue;
       const piece = this.viewIndex.get(view as Container);
-      if (piece && pointInPolygon(piece.outline, lx, ly)) return piece;
+      if (!piece) continue;
+      let lx = wx - view.x;
+      let ly = wy - view.y;
+      if (piece.r) {
+        // Undo the rotation around the core centre.
+        const dx = lx - pw / 2;
+        const dy = ly - ph / 2;
+        const c = COS[piece.r];
+        const s = SIN[piece.r];
+        lx = pw / 2 + dx * c + dy * s;
+        ly = ph / 2 - dx * s + dy * c;
+      }
+      if (lx < -m || ly < -m || lx > pw + m || ly > ph + m) continue;
+      if (this.isHidden(piece.group)) continue;
+      if (pointInPolygon(piece.outline, lx, ly)) return piece;
     }
     return null;
+  }
+
+  // ------------------------------------------------------------ rotation & looks
+
+  private isLooseSingle(p: Piece): boolean {
+    return !p.group.locked && p.group.pieces.length === 1;
+  }
+
+  private canRotate(p: Piece): boolean {
+    return this.isLooseSingle(p);
+  }
+
+  private canUserRotate(): boolean {
+    return this.layout.rotate === true && this.interactive && !this.frozen && !this.completed;
+  }
+
+  private rotateLive(p: Piece): void {
+    const r = ((p.r + 1) % 4) as Rot;
+    this.emitAction({ k: 'r', i: p.index, r });
+    this.setRotation(p, r);
+  }
+
+  private setRotation(p: Piece, r: Rot): void {
+    const old = p.r;
+    if (old === r) return;
+    p.r = r;
+    const steps = (r - old + 4) % 4;
+    gsap.killTweensOf(p.inner);
+    p.inner.rotation = old * QUARTER;
+    p.shadow.position.copyFrom(this.shadowPos(p, this.shadowRest));
+    this.tween(p.inner, {
+      rotation: (old + steps) * QUARTER,
+      duration: 0.16,
+      ease: 'power2.out',
+      onComplete: () => {
+        p.inner.rotation = p.r * QUARTER;
+      },
+    });
+    // Upright again: it may fit right where it lies.
+    if (r === 0) this.resolveDrop(p.group);
+  }
+
+  /** Shadow offset inside the rotated inner container so it always falls down-right on screen. */
+  private shadowPos(p: Piece, lift: number): { x: number; y: number } {
+    const m = this.layout.margin;
+    const ox = lift;
+    const oy = lift * 1.3;
+    const c = COS[p.r];
+    const s = SIN[p.r];
+    return { x: -m + ox * c + oy * s, y: -m - ox * s + oy * c };
+  }
+
+  private isHidden(group: Group): boolean {
+    return this.edgesOnly && !group.locked && !group.pieces.some((p) => this.isEdgePiece(p.index));
+  }
+
+  /** Applies the edges-only fade and frozen tint to every piece. */
+  private refreshLooks(): void {
+    const hidden = new Map<Group, boolean>();
+    for (const p of this.pieces) {
+      let h = hidden.get(p.group);
+      if (h === undefined) hidden.set(p.group, (h = this.isHidden(p.group)));
+      const a = h ? HIDDEN_ALPHA : 1;
+      if (p.alphaTarget !== a) {
+        p.alphaTarget = a;
+        this.tween(p.view, { alpha: a, duration: 0.25 });
+      }
+      p.sprite.tint = this.frozen && !p.group.locked ? ICE_TINT : 0xffffff;
+    }
+  }
+
+  private doScramble(n: number, seed: number): void {
+    const cand = this.pieces.filter((p) => this.isLooseSingle(p));
+    const rng = new Rng(seed >>> 0);
+    const k = Math.min(Math.max(0, Math.floor(n) || 0), cand.length);
+    for (let j = 0; j < k; j++) {
+      // Partial Fisher-Yates: deterministic pick from seed.
+      const sw = j + Math.floor(rng.next() * (cand.length - j));
+      [cand[j], cand[sw]] = [cand[sw], cand[j]];
+      const p = cand[j];
+      const pos = randomTablePosition(this.layout, rng);
+      p.x = pos.x;
+      p.y = pos.y;
+      this.bringToFront(p.group);
+      this.tween(p.view, { x: p.x, y: p.y, duration: 0.6, delay: j * 0.02, ease: 'power3.inOut' });
+    }
+  }
+
+  private emitAction(a: JigsawAction): void {
+    this.events.onAction?.(a);
   }
 
   private bringToFront(group: Group): void {
@@ -420,6 +737,7 @@ export class JigsawEngine {
       const dx = other.x - (other.correctX - mine.correctX) - mine.x;
       const dy = other.y - (other.correctY - mine.correctY) - mine.y;
       this.translateGroup(current, dx, dy);
+      this.events.onLink?.(mine.index, other.index);
       this.sparkle(mine.x + (other.x - mine.x) / 2 + this.layout.pieceWidth / 2, mine.y + (other.y - mine.y) / 2 + this.layout.pieceHeight / 2);
       current = this.merge(other.group, current);
       joined = true;
@@ -429,9 +747,10 @@ export class JigsawEngine {
     // 2) Lock onto the board when close to the solved position.
     let locked = current.locked;
     if (!current.locked) {
-      const p = current.pieces.find((q) => Math.hypot(q.x - q.correctX, q.y - q.correctY) < this.snapDist);
+      const p = current.pieces.find((q) => q.r === 0 && Math.hypot(q.x - q.correctX, q.y - q.correctY) < this.snapDist);
       if (p) {
         this.translateGroup(current, p.correctX - p.x, p.correctY - p.y);
+        this.events.onLink?.(p.index, -1);
         current = this.merge(this.boardGroup, current);
         locked = true;
       }
@@ -444,25 +763,28 @@ export class JigsawEngine {
     } else if (joined) {
       this.events.onSnap?.('join');
     }
-    if (joined || locked) this.emitProgress();
-
-    // A fully assembled puzzle floating off-board glides into place.
+    // A fully assembled puzzle floating off-board glides into place. This must run
+    // before emitProgress(), which marks the puzzle completed on the final join.
     if (!this.completed && this.groups.size === 1 && !this.boardGroup.pieces.length) {
       const only = [...this.groups][0];
       const p = only.pieces[0];
       this.translateGroup(only, p.correctX - p.x, p.correctY - p.y);
+      this.events.onLink?.(p.index, -1);
       this.merge(this.boardGroup, only);
       this.animateToData(this.boardGroup, 0.6);
       this.onLocked();
-      this.emitProgress();
     }
+
+    this.refreshLooks();
+    if (joined || locked) this.emitProgress();
   }
 
   private findNeighbourMatch(group: Group): { mine: Piece; other: Piece } | null {
     for (const mine of group.pieces) {
+      if (mine.r) continue;
       for (const ni of neighbours(this.layout, mine.index)) {
         const other = this.pieces[ni];
-        if (other.group === group) continue;
+        if (other.group === group || other.r) continue;
         const ex = other.correctX - mine.correctX;
         const ey = other.correctY - mine.correctY;
         if (Math.hypot(other.x - mine.x - ex, other.y - mine.y - ey) < this.snapDist) return { mine, other };
@@ -527,16 +849,41 @@ export class JigsawEngine {
 
   private tween(target: gsap.TweenTarget, vars: gsap.TweenVars): void {
     if (this.destroyed) return;
-    this.anim.add(() => gsap.to(target, vars));
+    if (this.instant) {
+      // Jump straight to the end values.
+      const skip = new Set(['duration', 'delay', 'ease', 'onComplete', 'onInterrupt']);
+      const props = Object.keys(vars).filter((k) => !skip.has(k));
+      gsap.killTweensOf(target, props.join(','));
+      for (const k of props) (target as Record<string, unknown>)[k] = vars[k];
+      (vars.onComplete as (() => void) | undefined)?.();
+      return;
+    }
+    const done = vars.onComplete as (() => void) | undefined;
+    const t: gsap.core.Tween = gsap.to(target, {
+      ...vars,
+      onComplete: () => {
+        this.live.delete(t);
+        done?.();
+      },
+      // Killed early (e.g. killTweensOf when a piece is picked up).
+      onInterrupt: () => {
+        this.live.delete(t);
+      },
+    });
+    this.live.add(t);
   }
 
   private later(delay: number, fn: () => void): void {
     if (this.destroyed) return;
-    this.anim.add(() => gsap.delayedCall(delay, fn));
+    const t: gsap.core.Tween = gsap.delayedCall(delay, () => {
+      this.live.delete(t);
+      fn();
+    });
+    this.live.add(t);
   }
 
   private sparkle(x: number, y: number, count = 9): void {
-    if (!this.sparkTexture) return;
+    if (!this.sparkTexture || this.instant) return;
     const size = Math.max(this.layout.pieceWidth, this.layout.pieceHeight);
     for (let i = 0; i < count; i++) {
       const s = new Sprite(this.sparkTexture);
@@ -548,15 +895,20 @@ export class JigsawEngine {
       this.fxLayer.addChild(s);
       const angle = Math.random() * Math.PI * 2;
       const dist = size * (0.3 + Math.random() * 0.5);
+      // Both tweens share one duration so the scale tween never outlives the sprite.
+      const duration = 0.5 + Math.random() * 0.4;
+      this.tween(s.scale, { x: scale * 0.3, y: scale * 0.3, duration });
       this.tween(s, {
         x: x + Math.cos(angle) * dist,
         y: y + Math.sin(angle) * dist,
         alpha: 0,
-        duration: 0.5 + Math.random() * 0.4,
+        duration,
         ease: 'power2.out',
-        onComplete: () => s.destroy(),
+        onComplete: () => {
+          gsap.killTweensOf(s.scale);
+          s.destroy();
+        },
       });
-      this.tween(s.scale, { x: scale * 0.3, y: scale * 0.3, duration: 0.8 });
     }
   }
 

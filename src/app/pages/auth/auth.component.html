@@ -2,69 +2,69 @@
   <!-- Left: what this is -->
   <section class="intro">
     <div class="brand">🧩 Puzzle<span>Arena</span></div>
-    <p class="slogan">Aynı bulmaca, aynı anda, aynı süre.</p>
+    <p class="slogan">{{ 'auth.slogan' | t }}</p>
     <ul class="games">
-      <li><span>🧩</span> Puzzle Yarışı</li>
-      <li><span>🔢</span> Sudoku Düellosu <small>yakında</small></li>
-      <li><span>🃏</span> Hafıza Kartları <small>yakında</small></li>
+      <li><span>🧩</span> {{ 'game.jigsaw.name' | t }}</li>
+      <li><span>🔢</span> {{ 'game.sudoku.name' | t }} <small>{{ 'auth.soon' | t }}</small></li>
+      <li><span>🃏</span> {{ 'game.memory.name' | t }} <small>{{ 'auth.soon' | t }}</small></li>
     </ul>
     <p class="footnote">
-      Oynamak için hesap gerekir. Steam sürümünde ayrıca kayıt olmana gerek kalmayacak; Steam hesabınla otomatik giriş yapılacak.
+      {{ 'auth.footnote' | t }}
     </p>
   </section>
 
   <!-- Right: the form -->
   <div class="card">
     <div class="tabs">
-      <button [class.active]="tab() === 'login'" (click)="switchTab('login')">Giriş Yap</button>
-      <button [class.active]="tab() === 'register'" (click)="switchTab('register')">Kayıt Ol</button>
+      <button [class.active]="tab() === 'login'" (click)="switchTab('login')">{{ 'auth.login' | t }}</button>
+      <button [class.active]="tab() === 'register'" (click)="switchTab('register')">{{ 'auth.register' | t }}</button>
       <span class="indicator" [class.right]="tab() === 'register'"></span>
     </div>
 
     @if (tab() === 'login') {
       <form (ngSubmit)="submitLogin()" #f="ngForm">
         <label>
-          <span>Kullanıcı adı veya e-posta</span>
+          <span>{{ 'auth.loginField' | t }}</span>
           <input name="login" [(ngModel)]="login.login" required autocomplete="username" autofocus />
         </label>
         <label>
-          <span>Şifre</span>
+          <span>{{ 'auth.password' | t }}</span>
           <input name="password" type="password" [(ngModel)]="login.password" required autocomplete="current-password" />
         </label>
         @if (error(); as e) {
           <p class="error">{{ e }}</p>
         }
         <button class="primary" type="submit" [disabled]="busy() || f.invalid">
-          {{ busy() ? 'Giriş yapılıyor…' : 'Giriş Yap' }}
+          {{ (busy() ? 'auth.loggingIn' : 'auth.login') | t }}
         </button>
       </form>
     } @else {
       <form (ngSubmit)="submitRegister()" #f="ngForm">
         <div class="avatar-picker">
-          <span>Avatarın</span>
+          <span>{{ 'auth.avatar' | t }}</span>
           <div class="avatars">
             @for (a of avatars; track a) {
-              <button type="button" [class.selected]="register.avatar === a" (click)="register.avatar = a">{{ a }}</button>
+              <button type="button" [class.selected]="register.avatar === a" (click)="register.avatar = a"><app-face [value]="a" /></button>
             }
           </div>
         </div>
         <label>
-          <span>Kullanıcı adı <em>(3-20 karakter, harf, rakam, _)</em></span>
+          <span>{{ 'auth.username' | t }} <em>{{ 'auth.usernameHint' | t }}</em></span>
           <input name="username" [(ngModel)]="register.username" required minlength="3" maxlength="20" autocomplete="username" />
         </label>
         <label>
-          <span>E-posta <em>(isteğe bağlı)</em></span>
+          <span>{{ 'auth.email' | t }} <em>{{ 'auth.optional' | t }}</em></span>
           <input name="email" type="email" [(ngModel)]="register.email" autocomplete="email" />
         </label>
         <label>
-          <span>Şifre <em>(en az 6 karakter)</em></span>
+          <span>{{ 'auth.password' | t }} <em>{{ 'auth.passwordHint' | t }}</em></span>
           <input name="password" type="password" [(ngModel)]="register.password" required minlength="6" autocomplete="new-password" />
         </label>
         @if (error(); as e) {
           <p class="error">{{ e }}</p>
         }
         <button class="primary" type="submit" [disabled]="busy() || f.invalid">
-          {{ busy() ? 'Hesap oluşturuluyor…' : 'Hesap Oluştur' }}
+          {{ (busy() ? 'auth.creating' : 'auth.create') | t }}
         </button>
       </form>
     }

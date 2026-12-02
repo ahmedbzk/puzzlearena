@@ -1,6 +1,6 @@
 import { Body, Controller, DefaultValuePipe, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
-import { SubmitMatchDto } from './matches.dto';
+import { SaveReplayDto, SubmitMatchDto } from './matches.dto';
 import { MatchesService } from './matches.service';
 
 @Controller('matches')
@@ -25,6 +25,20 @@ export class MatchesController {
   @Get('stats')
   stats(@CurrentUser() user: AuthUser, @Query('game') game?: string) {
     return this.matches.stats(user.id, game || undefined);
+  }
+
+  @Post(':id/replay')
+  saveReplay(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: SaveReplayDto) {
+    return this.matches.saveReplay(user.id, id, dto.durationMs, dto.data);
+  }
+
+  @Get(':id/replay/:userId')
+  replay(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('userId', ParseIntPipe) ownerId: number,
+  ) {
+    return this.matches.replay(user.id, id, ownerId);
   }
 
   @Get(':id')

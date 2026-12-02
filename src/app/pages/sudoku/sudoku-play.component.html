@@ -1,0 +1,142 @@
+<div class="play" [style.background]="tableCss(tableBackground())">
+  <app-table-bg [value]="tableBackground()" />
+  <app-match-exit [confirm]="phase() !== 'finished'" (exit)="home()" />
+  <app-match-pause [enabled]="phase() === 'playing'" [paused]="paused()" (toggle)="togglePause()" (exit)="home()" />
+
+  <header class="topbar">
+    <div class="left"></div>
+    <div class="center">
+      <div class="timer" [class.running]="phase() === 'playing'">{{ timeText() }}</div>
+      <div class="my-progress">
+        <div class="bar"><div class="fill" [style.width.%]="progress() * 100"></div></div>
+        <span>{{ filled() }}/{{ level().empty }}</span>
+      </div>
+      <div class="match-chips">
+        <span class="chip">🔢 Sudoku · {{ level().name }}</span>
+        <span class="chip">{{ 'play.unranked' | t }}</span>
+        <span class="chip dim">❌ {{ mistakes() }} hata</span>
+      </div>
+    </div>
+    <div class="right"></div>
+  </header>
+
+  <aside class="rivals">
+    <h3>{{ 'play.live' | t }}</h3>
+    @for (r of racers(); track r.id; let i = $index) {
+      <div class="racer" [class.me]="r.isPlayer" [style.--c]="r.color">
+        <span class="place">{{ i + 1 }}</span>
+        <span class="avatar">
+          <app-face [value]="r.avatar" />
+          @if (emotes.bubbles()[r.id]; as em) {
+            <span class="bubble"><app-face [value]="em" /></span>
+          }
+        </span>
+        <div class="racer-body">
+          <div class="racer-top">
+            <span class="name">{{ r.name }}</span>
+            @if (r.finishedAt !== null) {
+              <span class="done">✓ {{ format(r.finishedAt) }}</span>
+            } @else {
+              <span class="pct">%{{ (r.progress * 100).toFixed(0) }}</span>
+            }
+          </div>
+          <div class="bar"><div class="fill" [style.width.%]="r.progress * 100"></div></div>
+        </div>
+      </div>
+    }
+  </aside>
+
+  <!-- Board + number pad -->
+  <div class="sd-area">
+    <div class="sd-board">
+      @for (i of cells; track i) {
+        <button class="sd-cell" [class]="cellClass(i)" (click)="select(i)">
+          @if (values()[i]; as v) {
+            <span class="sd-val">{{ v }}</span>
+          } @else if (wrong()?.cell === i) {
+            <span class="sd-val wrong">{{ wrong()!.digit }}</span>
+          } @else if (notes()[i]) {
+            <span class="sd-notes">
+              @for (d of digits; track d) {
+                <i>{{ hasNote(i, d) ? d : '' }}</i>
+              }
+            </span>
+          }
+        </button>
+      }
+    </div>
+
+    <div class="sd-pad">
+      <div class="pad-grid">
+        @for (d of digits; track d) {
+          <button class="pad-key" [class.done]="!remaining()[d]" [disabled]="!remaining()[d] || phase() !== 'playing'" (click)="input(d)">
+            <b>{{ d }}</b>
+            <small>{{ remaining()[d] }}</small>
+          </button>
+        }
+      </div>
+      <div class="pad-tools">
+        <button class="tool" [class.on]="noteMode()" (click)="noteMode.set(!noteMode())" title="Not modu (N)">✏️ Not {{ noteMode() ? 'açık' : 'kapalı' }}</button>
+        <button class="tool" (click)="erase()" title="Notları sil (Delete)">🧽 Sil</button>
+      </div>
+      <p class="pad-hint">Klavye: 1-9 · oklar · N not · Delete sil</p>
+    </div>
+  </div>
+
+  <app-emote-bar class="emote-dock" (sent)="sendEmote($event)" />
+
+  @if (toast(); as t) {
+    <div class="toast">{{ t }}</div>
+  }
+
+  @if (phase() === 'countdown') {
+    <div class="overlay countdown">
+      @for (c of [countdown()]; track c) {
+        <span class="count" [class.go]="c === 'BAŞLA!'">{{ c === 'BAŞLA!' ? ('play.go' | t) : c }}</span>
+      }
+    </div>
+  }
+
+  @if (result(); as res) {
+    <div class="overlay result">
+      <div class="result-card">
+        <div class="medal">{{ medal(res.placement) }}</div>
+        <h2>{{ res.placement === 1 ? ('play.champion' | t) : ('play.placed' | t: { n: res.placement }) }}</h2>
+        <p class="time">{{ 'play.time' | t }} <strong>{{ format(res.timeMs) }}</strong> · ❌ {{ mistakes() }} hata</p>
+        <div class="save">
+          @if (savedResult(); as r) {
+            <span class="xp">+{{ r.xpGained }} XP</span>
+            <span class="coin">+{{ r.coinsGained }} 🪙</span>
+            @if (r.personalBest) {
+              <span class="pb">{{ 'play.personalBest' | t }}</span>
+            }
+            @if (r.tierChanged; as t) {
+              <span class="tier-change" [style.--c]="tier(t.to).color">{{ tier(t.to).icon }} {{ tier(t.from).name }} → {{ tier(t.to).name }}</span>
+            }
+          } @else if (saveError()) {
+            <span class="err">{{ 'play.saveFailed' | t: { error: saveError() ?? '' } }}</span>
+          } @else {
+            <span class="muted">{{ 'play.saving' | t }}</span>
+          }
+        </div>
+        <ol class="standings">
+          @for (r of res.standings; track r.id; let i = $index) {
+            <li [class.me]="r.isPlayer">
+              <span>{{ medal(i + 1) }}</span>
+              <span class="avatar"><app-face [value]="r.avatar" /></span>
+              <span class="name">{{ r.name }}</span>
+              <span class="val">{{ r.finishedAt !== null ? format(r.finishedAt) : '%' + (r.progress * 100).toFixed(0) }}</span>
+            </li>
+          }
+        </ol>
+        <div class="actions">
+          <button class="secondary" (click)="home()">Sudoku lobisi</button>
+          @if (savedResult(); as r) {
+            <button class="secondary" (click)="openMatch(r.matchId)">{{ 'play.details' | t }}</button>
+          }
+          <button class="primary" (click)="playAgain()">{{ 'play.rematch' | t }}</button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

@@ -1,20 +1,29 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, MatchDetail, errorMessage } from '../../core/api/api.service';
 import { ART_THEMES, ArtThemeId, createArtCanvas } from '../../core/art/procedural-art';
 import { formatTime } from '../../core/format';
 import { gameInfo, sizeLabel } from '../../core/games';
-import { PICTURE_NAMES, formatDateTime, medal } from '../../core/tiers';
+import { TranslatePipe, currentLocale } from '../../core/i18n/i18n.service';
+import { KIND_LABELS, PICTURE_NAMES, formatDateTime, medal } from '../../core/tiers';
 
 @Component({
   selector: 'app-match-detail',
   standalone: true,
+  imports: [TranslatePipe],
   templateUrl: './match-detail.component.html',
   styleUrl: './match-detail.component.scss',
 })
 export class MatchDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private api = inject(ApiService);
+  private router = inject(Router);
+  readonly kindLabel = (k: string) => KIND_LABELS[k] ?? k;
+
+  watch(userId: number | null): void {
+    const m = this.match();
+    if (m && userId !== null) this.router.navigate(['/tekrar', m.id, userId]);
+  }
 
   readonly match = signal<MatchDetail | null>(null);
   readonly error = signal<string | null>(null);
@@ -27,7 +36,7 @@ export class MatchDetailComponent implements OnInit {
 
   readonly format = formatTime;
   readonly dateTime = (iso: string) =>
-    new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    new Date(iso).toLocaleString(currentLocale(), { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   readonly short = formatDateTime;
   readonly medal = medal;
   readonly gameOf = gameInfo;

@@ -16,6 +16,9 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+/** Longest race accepted (24 h); also keeps times inside the INT column. */
+export const MAX_RACE_MS = 86_400_000;
+
 export class StandingDto {
   @IsBoolean()
   isPlayer: boolean;
@@ -33,6 +36,7 @@ export class StandingDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(MAX_RACE_MS)
   finishedAt: number | null;
 
   @IsNumber()
@@ -86,6 +90,10 @@ export class SubmitMatchDto {
   @IsDateString()
   startedAt: string;
 
+  @IsOptional()
+  @IsIn(['classic', 'rotate'])
+  variant?: 'classic' | 'rotate';
+
   @ValidateNested()
   @Type(() => PlayStatsDto)
   stats: PlayStatsDto;
@@ -93,7 +101,19 @@ export class SubmitMatchDto {
   /** Final order, best first. Exactly one entry is the player. */
   @ValidateNested({ each: true })
   @Type(() => StandingDto)
-  @ArrayMinSize(1)
+  @ArrayMinSize(2)
   @ArrayMaxSize(8)
   standings: StandingDto[];
+}
+
+/** Encoded replay string from the client (format owned by the client's replay codec). */
+export class SaveReplayDto {
+  @IsInt()
+  @Min(0)
+  @Max(MAX_RACE_MS)
+  durationMs: number;
+
+  @IsString()
+  @Length(2, 1_500_000)
+  data: string;
 }

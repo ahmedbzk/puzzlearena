@@ -31,6 +31,8 @@ model User {
   xp           Int       @default(0)
   /// In-game currency for the market.
   coins        Int       @default(100)
+  /// Premium currency: bought with real money (or earned rarely); buys premium items and gold.
+  gems         Int       @default(0)
   createdAt    DateTime  @default(now()) @map("created_at")
   lastLoginAt  DateTime? @map("last_login_at")
 
@@ -41,7 +43,14 @@ model User {
   dailyClaims  DailyClaim[]
   questClaims  QuestClaim[]
   coinTxns     CoinTransaction[]
+  gemTxns      GemTransaction[]
   settings     UserSettings?
+  replays         MatchReplay[]
+  dailyResults    DailyResult[]
+  rushResults     RushResult[]
+  seasonProgress  SeasonProgress[]
+  seasonClaims    SeasonClaim[]
+  seasonResults   SeasonResult[]
 
   @@map("users")
 }
@@ -53,6 +62,12 @@ model Match {
   gameType     String    @default("jigsaw") @map("game_type") @db.VarChar(16)
   /// Dereceli (true) affects rating; derecesiz (false) does not.
   ranked       Boolean   @default(false)
+  /// How the match was played: bots (offline vs bots) | quick | ranked | duel | royale | private | daily | rush
+  kind         String    @default("bots") @db.VarChar(12)
+  /// Puzzle rules: classic | rotate (pieces start rotated)
+  variant      String    @default("classic") @db.VarChar(12)
+  /// Private room code (only for kind = private).
+  roomCode     String?   @map("room_code") @db.VarChar(8)
   /// Requested mode (24, 48, 100 …) and the actual grid size used.
   mode         Int
   pieceCount   Int       @map("piece_count")
@@ -69,7 +84,9 @@ model Match {
   createdAt    DateTime  @default(now()) @map("created_at")
 
   players MatchPlayer[]
+  replays MatchReplay[]
 
+  @@index([gameType, kind])
   @@index([gameType, mode])
   @@index([createdAt])
   @@map("matches")
@@ -117,7 +134,10 @@ model Item {
   type        String  @db.VarChar(16)
   name        String  @db.VarChar(48)
   description String  @db.VarChar(160)
+  /// Gold price (0 with no gem price = free for everyone).
   price       Int
+  /// Gem price; null = not sold for gems. Items with price 0 and a gem price are gem-only (premium).
+  gemPrice    Int?    @map("gem_price")
   /// Emoji for avatars, CSS colour/gradient for frames and tables.
   value       String  @db.VarChar(255)
   /// 'common' | 'rare' | 'epic' | 'legendary'
@@ -134,6 +154,8 @@ model UserItem {
   userId     Int      @map("user_id")
   itemId     String   @map("item_id") @db.VarChar(32)
   pricePaid  Int      @map("price_paid")
+  /// coins | gems: what pricePaid was paid in.
+  currency   String   @default("coins") @db.VarChar(8)
   acquiredAt DateTime @default(now()) @map("acquired_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -166,6 +188,8 @@ model Purchase {
   userId      Int       @map("user_id")
   packageId   String    @map("package_id") @db.VarChar(32)
   coins       Int
+  /// Gems credited by this order (gem packages).
+  gems        Int       @default(0)
   priceCents  Int       @map("price_cents")
   currency    String    @default("USD") @db.VarChar(3)
   /// dev | steam
@@ -237,6 +261,25 @@ model CoinTransaction {
   @@map("coin_transactions")
 }
 
+/// Every change to a player's gems, with the balance right after it (same idea as coin_transactions).
+model GemTransaction {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @map("user_id")
+  /// Positive = bought/earned, negative = spent.
+  amount       Int
+  balanceAfter Int      @map("balance_after")
+  /// gem_purchase | item_purchase | gold_exchange | admin
+  reason       String   @db.VarChar(24)
+  refId        String?  @map("ref_id") @db.VarChar(64)
+  note         String?  @db.VarChar(160)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("gem_transactions")
+}
+
 /// Per-player preferences, kept on the server so they follow the account (Steam later).
 model UserSettings {
   userId       Int      @id @map("user_id")
@@ -252,4 +295,112 @@ model UserSettings {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_settings")
+}
+
+/// A player's recorded moves in one match, for "watch the replay". Data is compact JSON from the client.
+model MatchReplay {
+  matchId    Int      @map("match_id")
+  userId     Int      @map("user_id")
+  durationMs Int      @map("duration_ms")
+  data       String   @db.MediumText
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([matchId, userId])
+  @@map("match_replays")
+}
+
+/// Daily puzzle: the player's first finished attempt of the day counts.
+model DailyResult {
+  userId    Int      @map("user_id")
+  gameType  String   @map("game_type") @db.VarChar(16)
+  /// Turkey-time date, YYYY-MM-DD.
+  day       String   @db.VarChar(10)
+  timeMs    Int      @map("time_ms")
+  matchId   Int      @map("match_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, gameType, day])
+  @@index([gameType, day, timeMs])
+  @@map("daily_results")
+}
+
+/// Speed mode (rush): how many puzzles were solved in the time limit.
+model RushResult {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  gameType  String   @map("game_type") @db.VarChar(16)
+  /// Puzzles completed.
+  score     Int
+  /// Pieces placed in total (tie-break).
+  pieces    Int
+  matchId   Int      @map("match_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([gameType, score])
+  @@index([userId])
+  @@map("rush_results")
+}
+
+/// Season pass progress. A season is one calendar month (Turkey time), key "2026-12".
+model SeasonProgress {
+  userId    Int      @map("user_id")
+  seasonKey String   @map("season_key") @db.VarChar(7)
+  xp        Int      @default(0)
+  /// Premium track unlocked (bought with coins).
+  premium   Boolean  @default(false)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, seasonKey])
+  @@index([seasonKey, xp])
+  @@map("season_progress")
+}
+
+/// A claimed season pass reward.
+model SeasonClaim {
+  userId    Int      @map("user_id")
+  seasonKey String   @map("season_key") @db.VarChar(7)
+  tier      Int
+  /// free | premium
+  track     String   @db.VarChar(8)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, seasonKey, tier, track])
+  @@map("season_claims")
+}
+
+/// End-of-season league result per game (written when the season rolls over).
+model SeasonResult {
+  userId      Int      @map("user_id")
+  seasonKey   String   @map("season_key") @db.VarChar(7)
+  gameType    String   @map("game_type") @db.VarChar(16)
+  finalRating Int      @map("final_rating")
+  peakRating  Int      @map("peak_rating")
+  tier        String   @db.VarChar(16)
+  rewardCoins Int      @map("reward_coins")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, seasonKey, gameType])
+  @@map("season_results")
+}
+
+/// Small key/value store for server bookkeeping (e.g. the last processed season).
+model AppState {
+  key       String   @id @db.VarChar(32)
+  value     String   @db.VarChar(191)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_state")
 }

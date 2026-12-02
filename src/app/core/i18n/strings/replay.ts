@@ -1,0 +1,43 @@
+import { Bundle } from './bundle';
+
+/** Replay viewer. */
+export const REPLAY: Bundle = {
+  tr: {
+    'replay.backTitle': 'Maç detayına dön',
+    'replay.place': '{n}. sıra',
+    'replay.pieces': '{n} parça',
+    'replay.rotate': ' · 🔄 Dönen parçalar',
+    'replay.title': '🎬 Tekrar',
+    'replay.percent': '%{p}',
+    'replay.pause': 'Duraklat',
+    'replay.watchFromStart': 'Baştan izle',
+    'replay.play': 'Oynat',
+    'replay.watchAgain': 'Tekrar izle',
+    'replay.restartTitle': 'Baştan başlat',
+    'replay.restart': 'Baştan',
+    'replay.skipTitle': 'Sona atla',
+    'replay.skip': 'Sona atla',
+    'replay.goBack': 'Geri dön',
+    'replay.loading': 'Tekrar yükleniyor…',
+    'replay.unreadable': 'Tekrar verisi okunamadı.',
+  },
+  en: {
+    'replay.backTitle': 'Back to match details',
+    'replay.place': '#{n}',
+    'replay.pieces': '{n} pieces',
+    'replay.rotate': ' · 🔄 Rotating pieces',
+    'replay.title': '🎬 Replay',
+    'replay.percent': '{p}%',
+    'replay.pause': 'Pause',
+    'replay.watchFromStart': 'Watch from the start',
+    'replay.play': 'Play',
+    'replay.watchAgain': 'Watch again',
+    'replay.restartTitle': 'Start over',
+    'replay.restart': 'Restart',
+    'replay.skipTitle': 'Skip to the end',
+    'replay.skip': 'Skip to end',
+    'replay.goBack': 'Go back',
+    'replay.loading': 'Loading replay…',
+    'replay.unreadable': 'Could not read the replay data.',
+  },
+};

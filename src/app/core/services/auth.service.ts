@@ -1,8 +1,9 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { Observable, tap } from 'rxjs';
+import { Observable, catchError, tap, throwError } from 'rxjs';
 import { ApiService, AuthResponse, GameId, UserProfile, readToken, writeToken } from '../api/api.service';
+import { ArenaClient } from '../arena/arena-client.service';
 import { I18nService } from '../i18n/i18n.service';
 import { SoundService } from './sound.service';
 
@@ -15,6 +16,7 @@ export class AuthService {
   private api = inject(ApiService);
   private sound = inject(SoundService);
   private i18n = inject(I18nService);
+  private arena = inject(ArenaClient);
 
   readonly user = signal<UserProfile | null>(null);
   readonly loggedIn = computed(() => this.user() !== null);
@@ -58,6 +60,7 @@ export class AuthService {
 
   logout(): void {
     writeToken(null);
+    this.arena.disconnect();
     this.restore = undefined;
     this.user.set(null);
   }
@@ -83,6 +86,8 @@ export class AuthService {
         error: (err: HttpErrorResponse) => {
           // Only drop the session when the token is really invalid, not when the server is down.
           if (err.status === 401 || err.status === 404) this.logout();
+          // Server unreachable: forget this failed attempt so the next navigation tries again.
+          else this.restore = undefined;
           this.restoring.set(false);
           resolve(false);
         },
@@ -107,6 +112,25 @@ export class AuthService {
     });
   }
 }
+
+/**
+ * The token expired (or the server's secret changed) while the app was open:
+ * end the session and send the player to the login page instead of failing every request.
+ */
+export const sessionExpiredInterceptor: HttpInterceptorFn = (req, next) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  return next(req).pipe(
+    catchError((err: unknown) => {
+      if (err instanceof HttpErrorResponse && err.status === 401 && req.headers.has('Authorization') && auth.loggedIn()) {
+        const returnTo = router.url;
+        auth.logout();
+        void router.navigate(['/giris'], { queryParams: { r: returnTo } });
+      }
+      return throwError(() => err);
+    }),
+  );
+};
 
 /** Route guard: no account, no entry. Remembers where the player wanted to go. */
 export const authGuard: CanActivateFn = async (_route, state) => {

@@ -14,15 +14,16 @@ export const START_RATING = 1000;
  * "3 unranked matches first" rule. `available` = playable today.
  */
 /**
- * Ranked needs real opponents. Until the realtime (online) server exists every
- * match is against bots, so ranked matches and ranked quests are switched off.
+ * Ranked needs real opponents: it is played in the realtime arena (src/arena),
+ * where the server decides results. Bot matches are always unranked.
  */
-export const ONLINE_ENABLED = false;
+export const ONLINE_ENABLED = true;
 
 export const GAMES = [
-  { id: 'jigsaw', name: 'Puzzle Yarışı', available: true, rankedModes: [24, 48, 100, 300] },
-  { id: 'sudoku', name: 'Sudoku Düellosu', available: false, rankedModes: [] as number[] },
-  { id: 'memory', name: 'Hafıza Kartları', available: true, rankedModes: [16, 24, 36] },
+  { id: 'jigsaw', name: 'Puzzle Yarışı', available: true, modes: [24, 48, 100, 300, 500, 1000], rankedModes: [24, 48, 100, 300] },
+  // Sudoku "mode" = cells to fill: Kolay 35, Orta 45, Zor 52 (bot matches; online comes later).
+  { id: 'sudoku', name: 'Sudoku Düellosu', available: true, modes: [35, 45, 52], rankedModes: [35, 45, 52] },
+  { id: 'memory', name: 'Hafıza Kartları', available: true, modes: [16, 24, 36, 64], rankedModes: [16, 24, 36] },
 ] as const;
 export type GameId = (typeof GAMES)[number]['id'];
 export const GAME_IDS = GAMES.map((g) => g.id) as GameId[];

@@ -1,3 +1,5 @@
+import { currentLocale, localizedRecord, translate } from './i18n/i18n.service';
+
 /** Display data for league tiers (rules live on the server, see server/src/users/progression.ts). */
 export const TIER_STYLE: Record<string, { icon: string; color: string }> = {
   Bronz: { icon: '🥉', color: '#f59e6b' },
@@ -15,8 +17,15 @@ export const TIER_TABLE = [
   { name: 'Elmas', range: '1600+' },
 ];
 
-export function tierStyle(tier: string | undefined | null) {
-  return TIER_STYLE[tier ?? ''] ?? TIER_STYLE['Bronz'];
+/** Tier names arrive from the server in Turkish ('Bronz'…); this shows them in the active language. */
+export function tierName(tier: string | undefined | null): string {
+  const t = tier ?? '';
+  return TIER_STYLE[t] ? translate('tier.' + t) : t;
+}
+
+export function tierStyle(tier: string | undefined | null): { icon: string; color: string; name: string } {
+  const key = TIER_STYLE[tier ?? ''] ? (tier as string) : 'Bronz';
+  return { ...TIER_STYLE[key], name: tierName(key) };
 }
 
 export const MEDALS = ['🥇', '🥈', '🥉'];
@@ -31,24 +40,24 @@ export const RARITY_LABEL: Record<string, { label: string; color: string }> = {
   epic: { label: 'Epik', color: '#c084fc' },
   legendary: { label: 'Efsanevi', color: '#fbbf24' },
 };
+for (const [id, r] of Object.entries(RARITY_LABEL)) Object.defineProperty(r, 'label', { enumerable: true, get: () => translate('rarity.' + id) });
 
-export const PICTURE_NAMES: Record<string, string> = {
-  sunset: 'Gün Batımı',
-  aurora: 'Kutup Işıkları',
-  crystal: 'Kristal',
-  synthwave: 'Neon Şehir',
-  custom: 'Kendi resmi',
-};
+/** How a match was played, for labels. */
+export const KIND_LABELS: Record<string, string> = localizedRecord('kind.', ['bots', 'quick', 'ranked', 'duel', 'royale', 'private', 'daily', 'rush']);
+
+export const PICTURE_NAMES: Record<string, string> = localizedRecord('picture.', [
+  'sunset', 'aurora', 'crystal', 'synthwave', 'cappadocia', 'reef', 'nightcity', 'autumn', 'cards', 'custom',
+]);
 
 /** "29.11.2026 20:27" in the viewer's local time. */
 export function formatDateTime(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString(currentLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export function formatDuration(ms: number): string {
   const totalMin = Math.round(ms / 60000);
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
-  return h ? `${h} sa ${m} dk` : `${m} dk`;
+  return h ? translate('time.hm', { h, m }) : translate('time.m', { m });
 }

@@ -19,10 +19,13 @@ import { LogoComponent } from './logo.component';
 
       <div class="right">
         @if (auth.user(); as u) {
-          <a class="pill coins" routerLink="/market" [queryParams]="{ tab: 'coins' }" title="Altın satın al">
+          <a class="pill coins gems" routerLink="/market" [queryParams]="{ tab: 'gems' }" title="Elmas al">
+            💎 {{ u.gems }} <span class="plus">+</span>
+          </a>
+          <a class="pill coins" routerLink="/market" [queryParams]="{ tab: 'coins' }" [title]="'lobby.buyCoins' | t">
             🪙 {{ u.coins }} <span class="plus">+</span>
           </a>
-          <a class="me" routerLink="/profil" title="Profil">
+          <a class="me" routerLink="/profil" [title]="'lobby.profile' | t">
             <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="36" />
             <span class="me-text">
               <strong>{{ u.username }}</strong>
@@ -60,6 +63,7 @@ import { LogoComponent } from './logo.component';
         text-decoration: none;
       }
       .coins { background: rgba(251, 191, 36, 0.15); color: #fde68a; }
+      .coins.gems { background: rgba(34, 211, 238, 0.15); color: #a5f3fc; }
       .plus {
         display: grid;
         place-items: center;

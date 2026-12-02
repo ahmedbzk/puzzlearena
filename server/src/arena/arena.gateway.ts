@@ -1,0 +1,189 @@
+import { JwtService } from '@nestjs/jwt';
+import {
+  ConnectedSocket,
+  MessageBody,
+  OnGatewayConnection,
+  OnGatewayDisconnect,
+  OnGatewayInit,
+  SubscribeMessage,
+  WebSocketGateway,
+} from '@nestjs/websockets';
+import type { Namespace, Socket } from 'socket.io';
+import { PrismaService } from '../prisma/prisma.service';
+import { AttackKind, QueueKind, SoloKind, Variant } from './arena.config';
+import { ArenaError, ArenaService, ArenaUser } from './arena.service';
+import { PlayStats } from './room';
+
+function allowedOrigins(): string[] {
+  return (process.env.CLIENT_ORIGIN ?? 'http://localhost:4300').split(',').map((o) => o.trim());
+}
+
+type Ack = { ok: true; [key: string]: unknown } | { ok: false; error: string };
+
+/**
+ * Realtime arena on the "/arena" namespace. The client authenticates with its
+ * JWT in `auth.token`; every request answers through the socket.io ack callback.
+ */
+@WebSocketGateway({
+  namespace: '/arena',
+  cors: {
+    origin: (origin: string | undefined, cb: (e: Error | null, ok?: boolean) => void) =>
+      cb(null, !origin || allowedOrigins().includes(origin)),
+  },
+})
+export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
+  constructor(
+    private arena: ArenaService,
+    private jwt: JwtService,
+    private prisma: PrismaService,
+  ) {}
+
+  afterInit(io: Namespace): void {
+    this.arena.attach(io);
+  }
+
+  async handleConnection(socket: Socket): Promise<void> {
+    const token = String(socket.handshake.auth?.token ?? '');
+    try {
+      const payload = await this.jwt.verifyAsync<{ sub: number }>(token);
+      const user = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { id: true, username: true, avatar: true },
+      });
+      if (!user) throw new Error('no user');
+      const arenaUser: ArenaUser = { id: user.id, name: user.username, avatar: user.avatar };
+      socket.data.user = arenaUser;
+      socket.emit('arena:ready', { userId: user.id });
+    } catch {
+      socket.emit('arena:error', { message: 'Oturum geçersiz, tekrar giriş yap.' });
+      socket.disconnect(true);
+    }
+  }
+
+  handleDisconnect(socket: Socket): void {
+    const user = socket.data.user as ArenaUser | undefined;
+    if (user) this.arena.disconnected(user.id, socket.id);
+  }
+
+  @SubscribeMessage('queue:join')
+  queueJoin(
+    @ConnectedSocket() s: Socket,
+    @MessageBody() b: { game?: string; kind?: QueueKind; mode?: number; variant?: Variant; players?: number },
+  ) {
+    return this.run(s, (u) =>
+      this.arena.joinQueue(u, s.id, String(b?.game ?? 'jigsaw'), b?.kind as QueueKind, b?.mode ?? null, b?.variant ?? 'classic', b?.players),
+    );
+  }
+
+  @SubscribeMessage('room:create')
+  roomCreate(@ConnectedSocket() s: Socket, @MessageBody() b: { game?: string; settings?: Record<string, unknown> }) {
+    return this.run(s, (u) => this.arena.createRoom(u, s.id, String(b?.game ?? 'jigsaw'), b?.settings ?? {}));
+  }
+
+  @SubscribeMessage('room:join')
+  roomJoin(@ConnectedSocket() s: Socket, @MessageBody() b: { code?: string }) {
+    return this.run(s, (u) => this.arena.joinRoom(u, s.id, String(b?.code ?? '')));
+  }
+
+  @SubscribeMessage('room:update')
+  roomUpdate(@ConnectedSocket() s: Socket, @MessageBody() b: { settings?: Record<string, unknown> }) {
+    return this.run(s, (u) => this.arena.updateRoom(u.id, b?.settings ?? {}));
+  }
+
+  @SubscribeMessage('room:start')
+  roomStart(@ConnectedSocket() s: Socket, @MessageBody() b: { fillBots?: boolean }) {
+    return this.run(s, (u) => this.arena.startRoom(u.id, !!b?.fillBots));
+  }
+
+  @SubscribeMessage('room:ready')
+  roomReady(@ConnectedSocket() s: Socket, @MessageBody() b: { ready?: boolean }) {
+    return this.run(s, (u) => this.arena.setReady(u.id, !!b?.ready));
+  }
+
+  @SubscribeMessage('room:bot')
+  roomBot(@ConnectedSocket() s: Socket, @MessageBody() b: { level?: string }) {
+    return this.run(s, (u) => this.arena.addBot(u.id, b?.level));
+  }
+
+  @SubscribeMessage('room:botLevel')
+  roomBotLevel(@ConnectedSocket() s: Socket, @MessageBody() b: { id?: string; level?: string }) {
+    return this.run(s, (u) => this.arena.setBotLevel(u.id, String(b?.id ?? ''), String(b?.level ?? '')));
+  }
+
+  @SubscribeMessage('room:kick')
+  roomKick(@ConnectedSocket() s: Socket, @MessageBody() b: { id?: string }) {
+    return this.run(s, (u) => this.arena.kick(u.id, String(b?.id ?? '')));
+  }
+
+  @SubscribeMessage('solo:start')
+  soloStart(@ConnectedSocket() s: Socket, @MessageBody() b: { game?: string; kind?: SoloKind; variant?: Variant }) {
+    return this.run(s, (u) =>
+      this.arena.startSolo(u, s.id, String(b?.game ?? 'jigsaw'), b?.kind as SoloKind, b?.variant ?? 'classic'),
+    );
+  }
+
+  @SubscribeMessage('arena:leave')
+  leave(@ConnectedSocket() s: Socket) {
+    return this.run(s, (u) => this.arena.leave(u.id));
+  }
+
+  @SubscribeMessage('arena:resume')
+  resume(@ConnectedSocket() s: Socket) {
+    return this.run(s, (u) => this.arena.resume(u.id, s.id));
+  }
+
+  @SubscribeMessage('play:link')
+  link(@ConnectedSocket() s: Socket, @MessageBody() b: { a?: number; b?: number }) {
+    const u = s.data.user as ArenaUser | undefined;
+    if (u) this.arena.link(u.id, Number(b?.a), Number(b?.b));
+  }
+
+  /** The player's own moves, relayed to anyone watching their board. */
+  @SubscribeMessage('play:actions')
+  actions(@ConnectedSocket() s: Socket, @MessageBody() b: { items?: unknown }) {
+    const u = s.data.user as ArenaUser | undefined;
+    if (u) this.arena.actions(u.id, b?.items);
+  }
+
+  @SubscribeMessage('spec:watch')
+  watch(@ConnectedSocket() s: Socket, @MessageBody() b: { id?: string }) {
+    return this.run(s, (u) => this.arena.watch(u.id, s.id, String(b?.id ?? '')));
+  }
+
+  @SubscribeMessage('spec:stop')
+  unwatch(@ConnectedSocket() s: Socket) {
+    const u = s.data.user as ArenaUser | undefined;
+    if (u) this.arena.unwatch(u.id, s.id);
+  }
+
+  @SubscribeMessage('play:stats')
+  stats(@ConnectedSocket() s: Socket, @MessageBody() b: PlayStats) {
+    const u = s.data.user as ArenaUser | undefined;
+    if (u && b) this.arena.playStats(u.id, b);
+  }
+
+  @SubscribeMessage('play:attack')
+  attack(@ConnectedSocket() s: Socket, @MessageBody() b: { kind?: AttackKind }) {
+    return this.run(s, (u) => this.arena.attack(u.id, b?.kind as AttackKind));
+  }
+
+  @SubscribeMessage('play:emote')
+  emote(@ConnectedSocket() s: Socket, @MessageBody() b: { emoji?: string }) {
+    const u = s.data.user as ArenaUser | undefined;
+    if (u) this.arena.emote(u.id, String(b?.emoji ?? ''));
+  }
+
+  /** Runs a request and turns errors into a readable ack. */
+  private async run(s: Socket, fn: (u: ArenaUser) => unknown): Promise<Ack> {
+    const user = s.data.user as ArenaUser | undefined;
+    if (!user) return { ok: false, error: 'Bağlantı hazır değil, tekrar dene.' };
+    try {
+      const result = await fn(user);
+      return { ok: true, ...(result && typeof result === 'object' ? (result as object) : {}) };
+    } catch (e) {
+      if (e instanceof ArenaError) return { ok: false, error: e.message };
+      console.error(e);
+      return { ok: false, error: 'Beklenmeyen bir hata oluştu.' };
+    }
+  }
+}

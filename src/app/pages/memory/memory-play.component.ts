@@ -1,15 +1,22 @@
+import { MatchPauseComponent } from '../../shared/match-pause.component';
+import { botLevel } from '../../core/play-modes';
 import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
+import { FaceComponent } from '../../shared/faces/face.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, SubmitMatchResponse, errorMessage } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
 import { BotRace, Racer } from '../../core/race/bot-race';
 import { EmoteChannel } from '../../core/race/emote-channel';
 import { EmoteBarComponent } from '../../shared/emote-bar.component';
+import { MatchExitComponent } from '../../shared/match-exit.component';
 import { AuthService } from '../../core/services/auth.service';
 import { SoundService } from '../../core/services/sound.service';
 import { tierStyle } from '../../core/tiers';
+import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { randomSeed } from '../../games/jigsaw/core/rng';
 import { MemoryCard, createDeck, deckSize } from '../../games/memory/memory-deck';
+import { CurtainService } from '../../shared/curtain/curtain.service';
 
 type Phase = 'countdown' | 'playing' | 'finished';
 type SaveState =
@@ -24,7 +31,7 @@ const GAP = 10;
 @Component({
   selector: 'app-memory-play',
   standalone: true,
-  imports: [EmoteBarComponent],
+  imports: [MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe],
   templateUrl: './memory-play.component.html',
   styleUrls: ['../play/play.component.scss', './memory-play.component.scss'],
 })
@@ -36,6 +43,8 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private api = inject(ApiService);
   readonly auth = inject(AuthService);
   readonly sound = inject(SoundService);
+  private curtain = inject(CurtainService);
+  private destroyed = false;
 
   readonly phase = signal<Phase>('countdown');
   readonly countdown = signal('3');
@@ -57,6 +66,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly found = computed(() => this.matched().size / 2);
   readonly progress = computed(() => this.found() / this.pairs());
   readonly timeText = computed(() => formatTime(this.elapsed()));
+  readonly tableCss = tableCss;
   readonly tableBackground = computed(() => this.auth.user()?.table?.value ?? null);
   readonly savedResult = computed(() => {
     const s = this.save();
@@ -85,7 +95,8 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     const q = this.route.snapshot.queryParamMap;
     this.size.set(deckSize(Number(q.get('kart')) || 16));
     this.seed = Number(q.get('seed')) || randomSeed();
-    this.ranked.set(q.get('ranked') === '1');
+    // Bot matches are always unranked; an old link with ranked=1 must not lose the result.
+    this.ranked.set(false);
 
     const u = this.auth.user();
     if (this.ranked() && !this.auth.restoring() && (!u || !u.games.memory.rankedUnlocked || !this.size().rankedAllowed)) {
@@ -94,10 +105,14 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     this.deck.set(createDeck(this.seed, this.size().cards));
-    const speed = this.ranked() ? Math.min(1.2, Math.max(0.75, 1000 / (u?.games.memory.rating ?? 1000))) : 1;
-    this.bots = new BotRace(this.seed, this.pairs(), 3, speed);
+    const speed = this.ranked() ? Math.min(1.2, Math.max(0.75, 1000 / (u?.games.memory.rating ?? 1000))) : botLevel(q.get('zorluk')).speed;
+    const rivals = Math.min(3, Math.max(1, Number(q.get('rakip')) || 3));
+    this.bots = new BotRace(this.seed, this.pairs(), rivals, speed);
     this.refreshRacers(null);
-    this.runCountdown();
+    // Start counting only once the transition curtain is fully open, or "3" is spent behind it.
+    void this.curtain.whenRevealed().then(() => {
+      if (!this.destroyed) this.runCountdown();
+    });
   }
 
   ngAfterViewInit(): void {
@@ -107,6 +122,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     clearInterval(this.timer);
     this.timeouts.forEach(clearTimeout);
     this.resizeObserver?.disconnect();
@@ -118,6 +134,26 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     this.emotes.playerSent(this.bots?.racers.filter((b) => b.finishedAt === null) ?? []);
   }
 
+
+  // ------------------------------------------------------------ pause (bot matches)
+
+  readonly paused = signal(false);
+  private pausedAt = 0;
+
+  /** Stops the clock and the bots; on resume the start time moves by the paused span. */
+  togglePause(): void {
+    if (!this.paused()) {
+      if (this.phase() !== 'playing') return;
+      this.paused.set(true);
+      this.pausedAt = performance.now();
+      clearInterval(this.timer);
+      return;
+    }
+    this.startAt += performance.now() - this.pausedAt;
+    this.paused.set(false);
+    this.timer = setInterval(() => this.tick(), 100);
+  }
+
   // ------------------------------------------------------------ cards
 
   isUp(i: number): boolean {
@@ -125,7 +161,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   flip(card: MemoryCard): void {
-    if (this.phase() !== 'playing' || this.locked || this.isUp(card.index)) return;
+    if (this.phase() !== 'playing' || this.paused() || this.locked || this.isUp(card.index)) return;
     const open = [...this.open(), card.index];
     this.open.set(open);
     this.sound.pickUp();
@@ -158,7 +194,8 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     const { cols, rows } = this.size();
     const w = (el.clientWidth - (cols - 1) * GAP) / cols;
     const h = (el.clientHeight - (rows - 1) * GAP) / rows;
-    this.cardW.set(Math.max(40, Math.floor(Math.min(w, h * 0.75, 150))));
+    // Never edge to edge: at most 92% of the space, and never huge.
+    this.cardW.set(Math.max(40, Math.floor(Math.min(w, h * 0.75, 130) * 0.92)));
   }
 
   // ------------------------------------------------------------ match flow
@@ -207,7 +244,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
       if (bot.finishedAt !== null && !this.announced.has(bot.id)) {
         this.announced.add(bot.id);
         this.emotes.botFinished(bot);
-        this.showToast(`${bot.avatar} ${bot.name} bitirdi! (${formatTime(bot.finishedAt)})`);
+        this.showToast(translate('play.botFinished', { avatar: bot.avatar, name: bot.name, time: formatTime(bot.finishedAt) }));
       }
     }
   }
@@ -263,7 +300,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     const u = this.auth.user();
     const me: Racer = {
       id: 'me',
-      name: u?.username ?? 'Sen',
+      name: u?.username ?? translate('play.you'),
       avatar: u?.avatar ?? '😎',
       color: '#34d399',
       isPlayer: true,

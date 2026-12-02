@@ -17,6 +17,8 @@ export interface JigsawLayoutOptions {
   aspect: number;
   /** Max texture size the renderer may use for the piece atlas. */
   maxAtlasSize?: number;
+  /** Rotation variant: pieces start turned by random quarter turns. */
+  rotate?: boolean;
 }
 
 export interface PieceDef {
@@ -32,6 +34,8 @@ export interface PieceDef {
   /** Initial scattered position (top-left of the core rectangle). */
   startX: number;
   startY: number;
+  /** Initial rotation in quarter turns (always 0 unless the layout is a rotate variant). */
+  startRotation: 0 | 1 | 2 | 3;
 }
 
 export interface JigsawLayout {
@@ -47,6 +51,8 @@ export interface JigsawLayout {
   width: number;
   height: number;
   pieces: PieceDef[];
+  /** Rotation variant. */
+  rotate: boolean;
   /** Area that contains every scattered piece (used to fit the camera). */
   table: { x: number; y: number; width: number; height: number };
 }
@@ -138,7 +144,8 @@ export function createJigsawLayout(opts: JigsawLayoutOptions): JigsawLayout {
   };
 
   const scatterRng = new Rng(subSeed(opts.seed, 2));
-  const gap = Math.max(pieceWidth, pieceHeight) * 0.5;
+  const rotRng = new Rng(subSeed(opts.seed, 3));
+  const rotate = !!opts.rotate;
   const pieces: PieceDef[] = [];
 
   for (let r = 0; r < rows; r++) {
@@ -156,15 +163,8 @@ export function createJigsawLayout(opts: JigsawLayoutOptions): JigsawLayout {
       for (const p of loop) outline.push(p.x - ox, p.y - oy);
 
       // Scatter around the board, never on top of it.
-      let sx = 0;
-      let sy = 0;
-      for (let attempt = 0; attempt < 200; attempt++) {
-        sx = scatterRng.range(table.x, table.x + table.width - pieceWidth);
-        sy = scatterRng.range(table.y, table.y + table.height - pieceHeight);
-        const overlapsBoard =
-          sx + pieceWidth > -gap && sx < width + gap && sy + pieceHeight > -gap && sy < height + gap;
-        if (!overlapsBoard) break;
-      }
+      const { x: sx, y: sy } = randomTablePosition({ table, width, height, pieceWidth, pieceHeight }, scatterRng);
+      const startRotation = (rotate ? rotRng.int(0, 3) : 0) as 0 | 1 | 2 | 3;
 
       pieces.push({
         index: r * cols + c,
@@ -176,6 +176,7 @@ export function createJigsawLayout(opts: JigsawLayoutOptions): JigsawLayout {
         isEdge: r === 0 || c === 0 || r === rows - 1 || c === cols - 1,
         startX: sx,
         startY: sy,
+        startRotation,
       });
     }
   }
@@ -191,8 +192,27 @@ export function createJigsawLayout(opts: JigsawLayoutOptions): JigsawLayout {
     width,
     height,
     pieces,
+    rotate,
     table,
   };
+}
+
+/** Random table position (core top-left) that keeps clear of the board. */
+export function randomTablePosition(
+  l: Pick<JigsawLayout, 'table' | 'width' | 'height' | 'pieceWidth' | 'pieceHeight'>,
+  rng: Rng,
+): { x: number; y: number } {
+  const { table, width, height, pieceWidth, pieceHeight } = l;
+  const gap = Math.max(pieceWidth, pieceHeight) * 0.5;
+  let x = 0;
+  let y = 0;
+  for (let attempt = 0; attempt < 200; attempt++) {
+    x = rng.range(table.x, table.x + table.width - pieceWidth);
+    y = rng.range(table.y, table.y + table.height - pieceHeight);
+    const overlapsBoard = x + pieceWidth > -gap && x < width + gap && y + pieceHeight > -gap && y < height + gap;
+    if (!overlapsBoard) break;
+  }
+  return { x, y };
 }
 
 /** Indices of the 4-connected neighbours of a piece. */

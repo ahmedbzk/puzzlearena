@@ -22,7 +22,7 @@ export class GamesComponent {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   readonly auth = inject(AuthService);
-  private selected = inject(SelectedGameService);
+  readonly selected = inject(SelectedGameService);
   readonly games = GAMES;
   readonly tier = tierStyle;
 

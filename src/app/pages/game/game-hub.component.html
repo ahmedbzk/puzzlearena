@@ -1,84 +1,59 @@
 @if (game(); as g) {
-  <header class="head" [style.--g]="g.gradient">
-    <span class="icon">{{ g.icon }}</span>
-    <div class="title">
-      @switch (view()) {
-        @case ('ranking') {
-          <h1>{{ g.short }} Sıralaması</h1>
-          <p>Sadece {{ g.short }} ligi. Diğer oyunlardaki derecen burayı etkilemez.</p>
-        }
-        @case ('guide') {
-          <h1>{{ g.short }} Rehberi</h1>
-          <p>Kurallar, kontroller ve ipuçları.</p>
-        }
-        @default {
-          <h1>{{ g.name }}</h1>
-          <p>{{ g.tagline }}</p>
-        }
-      }
-    </div>
-
-    @if (rating(); as r) {
-      <div class="league" [style.--c]="tier(r.tier).color">
-        <span class="l-icon">{{ tier(r.tier).icon }}</span>
-        <div>
-          <strong>{{ r.tier }} · {{ r.rating }}</strong>
-          @if (r.rankedUnlocked) {
-            <small>Sıralaman #{{ r.rank }}</small>
-          } @else {
-            <small>🔒 Online dereceli için {{ r.unrankedPlayed }}/{{ r.unrankedRequired }} maç</small>
+  <!-- The play view draws its own title bar (game type screen). -->
+  @if (view() !== 'play') {
+    <header class="head" [style.--g]="g.gradient">
+      <span class="icon">{{ g.icon }}</span>
+      <div class="title">
+        @switch (view()) {
+          @case ('ranking') {
+            <h1>{{ 'hub.rankingTitle' | t: { game: g.short } }}</h1>
+            <p>{{ 'hub.rankingSub' | t: { game: g.short } }}</p>
           }
-        </div>
+          @case ('guide') {
+            <h1>{{ 'hub.guideTitle' | t: { game: g.short } }}</h1>
+            <p>{{ 'hub.guideSub' | t }}</p>
+          }
+          @default {
+            <h1>{{ g.name }}</h1>
+            <p>{{ g.tagline }}</p>
+          }
+        }
       </div>
-    }
-  </header>
 
-  <!-- ============================================================ PLAY (after OYNA) -->
+      @if (rating(); as r) {
+        <div class="league" [style.--c]="tier(r.tier).color">
+          <span class="l-icon">{{ tier(r.tier).icon }}</span>
+          <div>
+            <strong>{{ tier(r.tier).name }} · {{ r.rating }}</strong>
+            @if (r.rankedUnlocked) {
+              <small>{{ 'hub.yourRank' | t: { rank: r.rank ?? '–' } }}</small>
+            } @else {
+              <small>{{ 'hub.rankedLocked' | t: { played: r.unrankedPlayed, required: r.unrankedRequired } }}</small>
+            }
+          </div>
+        </div>
+      }
+    </header>
+  }
+
+  <!-- ============================================================ PLAY: the game's own lobby (mode cards, then options) -->
   @if (view() === 'play') {
     <div class="body play">
       @if (g.id === 'jigsaw') {
         <app-jigsaw-setup />
-      } @else if (g.id === 'memory') {
+      } @else if (g.id === 'memory' && g.available) {
         <app-memory-setup />
+      } @else if (g.id === 'sudoku' && g.available) {
+        <app-sudoku-setup />
       } @else {
         <section class="coming" [style.--g]="g.gradient">
           <span class="c-icon">{{ g.icon }}</span>
-          <h2>{{ g.name }} çok yakında!</h2>
+          <h2>{{ 'hub.comingSoon' | t: { game: g.name } }}</h2>
           <p>{{ g.description }}</p>
-          <p class="muted">Açıldığında herkes {{ g.short }} ligine 1000 puanla başlayacak.</p>
-          <button class="btn" (click)="openGuide()">📘 Kuralları öğren</button>
+          <p class="muted">{{ 'hub.comingStart' | t: { game: g.short } }}</p>
+          <button class="btn" (click)="openGuide()">{{ 'games.learn' | t }}</button>
         </section>
       }
-
-      <aside class="panel side-recent">
-        <h3 class="panel-title">🕘 Son {{ g.short }} maçların</h3>
-        <div class="scroll">
-          @if (recent(); as list) {
-            @if (list.length === 0) {
-              <p class="empty-note">Bu oyunda henüz maçın yok.</p>
-            } @else {
-              <ul class="recent">
-                @for (m of list; track m.matchId) {
-                  <li (click)="openMatch(m.matchId)">
-                    <span class="place">{{ medal(m.placement) }}</span>
-                    <div class="r-body">
-                      <strong>{{ sizeLabel(m.gameType, m.pieceCount) }} · {{ m.ranked ? 'Dereceli' : 'Derecesiz' }}</strong>
-                      <small>{{ dateTime(m.startedAt) }}</small>
-                    </div>
-                    @if (m.ratingChange !== null) {
-                      <span class="delta" [class.up]="m.ratingChange > 0" [class.down]="m.ratingChange < 0">
-                        {{ m.ratingChange > 0 ? '+' : '' }}{{ m.ratingChange }}
-                      </span>
-                    } @else {
-                      <span class="delta xp">+{{ m.xpGained }} XP</span>
-                    }
-                  </li>
-                }
-              </ul>
-            }
-          }
-        </div>
-      </aside>
     </div>
   }
 
@@ -86,20 +61,20 @@
   @if (view() === 'ranking') {
     <div class="body ranks">
       <section class="panel col">
-        <h3 class="panel-title">🏆 {{ g.short }} lig sıralaması</h3>
+        <h3 class="panel-title">{{ 'hub.ladder' | t: { game: g.short } }}</h3>
         <div class="scroll">
           @if (ladder(); as rows) {
             @if (rows.length === 0) {
-              <p class="empty-note">Bu ligde henüz derece alan yok. İlk sen ol!</p>
+              <p class="empty-note">{{ 'hub.ladderEmpty' | t }}</p>
             } @else {
               <table>
-                <thead><tr><th>#</th><th>Oyuncu</th><th>Lig</th><th>Puan</th><th>Dereceli maç</th></tr></thead>
+                <thead><tr><th>#</th><th>{{ 'hub.colPlayer' | t }}</th><th>{{ 'hub.colLeague' | t }}</th><th>{{ 'hub.colRating' | t }}</th><th>{{ 'hub.colRankedMatches' | t }}</th></tr></thead>
                 <tbody>
                   @for (r of rows; track r.userId) {
                     <tr [class.me]="r.userId === auth.user()?.id">
                       <td class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</td>
-                      <td><span class="av">{{ r.avatar }}</span> {{ r.username }}</td>
-                      <td [style.color]="tier(r.tier).color">{{ tier(r.tier).icon }} {{ r.tier }}</td>
+                      <td><span class="av"><app-face [value]="r.avatar" /></span> {{ r.username }}</td>
+                      <td [style.color]="tier(r.tier).color">{{ tier(r.tier).icon }} {{ tier(r.tier).name }}</td>
                       <td class="num">{{ r.rating }}</td>
                       <td class="num">{{ r.rankedPlayed }}</td>
                     </tr>
@@ -113,7 +88,7 @@
 
       @if (g.id === 'jigsaw') {
         <section class="panel col">
-          <h3 class="panel-title">⏱ En hızlılar</h3>
+          <h3 class="panel-title">{{ 'hub.fastest' | t }}</h3>
           <div class="mode-chips">
             @for (m of modes; track m.pieces) {
               <button [class.active]="fastestMode() === m.pieces" (click)="setFastestMode(m.pieces)">{{ m.pieces }}</button>
@@ -122,13 +97,13 @@
           <div class="scroll">
             @if (fastest(); as rows) {
               @if (rows.length === 0) {
-                <p class="empty-note">Bu modda henüz kimse bitirmedi.</p>
+                <p class="empty-note">{{ 'hub.fastestEmpty' | t }}</p>
               } @else {
                 <ol class="rows">
                   @for (r of rows; track r.userId) {
                     <li [class.me]="r.userId === auth.user()?.id">
                       <span class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</span>
-                      <span class="av">{{ r.avatar }}</span>
+                      <span class="av"><app-face [value]="r.avatar" /></span>
                       <span class="name">{{ r.username }}</span>
                       <span class="val">{{ format(r.bestMs) }}</span>
                     </li>
@@ -140,16 +115,63 @@
         </section>
       }
 
+      @if (g.id === 'jigsaw') {
+        <section class="panel col">
+          <h3 class="panel-title">{{ 'hub.daily' | t }}</h3>
+          @if (dailyBoard(); as d) {
+            <p class="empty-note">{{ 'hub.dailyInfo' | t: { day: d.day, n: d.pieceCount, total: d.total } }}{{ d.me ? ('hub.dailyMe' | t: { rank: d.me.rank }) : '' }}</p>
+            <div class="scroll">
+              <ol class="rows">
+                @for (r of d.rows; track r.userId) {
+                  <li [class.me]="r.userId === auth.user()?.id">
+                    <span class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</span>
+                    <span class="av"><app-face [value]="r.avatar" /></span>
+                    <span class="name">{{ r.username }}</span>
+                    <span class="val">{{ format(r.timeMs) }}</span>
+                  </li>
+                } @empty {
+                  <li class="empty-note">{{ 'hub.dailyEmpty' | t }}</li>
+                }
+              </ol>
+            </div>
+          }
+        </section>
+
+        <section class="panel col">
+          <h3 class="panel-title">{{ 'hub.rushRecords' | t }}</h3>
+          <div class="mode-chips">
+            <button [class.active]="rushPeriod() === 'week'" (click)="setRushPeriod('week')">{{ 'hub.thisWeek' | t }}</button>
+            <button [class.active]="rushPeriod() === 'all'" (click)="setRushPeriod('all')">{{ 'hub.allTime' | t }}</button>
+          </div>
+          @if (rushBoard(); as rb) {
+            <div class="scroll">
+              <ol class="rows">
+                @for (r of rb.rows; track r.userId) {
+                  <li [class.me]="r.userId === auth.user()?.id">
+                    <span class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</span>
+                    <span class="av"><app-face [value]="r.avatar" /></span>
+                    <span class="name">{{ r.username }}</span>
+                    <span class="val">{{ r.score }} 🧩</span>
+                  </li>
+                } @empty {
+                  <li class="empty-note">{{ 'hub.noRecords' | t }}</li>
+                }
+              </ol>
+            </div>
+          }
+        </section>
+      }
+
       <section class="panel col">
-        <h3 class="panel-title">📊 Senin {{ g.short }} istatistiklerin</h3>
+        <h3 class="panel-title">{{ 'hub.stats' | t: { game: g.short } }}</h3>
         @if (stats(); as s) {
           <div class="tiles">
-            <div><small>Maç</small><strong>{{ s.played }}</strong></div>
-            <div><small>Galibiyet</small><strong>{{ s.wins }}</strong></div>
-            <div><small>Kazanma</small><strong>%{{ winRate() }}</strong></div>
-            <div><small>Dereceli</small><strong>{{ s.rankedPlayed }}</strong></div>
-            <div><small>Podyum</small><strong>{{ s.podiums }}</strong></div>
-            <div><small>Süre</small><strong>{{ duration(s.totalPlayMs) }}</strong></div>
+            <div><small>{{ 'hub.statMatches' | t }}</small><strong>{{ s.played }}</strong></div>
+            <div><small>{{ 'hub.statWins' | t }}</small><strong>{{ s.wins }}</strong></div>
+            <div><small>{{ 'hub.statWinRate' | t }}</small><strong>{{ 'hub.percent' | t: { n: winRate() } }}</strong></div>
+            <div><small>{{ 'hub.ranked' | t }}</small><strong>{{ s.rankedPlayed }}</strong></div>
+            <div><small>{{ 'hub.statPodiums' | t }}</small><strong>{{ s.podiums }}</strong></div>
+            <div><small>{{ 'hub.statTime' | t }}</small><strong>{{ duration(s.totalPlayMs) }}</strong></div>
           </div>
         }
       </section>

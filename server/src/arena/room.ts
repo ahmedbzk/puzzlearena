@@ -1,0 +1,758 @@
+import { CATALOG } from '../shop/catalog';
+import {
+  ATTACKS,
+  ATTACK_COST,
+  AttackKind,
+  ArenaKind,
+  COUNTDOWN_MS,
+  MAX_ENERGY,
+  MIN_MS_PER_STEP,
+  PICTURES,
+  RECONNECT_GRACE_MS,
+  ROYALE_BREAK_MS,
+  BOT_LEVELS,
+  BotLevel,
+  royaleRounds,
+  RUSH_DURATION_MS,
+  RUSH_SIZES,
+  Variant,
+  graceAfterWinner,
+  royaleCut,
+} from './arena.config';
+import type { PartyKind } from './arena.config';
+import { BOT_PROFILES, BOT_SKILLS, BotSim, JigsawTracker, ONLINE_ASPECT, Rng, chooseGrid, randomSeed, subSeed } from './shared';
+
+export type Phase = 'lobby' | 'countdown' | 'playing' | 'between' | 'ended';
+
+export interface PlayStats {
+  moves: number;
+  previewUsed: boolean;
+  ghostUsed: boolean;
+  edgesUsed: boolean;
+}
+
+export interface Participant {
+  /** Stable id inside the room: "u<userId>" or "b<n>". */
+  id: string;
+  userId: number | null;
+  name: string;
+  avatar: string;
+  color: string;
+  isBot: boolean;
+  sockets: Set<string>;
+  disconnectedAt: number | null;
+  left: boolean;
+  /** Emotes this player owns (checked when they send one). */
+  emotes: Set<string>;
+  bot?: BotSim;
+  botSkill: number;
+  /** Difficulty picked in the lobby (null: the usual mix). */
+  botLevel: BotLevel | null;
+  /** Cosmetics shown to spectators: frame (CSS) and table theme (CSS or "anim:<id>"). */
+  frame: string | null;
+  table: string | null;
+  tracker?: JigsawTracker;
+  /** ms since the current round started, null while still playing. */
+  finishedAt: number | null;
+  /** Royale: [round, order within the round] when knocked out. */
+  knockedOut: [number, number] | null;
+  /** Royale: sum of finishing times over survived rounds. */
+  totalMs: number;
+  energy: number;
+  stats: PlayStats;
+  /** Rush: puzzles solved / pieces placed. */
+  rushSolved: number;
+  rushPieces: number;
+  /** Rush: own puzzle (each player runs their own sequence). */
+  rushRound: number;
+  rushStartsAt: number;
+  /** The puzzle this player is on (differs per player only in rush). */
+  currentSpec: RoundSpec | null;
+  /** Links waiting for the clock (sent during the countdown or faster than the speed limit). */
+  pendingLinks: [number, number][];
+  /** This puzzle's moves in replay form ([t, kind, ...args]), relayed to spectators. */
+  actionLog: SpecItem[];
+  /** Private room lobby: the player pressed "Hazır" (bots and the host always count as ready). */
+  ready: boolean;
+}
+
+/** One move as the client's replay format encodes it: [ms, 'd'|'r'|'e'|'s', ...numbers]. */
+export type SpecItem = [number, string, ...number[]];
+
+/** What a round looks like to the client: everyone builds the same puzzle from it. */
+export interface RoundSpec {
+  round: number;
+  seed: number;
+  mode: number;
+  pieceCount: number;
+  picture: string;
+  variant: Variant;
+}
+
+export interface RoomSettings {
+  /** What the lobby will play (see PARTY_KINDS). */
+  party: PartyKind;
+  mode: number;
+  variant: Variant;
+  /** A picture id, or 'random'. */
+  picture: string;
+  sabotage: boolean;
+  maxPlayers: number;
+}
+
+/** How the room talks to the outside world (sockets, database). */
+export interface RoomHost {
+  broadcast(room: Room, event: string, payload: unknown): void;
+  send(p: Participant, event: string, payload: unknown): void;
+  /** One socket (spectators). */
+  toSocket(socketId: string, event: string, payload: unknown): void;
+  /** The match is over: persist it and tell everyone their result. */
+  finished(room: Room, standings: Participant[]): void;
+  /** No humans left in a lobby: forget the room. */
+  closed(room: Room): void;
+}
+
+const TICK_MS = 250;
+/** A full 1000-piece solve fits easily; more is junk. */
+const MAX_PENDING_LINKS = 4000;
+/** Moves kept per puzzle for spectators (same cap as a replay). */
+const MAX_ACTION_LOG = 20_000;
+const ACTION_KINDS: Record<string, number> = { d: 3, r: 2, e: 0, s: 2 };
+
+function validItem(x: unknown): x is SpecItem {
+  if (!Array.isArray(x) || typeof x[0] !== 'number' || typeof x[1] !== 'string') return false;
+  const args = ACTION_KINDS[x[1]];
+  if (args === undefined || x.length !== args + 2) return false;
+  return x.every((v, i) => i === 1 || (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7));
+}
+
+/** Market cosmetics bots may wear (anything that is sold, not season-only). */
+const BOT_FRAMES = CATALOG.filter((i) => i.type === 'frame' && (i.price > 0 || i.gemPrice)).map((i) => i.value);
+const BOT_TABLES = CATALOG.filter((i) => i.type === 'table' && (i.price > 0 || i.gemPrice)).map((i) => i.value);
+
+export class Room {
+  readonly participants: Participant[] = [];
+  phase: Phase = 'lobby';
+  hostId: string | null = null;
+  spec: RoundSpec | null = null;
+  roundStartsAt = 0;
+  startedAt = new Date();
+  /** Epoch ms when the current round is force-closed (after the first finisher, or rush time-out). */
+  deadline: number | null = null;
+  private timer?: ReturnType<typeof setInterval>;
+  private pending: ReturnType<typeof setTimeout>[] = [];
+  private botCounter = 0;
+  private readonly rng = new Rng(randomSeed());
+
+  constructor(
+    readonly id: string,
+    /** A party lobby that starts with its own bots plays the chosen mode right in the room. */
+    public kind: ArenaKind,
+    readonly game: string,
+    public settings: RoomSettings,
+    readonly ranked: boolean,
+    private host: RoomHost,
+    readonly code: string | null = null,
+    /** Daily puzzle: fixed seed/picture for everyone. */
+    private fixed: { seed: number; picture: string } | null = null,
+  ) {}
+
+  // ------------------------------------------------------------ membership
+
+  get humans(): Participant[] {
+    return this.participants.filter((p) => !p.isBot);
+  }
+
+  get activeHumans(): Participant[] {
+    return this.humans.filter((p) => !p.left);
+  }
+
+  find(userId: number): Participant | undefined {
+    return this.participants.find((p) => p.userId === userId);
+  }
+
+  addHuman(
+    user: { id: number; name: string; avatar: string; emotes: Set<string>; frame?: string | null; table?: string | null },
+    socketId: string | null,
+    color: string,
+  ): Participant {
+    const existing = this.find(user.id);
+    if (existing) {
+      if (socketId) existing.sockets.add(socketId);
+      existing.disconnectedAt = null;
+      existing.left = false;
+      return existing;
+    }
+    const p = this.blank(`u${user.id}`, user.id, user.name, user.avatar, color, false);
+    p.emotes = user.emotes;
+    p.frame = user.frame ?? null;
+    p.table = user.table ?? null;
+    if (socketId) p.sockets.add(socketId);
+    this.participants.push(p);
+    if (!this.hostId) this.hostId = p.id;
+    this.emitRoom();
+    return p;
+  }
+
+  addBots(upTo: number): void {
+    const used = new Set(this.participants.map((p) => p.name));
+    const profiles = BOT_PROFILES.filter((b) => !used.has(b.name));
+    while (this.participants.length < upTo && profiles.length) {
+      const profile = profiles.splice(Math.floor(this.rng.next() * profiles.length), 1)[0];
+      const n = this.botCounter++;
+      const p = this.blank(`b${n}`, null, profile.name, profile.avatar, profile.color, true);
+      p.botSkill = BOT_SKILLS[n % BOT_SKILLS.length];
+      // Bots dress up too: a frame and a table theme from the market.
+      p.frame = BOT_FRAMES.length ? this.rng.pick(BOT_FRAMES) : null;
+      p.table = BOT_TABLES.length ? this.rng.pick(BOT_TABLES) : null;
+      this.participants.push(p);
+    }
+    this.emitRoom();
+  }
+
+  // ------------------------------------------------------------ private room lobby
+
+  /** Bots and the host never hold the room up. */
+  isReady(p: Participant): boolean {
+    return p.isBot || p.id === this.hostId || p.ready;
+  }
+
+  get allReady(): boolean {
+    return this.participants.every((p) => this.isReady(p));
+  }
+
+  setReady(userId: number, ready: boolean): void {
+    const p = this.find(userId);
+    if (!p || this.phase !== 'lobby') return;
+    p.ready = ready;
+    this.emitRoom();
+  }
+
+  /** Lobby switched to a queue mode: matchmaking brings its own bots. */
+  removeBots(): void {
+    if (this.phase !== 'lobby') return;
+    for (let i = this.participants.length - 1; i >= 0; i--) if (this.participants[i].isBot) this.participants.splice(i, 1);
+  }
+
+  /** Host: one more bot in a free seat. */
+  addOneBot(level: BotLevel = 'normal'): boolean {
+    const before = this.participants.length;
+    if (before >= this.settings.maxPlayers) return false;
+    this.addBots(before + 1);
+    if (this.participants.length === before) return false;
+    this.setBotLevel(this.participants[this.participants.length - 1], level);
+    this.emitRoom();
+    return true;
+  }
+
+  /** Host: change one lobby bot's difficulty. */
+  changeBotLevel(id: string, level: BotLevel): boolean {
+    const p = this.participants.find((x) => x.id === id);
+    if (!p || !p.isBot || this.phase !== 'lobby') return false;
+    this.setBotLevel(p, level);
+    this.emitRoom();
+    return true;
+  }
+
+  private setBotLevel(p: Participant, level: BotLevel): void {
+    p.botLevel = level;
+    p.botSkill = BOT_LEVELS[level];
+  }
+
+  /** Royale round sizes (the lobby's piece choice is the last round). */
+  get royaleSizes(): number[] {
+    return royaleRounds(this.settings.mode);
+  }
+
+  /** Host: remove a bot, or send a player out of the lobby. Returns the kicked user's id. */
+  kick(id: string): number | null | false {
+    const p = this.participants.find((x) => x.id === id);
+    if (!p || p.id === this.hostId || this.phase !== 'lobby') return false;
+    this.participants.splice(this.participants.indexOf(p), 1);
+    if (!p.isBot) this.host.send(p, 'room:kicked', {});
+    p.sockets.clear();
+    this.emitRoom();
+    return p.userId;
+  }
+
+  /** A player leaves on purpose (or their reconnect grace ran out). */
+  leave(userId: number): void {
+    const p = this.find(userId);
+    if (!p) return;
+    p.sockets.clear();
+    if (this.phase === 'lobby') {
+      this.participants.splice(this.participants.indexOf(p), 1);
+      if (this.hostId === p.id) this.hostId = this.humans[0]?.id ?? null;
+      if (!this.humans.length) return this.close();
+      this.emitRoom();
+      return;
+    }
+    if (this.phase === 'ended') return;
+    p.left = true;
+    this.emitRoom();
+    this.checkRoundOver();
+  }
+
+  disconnected(userId: number, socketId: string): void {
+    const p = this.find(userId);
+    if (!p) return;
+    p.sockets.delete(socketId);
+    if (p.sockets.size) return;
+    if (this.phase === 'lobby') return this.leave(userId);
+    p.disconnectedAt = Date.now();
+  }
+
+  // ------------------------------------------------------------ flow
+
+  start(): void {
+    if (this.phase !== 'lobby') return;
+    this.startedAt = new Date();
+    this.timer = setInterval(() => this.tick(), TICK_MS);
+    this.beginRound(0);
+  }
+
+  private beginRound(round: number): void {
+    const size = this.kind === 'royale' ? this.royaleSizes[Math.min(round, this.royaleSizes.length - 1)] : this.kind === 'rush' ? RUSH_SIZES[0] : this.settings.mode;
+    this.spec = this.makeSpec(round, size);
+    this.roundStartsAt = Date.now() + COUNTDOWN_MS;
+    this.deadline = this.kind === 'rush' ? this.roundStartsAt + RUSH_DURATION_MS : null;
+    this.phase = 'countdown';
+    for (const p of this.alive()) this.prepare(p, this.spec, this.roundStartsAt);
+    this.later(COUNTDOWN_MS, () => {
+      if (this.phase !== 'countdown') return;
+      this.phase = 'playing';
+      this.emitRoom();
+    });
+    this.host.broadcast(this, 'match:round', this.roundPayload(this.spec, this.roundStartsAt));
+    this.emitRoom();
+  }
+
+  private makeSpec(round: number, size: number): RoundSpec {
+    const seed = this.fixed?.seed ?? randomSeed();
+    const picture = this.fixed?.picture ?? (this.settings.picture === 'random' ? this.rng.pick(PICTURES) : this.settings.picture);
+    const { cols, rows } = chooseGrid(size, ONLINE_ASPECT);
+    return { round, seed, mode: size, pieceCount: cols * rows, picture, variant: this.settings.variant };
+  }
+
+  private prepare(p: Participant, spec: RoundSpec, startsAt: number): void {
+    const { cols, rows } = chooseGrid(spec.mode, ONLINE_ASPECT);
+    p.tracker = new JigsawTracker(cols, rows);
+    p.finishedAt = null;
+    p.rushStartsAt = startsAt;
+    p.currentSpec = spec;
+    p.pendingLinks = [];
+    p.actionLog = [];
+    this.toWatchers(p, 'spec:reset', { id: p.id, spec });
+    if (p.isBot) {
+      const botRng = new Rng(subSeed(spec.seed, 100 + this.participants.indexOf(p)));
+      // Royale and later rounds: bots get a little faster so finals stay tense.
+      const speed = this.kind === 'royale' ? Math.max(0.8, 1 - spec.round * 0.05) : 1;
+      p.bot = new BotSim(botRng, p.tracker.total, p.botSkill, speed);
+    }
+  }
+
+  private roundPayload(spec: RoundSpec, startsAt: number) {
+    return {
+      ...spec,
+      startsAt,
+      serverNow: Date.now(),
+      endsAt: this.deadline,
+      kind: this.kind,
+      rounds: this.kind === 'royale' ? this.royaleSizes.length : 1,
+    };
+  }
+
+  private tick(): void {
+    const now = Date.now();
+
+    // Reconnect grace ran out → the player is out of the match.
+    for (const p of this.humans) {
+      if (!p.left && p.disconnectedAt !== null && now - p.disconnectedAt > RECONNECT_GRACE_MS) {
+        p.left = true;
+        this.emitRoom();
+      }
+    }
+
+    if (this.phase === 'playing') {
+      for (const p of this.humans) if (p.pendingLinks.length) this.drain(p);
+      const elapsed = now - this.roundStartsAt;
+      for (const p of this.alive()) {
+        if (!p.bot || p.finishedAt !== null) continue;
+        const taken = p.bot.update(elapsed);
+        if (!taken) continue;
+        this.sendProgress(p);
+        if (this.settings.sabotage) this.maybeBotAttack(p, taken);
+        if (p.bot.finishedAt !== null) this.markFinished(p, p.bot.finishedAt);
+      }
+      if (this.deadline !== null && now >= this.deadline) return this.closeRound(true);
+    }
+    this.checkRoundOver();
+  }
+
+  // ------------------------------------------------------------ player input
+
+  /**
+   * A merge reported by the player's engine; validated by the union-find tracker.
+   * Links are never dropped for timing (the client's board already shows them merged,
+   * dropping would desync it for good): too early or too fast, they wait in a queue and
+   * count once the clock allows, so a cheat can't beat the human speed limit either.
+   */
+  link(userId: number, a: number, b: number): void {
+    const p = this.find(userId);
+    if (!p || p.left || p.finishedAt !== null || !p.tracker || p.knockedOut) return;
+    if (p.pendingLinks.length >= MAX_PENDING_LINKS) return;
+    p.pendingLinks.push([a, b]);
+    this.drain(p);
+  }
+
+  /** Applies queued links as far as the clock and the speed limit allow. */
+  private drain(p: Participant): void {
+    if (this.phase !== 'playing') return;
+    while (p.pendingLinks.length && p.tracker && p.finishedAt === null && !p.left && !p.knockedOut) {
+      const startsAt = this.kind === 'rush' ? p.rushStartsAt : this.roundStartsAt;
+      const elapsed = Date.now() - startsAt;
+      if (elapsed < 0 || (p.tracker.steps + 1) * MIN_MS_PER_STEP > elapsed + 1500) return;
+      const [a, b] = p.pendingLinks.shift()!;
+      const before = p.tracker.steps;
+      if (p.tracker.link(a, b) !== 'merged') continue;
+      if (p.tracker.steps > before) {
+        if (this.settings.sabotage) p.energy = Math.min(MAX_ENERGY, p.energy + (p.tracker.steps - before));
+        this.sendProgress(p);
+      }
+      if (p.tracker.done) return this.markFinished(p, elapsed);
+    }
+  }
+
+  setStats(userId: number, stats: PlayStats): void {
+    const p = this.find(userId);
+    if (!p) return;
+    p.stats = {
+      moves: Math.max(p.stats.moves, Math.min(1_000_000, Math.floor(Number(stats.moves) || 0))),
+      previewUsed: p.stats.previewUsed || !!stats.previewUsed,
+      ghostUsed: p.stats.ghostUsed || !!stats.ghostUsed,
+      edgesUsed: p.stats.edgesUsed || !!stats.edgesUsed,
+    };
+  }
+
+  attack(userId: number, kind: AttackKind): string | null {
+    if (!this.settings.sabotage) return 'Bu maçta sabotaj kapalı.';
+    if (!(kind in ATTACKS)) return 'Bilinmeyen saldırı.';
+    const p = this.find(userId);
+    if (!p || this.phase !== 'playing' || p.finishedAt !== null) return 'Şu an saldıramazsın.';
+    if (p.energy < ATTACK_COST) return 'Enerjin yetmiyor.';
+    const target = this.attackTarget(p);
+    if (!target) return 'Saldıracak rakip yok.';
+    p.energy -= ATTACK_COST;
+    this.deliverAttack(p, target, kind);
+    return null;
+  }
+
+  // ------------------------------------------------------------ spectating
+
+  /** Target participant id → sockets watching that board. */
+  private watchers = new Map<string, Set<string>>();
+
+  /** A player's own moves, kept for this puzzle and passed on to whoever watches them. */
+  recordActions(userId: number, items: unknown): void {
+    const p = this.find(userId);
+    if (!p || p.left || !p.currentSpec || !Array.isArray(items)) return;
+    const room = MAX_ACTION_LOG - p.actionLog.length;
+    if (room <= 0) return;
+    const add = items.slice(0, Math.min(200, room)).filter(validItem);
+    if (!add.length) return;
+    p.actionLog.push(...add);
+    this.toWatchers(p, 'spec:actions', { id: p.id, items: add });
+  }
+
+  /** Start watching another participant's board: their puzzle and every move so far. */
+  watch(userId: number, socketId: string, targetId: string): { id: string; spec: RoundSpec; items: SpecItem[]; isBot: boolean } | null {
+    const me = this.find(userId);
+    const target = this.participants.find((p) => p.id === targetId);
+    if (!me || !target || target === me || !target.currentSpec) return null;
+    this.unwatch(socketId);
+    let set = this.watchers.get(target.id);
+    if (!set) this.watchers.set(target.id, (set = new Set()));
+    set.add(socketId);
+    return { id: target.id, spec: target.currentSpec, items: target.actionLog, isBot: target.isBot };
+  }
+
+  unwatch(socketId: string): void {
+    for (const set of this.watchers.values()) set.delete(socketId);
+  }
+
+  private toWatchers(p: Participant, event: string, payload: unknown): void {
+    for (const sid of this.watchers.get(p.id) ?? []) this.host.toSocket(sid, event, payload);
+  }
+
+  emote(userId: number, emoji: string): void {
+    const p = this.find(userId);
+    if (!p || !p.emotes.has(emoji)) return;
+    this.host.broadcast(this, 'match:emote', { id: p.id, emoji });
+  }
+
+  // ------------------------------------------------------------ finishing
+
+  private markFinished(p: Participant, elapsed: number): void {
+    if (p.finishedAt !== null) return;
+    if (this.kind === 'rush') return this.rushSolved(p);
+    p.finishedAt = Math.round(elapsed);
+    p.totalMs += p.finishedAt;
+    this.host.broadcast(this, 'match:finished', { id: p.id, finishedAt: p.finishedAt, round: this.spec?.round ?? 0 });
+    // The first finisher starts the clock for everyone else.
+    if (this.deadline === null) this.deadline = Date.now() + graceAfterWinner(p.finishedAt);
+    this.checkRoundOver();
+  }
+
+  /** Rush: next puzzle right away for this player. */
+  private rushSolved(p: Participant): void {
+    p.rushSolved++;
+    p.rushPieces += p.tracker?.pieceCount ?? 0;
+    p.rushRound++;
+    const size = RUSH_SIZES[Math.min(p.rushRound, RUSH_SIZES.length - 1)];
+    const spec = this.makeSpec(p.rushRound, size);
+    const startsAt = Date.now();
+    this.prepare(p, spec, startsAt);
+    this.host.send(p, 'match:round', { ...this.roundPayload(spec, startsAt), solved: p.rushSolved, pieces: p.rushPieces });
+    this.sendProgress(p);
+  }
+
+  private checkRoundOver(): void {
+    if (this.phase !== 'playing' && this.phase !== 'countdown') return;
+    const alive = this.alive();
+    const humansIn = alive.filter((p) => !p.isBot && !p.left);
+    // Everyone real has gone: nothing left to decide.
+    if (!humansIn.length) return this.closeRound(true);
+    if (this.phase !== 'playing') return;
+    if (this.kind === 'rush') return;
+
+    const finished = alive.filter((p) => p.finishedAt !== null);
+    if (this.kind === 'royale') {
+      const survivors = alive.length - royaleCut(alive.length);
+      if (finished.length >= survivors) return this.closeRound(false);
+    } else if (humansIn.every((p) => p.finishedAt !== null)) {
+      return this.closeRound(false);
+    }
+  }
+
+  /** Ends the current round; `timeUp` = deadline or everybody left. */
+  private closeRound(_timeUp: boolean): void {
+    if (this.phase !== 'playing' && this.phase !== 'countdown') return;
+    if (this.kind !== 'royale') return this.end();
+
+    const alive = this.alive();
+    const finished = alive.filter((p) => p.finishedAt !== null).sort((a, b) => a.finishedAt! - b.finishedAt!);
+    const unfinished = alive.filter((p) => p.finishedAt === null).sort((a, b) => progressOf(b) - progressOf(a));
+    const round = this.spec?.round ?? 0;
+    // Exactly the round's cut goes out, whether the round closed normally or the clock ran out:
+    // finishers by time first, then the rest by progress; the last ones drop.
+    const keep = Math.max(1, alive.length - royaleCut(alive.length));
+    const out = [...finished, ...unfinished].slice(keep);
+    out.forEach((p, i) => (p.knockedOut = [round, i]));
+    const survivors = this.alive();
+    this.host.broadcast(this, 'round:end', {
+      round,
+      eliminated: out.map((p) => p.id),
+      survivors: survivors.map((p) => p.id),
+    });
+    const humansLeft = survivors.some((p) => !p.isBot && !p.left);
+    if (survivors.length <= 1 || !humansLeft || round + 1 >= this.royaleSizes.length) return this.end();
+    this.phase = 'between';
+    this.deadline = null;
+    this.emitRoom();
+    this.later(ROYALE_BREAK_MS, () => this.beginRound(round + 1));
+  }
+
+  private end(): void {
+    if (this.phase === 'ended') return;
+    this.phase = 'ended';
+    this.stop();
+    this.host.finished(this, this.standings());
+  }
+
+  /** Final order, best first. */
+  standings(): Participant[] {
+    const list = [...this.participants];
+    if (this.kind === 'rush') return list.sort((a, b) => b.rushSolved - a.rushSolved || b.rushPieces - a.rushPieces);
+    if (this.kind === 'royale') {
+      return list.sort((a, b) => {
+        if (!a.knockedOut !== !b.knockedOut) return a.knockedOut ? 1 : -1;
+        if (!a.knockedOut && !b.knockedOut) return compareRace(a, b);
+        const [ra, ia] = a.knockedOut!;
+        const [rb, ib] = b.knockedOut!;
+        return rb - ra || ia - ib;
+      });
+    }
+    return list.sort(compareRace);
+  }
+
+  // ------------------------------------------------------------ sabotage
+
+  private attackTarget(from: Participant): Participant | null {
+    const rivals = this.alive().filter((p) => p !== from && p.finishedAt === null && !p.left);
+    if (!rivals.length) return null;
+    // Hit whoever is ahead.
+    return rivals.sort((a, b) => progressOf(b) - progressOf(a))[0];
+  }
+
+  private deliverAttack(from: Participant, target: Participant, kind: AttackKind): void {
+    const seed = randomSeed();
+    const def = ATTACKS[kind];
+    this.host.broadcast(this, 'match:attack', {
+      from: from.id,
+      to: target.id,
+      kind,
+      seed,
+      pieces: def.pieces ?? 0,
+      durationMs: def.durationMs,
+    });
+    this.sendProgress(from);
+  }
+
+  private maybeBotAttack(bot: Participant, steps: number): void {
+    bot.energy = Math.min(MAX_ENERGY, bot.energy + steps);
+    if (bot.energy < ATTACK_COST || this.rng.next() > 0.35) return;
+    const target = this.attackTarget(bot);
+    if (!target || target.isBot) return;
+    bot.energy -= ATTACK_COST;
+    const kinds: AttackKind[] = ['scramble', 'freeze', 'fog'];
+    this.deliverAttack(bot, target, this.rng.pick(kinds));
+  }
+
+  // ------------------------------------------------------------ views
+
+  private sendProgress(p: Participant): void {
+    this.host.broadcast(this, 'match:progress', {
+      id: p.id,
+      progress: progressOf(p),
+      energy: this.settings.sabotage ? p.energy : undefined,
+      solved: this.kind === 'rush' ? p.rushSolved : undefined,
+    });
+  }
+
+  view(forUserId?: number) {
+    return {
+      id: this.id,
+      code: this.code,
+      kind: this.kind,
+      game: this.game,
+      ranked: this.ranked,
+      phase: this.phase,
+      hostId: this.hostId,
+      settings: this.settings,
+      round: this.spec?.round ?? 0,
+      rounds: this.kind === 'royale' ? this.royaleSizes.length : 1,
+      participants: this.participants.map((p) => ({
+        id: p.id,
+        name: p.name,
+        avatar: p.avatar,
+        color: p.color,
+        isBot: p.isBot,
+        botLevel: p.botLevel,
+        frame: p.frame,
+        table: p.table,
+        isMe: forUserId !== undefined && p.userId === forUserId,
+        ready: this.isReady(p),
+        progress: progressOf(p),
+        finishedAt: p.finishedAt,
+        knockedOut: p.knockedOut ? p.knockedOut[0] : null,
+        left: p.left,
+        away: p.disconnectedAt !== null && !p.left,
+        energy: this.settings.sabotage ? p.energy : null,
+        solved: this.kind === 'rush' ? p.rushSolved : null,
+      })),
+    };
+  }
+
+  /** Everything a (re)connecting player needs to rebuild the screen. */
+  snapshot(userId: number) {
+    const p = this.find(userId);
+    const spec = this.kind === 'rush' ? (p?.currentSpec ?? this.spec) : this.spec;
+    return {
+      room: this.view(userId),
+      round: spec ? this.roundPayload(spec, this.kind === 'rush' && p ? p.rushStartsAt : this.roundStartsAt) : null,
+    };
+  }
+
+  emitRoom(): void {
+    for (const p of this.humans) this.host.send(p, 'room:update', this.view(p.userId!));
+  }
+
+  // ------------------------------------------------------------ helpers
+
+  private alive(): Participant[] {
+    return this.participants.filter((p) => !p.knockedOut);
+  }
+
+  private blank(id: string, userId: number | null, name: string, avatar: string, color: string, isBot: boolean): Participant {
+    return {
+      id,
+      userId,
+      name,
+      avatar,
+      color,
+      isBot,
+      sockets: new Set(),
+      disconnectedAt: null,
+      left: false,
+      emotes: new Set(),
+      botSkill: 1,
+      botLevel: null,
+      frame: null,
+      table: null,
+      finishedAt: null,
+      knockedOut: null,
+      totalMs: 0,
+      energy: 0,
+      stats: { moves: 0, previewUsed: false, ghostUsed: false, edgesUsed: false },
+      rushSolved: 0,
+      rushPieces: 0,
+      rushRound: 0,
+      rushStartsAt: 0,
+      currentSpec: null,
+      pendingLinks: [],
+      actionLog: [],
+      ready: false,
+    };
+  }
+
+  private later(ms: number, fn: () => void): void {
+    const t = setTimeout(() => {
+      this.pending = this.pending.filter((x) => x !== t);
+      fn();
+    }, ms);
+    this.pending.push(t);
+  }
+
+  private stop(): void {
+    clearInterval(this.timer);
+    this.pending.forEach(clearTimeout);
+    this.pending = [];
+  }
+
+  private close(): void {
+    this.phase = 'ended';
+    this.stop();
+    this.host.closed(this);
+  }
+
+  /** Server shutdown or room removal. */
+  dispose(): void {
+    this.stop();
+  }
+}
+
+export function progressOf(p: Participant): number {
+  if (p.finishedAt !== null) return 1;
+  if (p.bot) return p.bot.progress;
+  if (!p.tracker) return 0;
+  return p.tracker.total ? p.tracker.steps / p.tracker.total : 0;
+}
+
+/** Finishers by time, then by progress; players who left go last. */
+function compareRace(a: Participant, b: Participant): number {
+  if (a.left !== b.left) return a.left ? 1 : -1;
+  if (a.finishedAt !== null && b.finishedAt !== null) return a.finishedAt - b.finishedAt;
+  if (a.finishedAt !== null) return -1;
+  if (b.finishedAt !== null) return 1;
+  return progressOf(b) - progressOf(a);
+}

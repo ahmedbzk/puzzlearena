@@ -1,24 +1,27 @@
+import { SudokuSetupComponent } from './sudoku-setup.component';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { FaceComponent } from '../../shared/faces/face.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { ApiService, GameId, LeaderboardRow, MatchSummary, PlayerStats, RatingRow } from '../../core/api/api.service';
+import { ApiService, DailyBoard, GameId, LeaderboardRow, PlayerStats, RatingRow, RushBoard } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
-import { GameInfo, gameInfo, sizeLabel } from '../../core/games';
+import { GameInfo, gameInfo } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
 import { GAME_MODES } from '../../core/services/game-setup.service';
-import { formatDateTime, formatDuration, medal, tierStyle } from '../../core/tiers';
+import { formatDuration, medal, tierStyle } from '../../core/tiers';
+import { TranslatePipe } from '../../core/i18n/i18n.service';
 import { GameGuideComponent } from './game-guide.component';
 import { JigsawSetupComponent } from './jigsaw-setup.component';
 import { MemorySetupComponent } from './memory-setup.component';
 
-/** play: setup after OYNA · ranking / guide: opened from the lobby. */
+/** play: the game's lobby (OYNA → game → modes) · ranking / guide: opened from the lobby. */
 export type HubView = 'play' | 'ranking' | 'guide';
 
 /** One game's screen. Which part is shown comes from the route (no tabs). */
 @Component({
   selector: 'app-game-hub',
   standalone: true,
-  imports: [JigsawSetupComponent, MemorySetupComponent, GameGuideComponent],
+  imports: [FaceComponent, JigsawSetupComponent, MemorySetupComponent, SudokuSetupComponent, GameGuideComponent, TranslatePipe],
   templateUrl: './game-hub.component.html',
   styleUrl: './game-hub.component.scss',
 })
@@ -38,16 +41,16 @@ export class GameHubComponent implements OnInit, OnDestroy {
   readonly ladder = signal<RatingRow[] | null>(null);
   readonly fastest = signal<LeaderboardRow[] | null>(null);
   readonly fastestMode = signal(48);
-  readonly recent = signal<MatchSummary[] | null>(null);
   readonly stats = signal<PlayerStats | null>(null);
+  readonly dailyBoard = signal<DailyBoard | null>(null);
+  readonly rushBoard = signal<RushBoard | null>(null);
+  readonly rushPeriod = signal<'all' | 'week'>('week');
 
   readonly modes = GAME_MODES;
   readonly tier = tierStyle;
   readonly medal = medal;
   readonly format = formatTime;
   readonly duration = formatDuration;
-  readonly dateTime = formatDateTime;
-  readonly sizeLabel = sizeLabel;
 
   private subs: Subscription[] = [];
 
@@ -68,6 +71,8 @@ export class GameHubComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.subs.forEach((s) => s.unsubscribe());
+    this.loading?.unsubscribe();
+    this.loadingFastest?.unsubscribe();
   }
 
   /** From the "coming soon" panel: read that game's rules. */
@@ -82,28 +87,48 @@ export class GameHubComponent implements OnInit, OnDestroy {
     if (g) this.loadFastest(g.id);
   }
 
+  setRushPeriod(p: 'all' | 'week'): void {
+    this.rushPeriod.set(p);
+    this.loadRush();
+  }
+
+  private loadRush(): void {
+    this.api.rushBoard('jigsaw', this.rushPeriod(), 15).subscribe({ next: (r) => this.rushBoard.set(r), error: () => undefined });
+  }
+
   winRate(): number {
     const s = this.stats();
     return s && s.played ? Math.round((s.wins / s.played) * 100) : 0;
   }
 
-  openMatch(id: number): void {
-    this.router.navigate(['/mac', id]);
-  }
+  /** Requests for the game on screen; switching games cancels them so old answers can't land. */
+  private loading?: Subscription;
+  private loadingFastest?: Subscription;
 
   private load(game: GameId): void {
+    this.loading?.unsubscribe();
+    this.loading = new Subscription();
     this.ladder.set(null);
-    this.recent.set(null);
     this.stats.set(null);
-    this.api.ratingLadder(game, 20).subscribe({ next: (r) => this.ladder.set(r), error: () => this.ladder.set([]) });
-    this.api.history(5, game).subscribe({ next: (r) => this.recent.set(r), error: () => this.recent.set([]) });
-    this.api.stats(game).subscribe({ next: (s) => this.stats.set(s) });
+    this.loading.add(
+      this.api.ratingLadder(game, 20).subscribe({ next: (r) => this.ladder.set(r), error: () => this.ladder.set([]) }),
+    );
+    this.loading.add(this.api.stats(game).subscribe({ next: (s) => this.stats.set(s) }));
+    this.dailyBoard.set(null);
+    this.rushBoard.set(null);
+    if (game === 'jigsaw') {
+      this.loading.add(this.api.dailyBoard(game, 15).subscribe({ next: (d) => this.dailyBoard.set(d), error: () => undefined }));
+      this.loadRush();
+    }
     this.loadFastest(game);
   }
 
   private loadFastest(game: GameId): void {
+    this.loadingFastest?.unsubscribe();
     this.fastest.set(null);
-    this.api.leaderboard(game, this.fastestMode(), 10).subscribe({
+    // The fastest-times panel is only shown for the puzzle.
+    if (game !== 'jigsaw') return;
+    this.loadingFastest = this.api.leaderboard(game, this.fastestMode(), 10).subscribe({
       next: (r) => this.fastest.set(r),
       error: () => this.fastest.set([]),
     });

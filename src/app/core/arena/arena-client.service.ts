@@ -1,0 +1,280 @@
+import { Injectable, signal } from '@angular/core';
+import { Subject } from 'rxjs';
+import { io, Socket } from 'socket.io-client';
+import { API_URL, GameId, MatchKind, UserProfile, Variant, readToken } from '../api/api.service';
+import { translate } from '../i18n/i18n.service';
+
+/** Online ways to play (server: src/arena/arena.config.ts). */
+export type ArenaKind = Exclude<MatchKind, 'bots'>;
+export type QueueKind = 'quick' | 'ranked' | 'duel' | 'royale';
+export type SoloKind = 'daily' | 'rush';
+export type AttackKind = 'scramble' | 'freeze' | 'fog';
+export type RoomPhase = 'lobby' | 'countdown' | 'playing' | 'between' | 'ended';
+
+export interface RoomSettings {
+  /** What the lobby will play: a private race, or a queue the party enters together. */
+  party: 'private' | QueueKind;
+  mode: number;
+  variant: Variant;
+  picture: string;
+  sabotage: boolean;
+  maxPlayers: number;
+}
+
+export interface RoomParticipant {
+  id: string;
+  name: string;
+  avatar: string;
+  color: string;
+  isBot: boolean;
+  /** Difficulty the host picked for a lobby bot (null: the usual mix). */
+  botLevel?: 'easy' | 'normal' | 'hard' | 'expert' | null;
+  /** Cosmetics (shown when someone watches this board). */
+  frame?: string | null;
+  table?: string | null;
+  isMe: boolean;
+  /** Private room lobby: pressed "Hazır" (bots and the host always are). */
+  ready?: boolean;
+  progress: number;
+  finishedAt: number | null;
+  knockedOut: number | null;
+  left: boolean;
+  away: boolean;
+  energy: number | null;
+  solved: number | null;
+}
+
+export interface RoomView {
+  id: string;
+  code: string | null;
+  kind: ArenaKind;
+  game: GameId;
+  ranked: boolean;
+  phase: RoomPhase;
+  hostId: string | null;
+  settings: RoomSettings;
+  round: number;
+  rounds: number;
+  participants: RoomParticipant[];
+}
+
+export interface RoundInfo {
+  round: number;
+  seed: number;
+  mode: number;
+  pieceCount: number;
+  picture: string;
+  variant: Variant;
+  /** Server epoch ms when the round starts (after the countdown). */
+  startsAt: number;
+  serverNow: number;
+  /** Rush: when time runs out. */
+  endsAt: number | null;
+  kind: ArenaKind;
+  rounds: number;
+  /** Rush: puzzles solved so far. */
+  solved?: number;
+  pieces?: number;
+}
+
+export interface QueueStatus {
+  kind: QueueKind;
+  waiting: number;
+  needed: number;
+  maxPlayers: number;
+  /** Who is waiting in this queue right now. */
+  players?: { name: string; avatar: string; me: boolean }[];
+  botsFill: boolean;
+  startsInMs: number | null;
+}
+
+export interface FinalStanding {
+  placement: number;
+  id: string;
+  userId: number | null;
+  name: string;
+  avatar: string;
+  color: string;
+  isBot: boolean;
+  finishedAt: number | null;
+  progress: number;
+  left: boolean;
+  knockedOut: number | null;
+  solved: number | null;
+}
+
+export interface PlayerOutcome {
+  placement: number;
+  xpGained: number;
+  coinsGained: number;
+  ratingChange: number | null;
+  ratingAfter: number;
+  tierChanged: { from: string; to: string } | null;
+  levelUp: number | null;
+  personalBest: boolean;
+}
+
+export interface MatchEnd {
+  matchId?: number;
+  kind?: ArenaKind;
+  error?: string;
+  standings: FinalStanding[];
+  me?: PlayerOutcome | null;
+  user?: UserProfile;
+  daily?: { day: string; counted: boolean; timeMs: number; bestTimeMs: number; rank: number; total: number };
+  rush?: { score: number; pieces: number; personalBest: boolean; previousBest: number | null };
+}
+
+export interface AttackEvent {
+  from: string;
+  to: string;
+  kind: AttackKind;
+  seed: number;
+  pieces: number;
+  durationMs: number;
+}
+
+export type ArenaEvent =
+  | { type: 'queue:update'; data: QueueStatus }
+  | { type: 'room:update'; data: RoomView }
+  | { type: 'match:round'; data: RoundInfo }
+  | { type: 'match:progress'; data: { id: string; progress: number; energy?: number; solved?: number } }
+  | { type: 'match:finished'; data: { id: string; finishedAt: number; round: number } }
+  | { type: 'round:end'; data: { round: number; eliminated: string[]; survivors: string[] } }
+  | { type: 'match:attack'; data: AttackEvent }
+  | { type: 'match:emote'; data: { id: string; emoji: string } }
+  | { type: 'match:end'; data: MatchEnd }
+  | { type: 'room:kicked'; data: object }
+  | { type: 'spec:actions'; data: { id: string; items: unknown[] } }
+  | { type: 'spec:reset'; data: { id: string; spec: SpecPuzzleView } }
+  | { type: 'disconnected'; data: null }
+  | { type: 'reconnected'; data: null };
+
+/** The puzzle a watched player is on. */
+export interface SpecPuzzleView {
+  round: number;
+  seed: number;
+  mode: number;
+  pieceCount: number;
+  picture: string;
+  variant: Variant;
+}
+
+export interface WatchResult {
+  id: string;
+  spec: SpecPuzzleView;
+  items: unknown[];
+  isBot: boolean;
+}
+
+export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+
+export interface ResumeResult {
+  inRoom: boolean;
+  queued?: boolean;
+  room?: RoomView;
+  round?: RoundInfo | null;
+}
+
+const SERVER_URL = API_URL.replace(/\/api$/, '');
+const SERVER_EVENTS = [
+  'queue:update',
+  'room:update',
+  'match:round',
+  'match:progress',
+  'match:finished',
+  'round:end',
+  'match:attack',
+  'match:emote',
+  'match:end',
+  'spec:actions',
+  'spec:reset',
+  'room:kicked',
+] as const;
+
+/**
+ * One socket.io connection to the arena, shared by every screen.
+ * Requests answer through acks; everything else arrives on `events`.
+ */
+@Injectable({ providedIn: 'root' })
+export class ArenaClient {
+  readonly connected = signal(false);
+  readonly events = new Subject<ArenaEvent>();
+  /** server clock − local clock, in ms (refreshed with every round). */
+  private clockOffset = 0;
+  private socket?: Socket;
+  private ready?: Promise<void>;
+
+  /** Server time now, from the local clock. */
+  serverNow(): number {
+    return Date.now() + this.clockOffset;
+  }
+
+  syncClock(serverNow: number): void {
+    this.clockOffset = serverNow - Date.now();
+  }
+
+  connect(): Promise<void> {
+    if (this.socket?.connected && this.ready) return this.ready;
+    if (this.ready) return this.ready;
+    const socket = io(`${SERVER_URL}/arena`, {
+      auth: (cb) => cb({ token: readToken() ?? '' }),
+      transports: ['websocket'],
+      reconnectionDelay: 800,
+    });
+    this.socket = socket;
+    for (const ev of SERVER_EVENTS) {
+      socket.on(ev, (data: unknown) => this.events.next({ type: ev, data } as ArenaEvent));
+    }
+    let first = true;
+    this.ready = new Promise<void>((resolve, reject) => {
+      socket.on('arena:ready', () => {
+        this.connected.set(true);
+        if (first) {
+          first = false;
+          resolve();
+        } else {
+          this.events.next({ type: 'reconnected', data: null });
+        }
+      });
+      socket.on('arena:error', (e: { message?: string }) => {
+        if (first) reject(new Error(e?.message ?? translate('arena.err.rejected')));
+      });
+      socket.on('connect_error', () => {
+        if (first) reject(new Error(translate('arena.err.unreachable')));
+      });
+    }).catch((e) => {
+      this.disconnect();
+      throw e;
+    });
+    socket.on('disconnect', () => {
+      this.connected.set(false);
+      this.events.next({ type: 'disconnected', data: null });
+    });
+    return this.ready;
+  }
+
+  async request<T = object>(event: string, body: object = {}): Promise<Ack<T>> {
+    await this.connect();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve({ ok: false, error: translate('arena.err.timeout') }), 10_000);
+      this.socket!.emit(event, body, (ack: Ack<T>) => {
+        clearTimeout(timer);
+        resolve(ack ?? { ok: false, error: translate('arena.err.empty') });
+      });
+    });
+  }
+
+  /** Fire-and-forget (moves, stats, emotes). */
+  send(event: string, body: object): void {
+    this.socket?.emit(event, body);
+  }
+
+  disconnect(): void {
+    this.socket?.removeAllListeners();
+    this.socket?.disconnect();
+    this.socket = undefined;
+    this.ready = undefined;
+    this.connected.set(false);
+  }
+}

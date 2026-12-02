@@ -4,11 +4,14 @@
     <div></div>
     <div class="brand"><app-logo [size]="40" /></div>
     <div class="currencies">
+      <button class="chip gems" (click)="go('/market', { tab: 'gems' })" title="Elmas al">
+        <span class="c-icon">💎</span> {{ u.gems }} <span class="plus">+</span>
+      </button>
       <button class="chip coins" (click)="go('/market', { tab: 'coins' })" [title]="'lobby.buyCoins' | t">
         <span class="c-icon">🪙</span> {{ u.coins }} <span class="plus">+</span>
       </button>
       <div class="menu-wrap">
-        <button class="hud-btn" (click)="menuOpen.set(!menuOpen())" title="Menü">☰</button>
+        <button class="hud-btn" (click)="menuOpen.set(!menuOpen())" [title]="'lobby.menu' | t">☰</button>
         @if (menuOpen()) {
           <div class="menu" (click)="$event.stopPropagation()">
             <button (click)="go('/profil')">👤 {{ 'lobby.profile' | t }}</button>
@@ -75,7 +78,7 @@
           <span class="l-game">{{ g.icon }}</span>
           <span class="l-body">
             <small class="l-name">{{ 'game.' + g.id + '.short' | t }}</small>
-            <strong>{{ tier(r.tier).icon }} {{ r.tier }} · {{ r.rating }}</strong>
+            <strong>{{ tier(r.tier).icon }} {{ tier(r.tier).name }} · {{ r.rating }}</strong>
             @if (r.rankedUnlocked) {
               <small class="l-rank">{{ 'lobby.rank' | t }} <b>#{{ r.rank }}</b></small>
             } @else {
@@ -105,17 +108,11 @@
           <span class="badge">{{ summary()?.questsReady }}</span>
         }
       </button>
-    </div>
-    @if (selected.game(); as g) {
-      <button class="mode" [style.--g]="g.gradient" (click)="go('/oyunlar')" title="Oyunu değiştir">
-        <span class="m-icon">{{ g.icon }}</span>
-        <span class="m-text">
-          <small>{{ 'lobby.selectedGame' | t }}</small>
-          <strong>{{ 'game.' + g.id + '.name' | t }}</strong>
-        </span>
-        <span class="m-swap">⇄</span>
+      <button class="reward season" (click)="open('season')">
+        <span class="r-icon">🎟️</span>
+        <span class="r-text"><strong>{{ 'lobby.season' | t }}</strong><small>{{ 'lobby.seasonHint' | t }}</small></span>
       </button>
-    }
+    </div>
     <button class="play" (click)="play()">{{ 'lobby.play' | t }}</button>
   </footer>
 }
@@ -130,6 +127,9 @@
   }
   @case ('quests') {
     <app-quests-modal [ready]="summary()?.readyByPeriod ?? null" (closed)="modal.set(null); loadSummary()" (claimed)="loadSummary()" />
+  }
+  @case ('season') {
+    <app-season-pass-modal (closed)="modal.set(null)" (changed)="loadSummary()" />
   }
   @case ('settings') {
     <app-settings-modal (closed)="modal.set(null)" />

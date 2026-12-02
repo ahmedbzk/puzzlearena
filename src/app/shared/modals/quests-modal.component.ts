@@ -152,10 +152,11 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
   private sound = inject(SoundService);
   private i18n = inject(I18nService);
 
+  /** label/text are i18n keys. */
   readonly tabs: { id: QuestPeriod; label: string; icon: string; text: string }[] = [
-    { id: 'daily', label: 'Günlük', icon: '☀️', text: 'Her gece yarısı yeni görevler' },
-    { id: 'weekly', label: 'Haftalık', icon: '📅', text: 'Her pazartesi yeni görevler' },
-    { id: 'monthly', label: 'Aylık', icon: '🏆', text: 'Her ayın ilk günü yeni görevler' },
+    { id: 'daily', label: 'quests.daily', icon: '☀️', text: 'quests.dailyText' },
+    { id: 'weekly', label: 'quests.weekly', icon: '📅', text: 'quests.weeklyText' },
+    { id: 'monthly', label: 'quests.monthly', icon: '🏆', text: 'quests.monthlyText' },
   ];
   readonly period = signal<QuestPeriod>('daily');
   /** One board per tab, loaded together when the panel opens. */
@@ -191,14 +192,16 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
 
   claim(q: Quest): void {
     this.busy.set(q.id);
-    this.api.claimQuest(this.period(), q.id).subscribe({
+    // The tab may change while the claim is in flight; update the tab it was claimed on.
+    const period = this.period();
+    this.api.claimQuest(period, q.id).subscribe({
       next: (res) => {
         this.auth.setUser(res.user);
         this.flash.set(`+${res.coins} 🪙  +${res.xp ?? 0} XP`);
         this.sound.board();
         this.busy.set(null);
-        if (this.ready) this.ready = { ...this.ready, [this.period()]: Math.max(0, this.ready[this.period()] - 1) };
-        this.load(this.period());
+        if (this.ready) this.ready = { ...this.ready, [period]: Math.max(0, this.ready[period] - 1) };
+        if (period === this.period()) this.load(period);
         this.claimed.emit();
       },
       error: (e) => {

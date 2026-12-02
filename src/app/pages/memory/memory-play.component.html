@@ -1,21 +1,20 @@
-<div class="play" [style.background]="tableBackground()">
+<div class="play" [style.background]="tableCss(tableBackground())">
+  <app-table-bg [value]="tableBackground()" />
+  <app-match-exit [confirm]="phase() !== 'finished'" (exit)="home()" />
+  <app-match-pause [enabled]="phase() === 'playing'" [paused]="paused()" (toggle)="togglePause()" (exit)="home()" />
   <!-- Top bar (same look as the puzzle match) -->
   <header class="topbar">
-    <div class="left">
-      <button class="icon-btn" (click)="home()" title="Hafıza ekranına dön">←</button>
-      <div class="match-info">
-        <strong>🃏 {{ size().cards }} kart · {{ size().name }}</strong>
-        <small>
-          <span class="kind" [class.ranked]="ranked()">{{ ranked() ? '🏆 Dereceli' : '🎯 Derecesiz' }}</span>
-          {{ moves() }} hamle
-        </small>
-      </div>
-    </div>
+    <div class="left"></div>
     <div class="center">
       <div class="timer" [class.running]="phase() === 'playing'">{{ timeText() }}</div>
       <div class="my-progress">
         <div class="bar"><div class="fill" [style.width.%]="progress() * 100"></div></div>
         <span>{{ found() }}/{{ pairs() }}</span>
+      </div>
+      <div class="match-chips">
+        <span class="chip">🃏 {{ 'memory.cardsMode' | t: { n: size().cards, mode: size().name } }}</span>
+        <span class="chip" [class.ranked]="ranked()">{{ (ranked() ? 'play.ranked' : 'play.unranked') | t }}</span>
+        <span class="chip dim">{{ 'memory.moves' | t: { n: moves() } }}</span>
       </div>
     </div>
     <div class="right"></div>
@@ -23,14 +22,14 @@
 
   <!-- Live standings -->
   <aside class="rivals">
-    <h3>Canlı Sıralama</h3>
+    <h3>{{ 'play.live' | t }}</h3>
     @for (r of racers(); track r.id; let i = $index) {
       <div class="racer" [class.me]="r.isPlayer" [style.--c]="r.color">
         <span class="place">{{ i + 1 }}</span>
         <span class="avatar">
-          {{ r.avatar }}
+          <app-face [value]="r.avatar" />
           @if (emotes.bubbles()[r.id]; as em) {
-            <span class="bubble">{{ em }}</span>
+            <span class="bubble"><app-face [value]="em" /></span>
           }
         </span>
         <div class="racer-body">
@@ -78,7 +77,7 @@
   @if (phase() === 'countdown') {
     <div class="overlay countdown">
       @for (c of [countdown()]; track c) {
-        <span class="count" [class.go]="c === 'BAŞLA!'">{{ c }}</span>
+        <span class="count" [class.go]="c === 'BAŞLA!'">{{ c === 'BAŞLA!' ? ('play.go' | t) : c }}</span>
       }
     </div>
   }
@@ -87,48 +86,48 @@
     <div class="overlay result">
       <div class="result-card">
         <div class="medal">{{ medal(res.placement) }}</div>
-        <h2>{{ res.placement === 1 ? 'Şampiyon!' : res.placement + '. oldun' }}</h2>
-        <p class="time">Süre: <strong>{{ format(res.timeMs) }}</strong> · {{ moves() }} hamle</p>
+        <h2>{{ res.placement === 1 ? ('play.champion' | t) : ('play.placed' | t: { n: res.placement }) }}</h2>
+        <p class="time">{{ 'play.time' | t }} <strong>{{ format(res.timeMs) }}</strong> · {{ 'memory.moves' | t: { n: moves() } }}</p>
         <div class="save">
           @if (savedResult(); as r) {
             <span class="xp">+{{ r.xpGained }} XP</span>
             <span class="coin">+{{ r.coinsGained }} 🪙</span>
             @if (r.ratingChange !== null) {
               <span class="rating" [class.up]="r.ratingChange >= 0" [class.down]="r.ratingChange < 0">
-                {{ r.ratingChange >= 0 ? '▲ +' : '▼ ' }}{{ r.ratingChange }} Hafıza ligi → {{ r.ratingAfter }}
+                {{ r.ratingChange >= 0 ? '▲ +' : '▼ ' }}{{ r.ratingChange }} {{ 'memory.league' | t }} → {{ r.ratingAfter }}
               </span>
             }
             @if (r.personalBest) {
-              <span class="pb">⏱ Kişisel rekor!</span>
+              <span class="pb">{{ 'play.personalBest' | t }}</span>
             }
             @if (r.tierChanged; as t) {
-              <span class="tier-change" [style.--c]="tier(t.to).color">{{ tier(t.to).icon }} {{ t.from }} → {{ t.to }}</span>
+              <span class="tier-change" [style.--c]="tier(t.to).color">{{ tier(t.to).icon }} {{ tier(t.from).name }} → {{ tier(t.to).name }}</span>
             }
             @if (!r.user.games.memory.rankedUnlocked) {
-              <span class="muted">Hafıza dereceli kilidi: {{ r.user.games.memory.unrankedPlayed }}/{{ r.user.games.memory.unrankedRequired }}</span>
+              <span class="muted">{{ 'memory.rankedLock' | t: { n: r.user.games.memory.unrankedPlayed, total: r.user.games.memory.unrankedRequired } }}</span>
             }
           } @else if (saveError()) {
-            <span class="err">Kaydedilemedi: {{ saveError() }}</span>
+            <span class="err">{{ 'play.saveFailed' | t: { error: saveError() ?? '' } }}</span>
           } @else {
-            <span class="muted">Sonuç kaydediliyor…</span>
+            <span class="muted">{{ 'play.saving' | t }}</span>
           }
         </div>
         <ol class="standings">
           @for (r of res.standings; track r.id; let i = $index) {
             <li [class.me]="r.isPlayer">
               <span>{{ medal(i + 1) }}</span>
-              <span class="avatar">{{ r.avatar }}</span>
+              <span class="avatar"><app-face [value]="r.avatar" /></span>
               <span class="name">{{ r.name }}</span>
               <span class="val">{{ r.finishedAt !== null ? format(r.finishedAt) : '%' + (r.progress * 100).toFixed(0) }}</span>
             </li>
           }
         </ol>
         <div class="actions">
-          <button class="secondary" (click)="home()">Hafıza Ekranı</button>
+          <button class="secondary" (click)="home()">{{ 'memory.home' | t }}</button>
           @if (savedResult(); as r) {
-            <button class="secondary" (click)="openMatch(r.matchId)">Detay</button>
+            <button class="secondary" (click)="openMatch(r.matchId)">{{ 'play.details' | t }}</button>
           }
-          <button class="primary" (click)="playAgain()">Rövanş</button>
+          <button class="primary" (click)="playAgain()">{{ 'play.rematch' | t }}</button>
         </div>
       </div>
     </div>

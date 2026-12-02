@@ -63,4 +63,15 @@ describe('jigsaw layout', () => {
     const l = createJigsawLayout({ seed: 5, pieceCount: 24, aspect: 4 / 3 });
     expect(neighbours(l, 0).sort((x, y) => x - y)).toEqual([1, l.cols]);
   });
+it('gives quarter-turn start rotations only in the rotate variant', () => {
+    const classic = createJigsawLayout({ seed: 8, pieceCount: 48, aspect: 4 / 3 });
+    expect(classic.rotate).toBeFalse();
+    expect(classic.pieces.every((p) => p.startRotation === 0)).toBeTrue();
+    const a = createJigsawLayout({ seed: 8, pieceCount: 48, aspect: 4 / 3, rotate: true });
+    const b = createJigsawLayout({ seed: 8, pieceCount: 48, aspect: 4 / 3, rotate: true });
+    expect(a.pieces.map((p) => p.startRotation)).toEqual(b.pieces.map((p) => p.startRotation));
+    expect(a.pieces.some((p) => p.startRotation !== 0)).toBeTrue();
+    // Cuts and scatter don't change with the variant.
+    expect(a.pieces.map((p) => [p.startX, p.startY])).toEqual(classic.pieces.map((p) => [p.startX, p.startY]));
+  });
 });

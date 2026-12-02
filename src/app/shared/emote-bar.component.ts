@@ -1,57 +1,122 @@
-import { Component, EventEmitter, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, HostListener, OnDestroy, OnInit, Output, inject, signal } from '@angular/core';
 import { ApiService } from '../core/api/api.service';
+import { TranslatePipe } from '../core/i18n/i18n.service';
+import { FaceComponent } from './faces/face.component';
 
 const COOLDOWN_MS = 2500;
 
-/** In-match row of the player's emotes (free ones + those bought in the market). */
+/**
+ * In-match emote button: one card; clicking it opens a picker with the player's
+ * emotes (free ones + those bought in the market). A short cooldown follows each send.
+ */
 @Component({
   selector: 'app-emote-bar',
   standalone: true,
+  imports: [TranslatePipe, FaceComponent],
   template: `
-    <div class="bar" [class.cooling]="cooling()">
-      @for (e of emotes(); track e) {
-        <button (click)="send(e)" [disabled]="cooling()" [title]="cooling() ? 'Biraz bekle…' : 'Gönder'">{{ e }}</button>
+    @if (open()) {
+      <div class="backdrop" (click)="open.set(false)"></div>
+      <div class="picker">
+        <div class="grid">
+          @for (e of emotes(); track e) {
+            <button (click)="send(e)" [disabled]="cooling()" [title]="(cooling() ? 'emote.wait' : 'emote.send') | t"><app-face [value]="e" /></button>
+          }
+        </div>
+        <small>Markette yeni ifadeler var 🛒</small>
+      </div>
+    }
+    <button class="card" [class.open]="open()" [class.cooling]="cooling()" (click)="open.set(!open())" title="İfade gönder">
+      <span class="face"><app-face [value]="last()" /></span>
+      <span class="label">İfade</span>
+      @if (cooling()) {
+        <span class="ring"></span>
       }
-    </div>
+    </button>
   `,
   styles: [
     `
-      .bar {
+      :host { display: block; }
+      .card {
+        position: relative;
         display: flex;
-        gap: 4px;
-        padding: 6px;
-        border-radius: 16px;
-        background: rgba(14, 19, 44, 0.78);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        align-items: center;
+        gap: 8px;
+        height: 52px;
+        padding: 0 16px 0 10px;
+        border: 2px solid rgba(255, 255, 255, 0.14);
+        border-radius: 18px;
+        color: #fff;
+        background: rgba(14, 19, 44, 0.82);
         backdrop-filter: blur(12px);
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        cursor: pointer;
+        overflow: hidden;
+        transition: transform 0.12s, border-color 0.15s;
+        .face { font-size: 28px; line-height: 1; }
+        .label { font-size: 13px; font-weight: 800; letter-spacing: 0.5px; }
+        &:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.3); }
+        &.open { border-color: #facc15; }
+        &.cooling .face { opacity: 0.5; }
       }
-      button {
-        width: 42px;
-        height: 42px;
+      .ring {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        height: 3px;
+        width: 100%;
+        background: #facc15;
+        transform-origin: left;
+        animation: cool ${COOLDOWN_MS}ms linear forwards;
+      }
+      .backdrop { position: fixed; inset: 0; z-index: 0; }
+      .picker {
+        position: absolute;
+        left: 0;
+        bottom: 62px;
+        z-index: 1;
+        padding: 10px;
+        border-radius: 18px;
+        background: rgba(14, 19, 44, 0.95);
+        border: 2px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+        animation: up 0.18s cubic-bezier(0.2, 1.4, 0.4, 1);
+        transform-origin: bottom left;
+        small { display: block; margin-top: 8px; font-size: 11px; color: rgba(255, 255, 255, 0.5); text-align: center; }
+      }
+      .grid { display: grid; grid-template-columns: repeat(4, 48px); gap: 6px; }
+      .grid button {
+        width: 48px;
+        height: 48px;
         border: none;
-        border-radius: 12px;
-        font-size: 24px;
-        background: rgba(255, 255, 255, 0.06);
+        border-radius: 14px;
+        font-size: 26px;
+        background: rgba(255, 255, 255, 0.07);
+        cursor: pointer;
         transition: transform 0.12s, background 0.15s;
-        &:hover:not(:disabled) { transform: scale(1.15); background: rgba(255, 255, 255, 0.14); }
+        &:hover:not(:disabled) { transform: scale(1.15); background: rgba(255, 255, 255, 0.16); }
         &:disabled { opacity: 0.4; cursor: default; }
       }
+      @keyframes cool { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+      @keyframes up { from { opacity: 0; transform: translateY(8px) scale(0.9); } }
     `,
   ],
 })
-export class EmoteBarComponent implements OnInit {
+export class EmoteBarComponent implements OnInit, OnDestroy {
   @Output() sent = new EventEmitter<string>();
   private api = inject(ApiService);
 
   readonly emotes = signal<string[]>(['👍', '😄']);
+  readonly open = signal(false);
   readonly cooling = signal(false);
+  /** The card shows the last emote sent. */
+  readonly last = signal('😊');
+  private cooldown?: ReturnType<typeof setTimeout>;
 
   ngOnInit(): void {
     this.api.shop().subscribe({
       next: (items) => {
         const owned = items.filter((i) => i.type === 'emote' && i.owned).map((i) => i.value);
-        if (owned.length) this.emotes.set(owned.slice(0, 8));
+        if (owned.length) this.emotes.set(owned.slice(0, 16));
       },
     });
   }
@@ -59,7 +124,18 @@ export class EmoteBarComponent implements OnInit {
   send(emoji: string): void {
     if (this.cooling()) return;
     this.sent.emit(emoji);
+    this.last.set(emoji);
+    this.open.set(false);
     this.cooling.set(true);
-    setTimeout(() => this.cooling.set(false), COOLDOWN_MS);
+    this.cooldown = setTimeout(() => this.cooling.set(false), COOLDOWN_MS);
+  }
+
+  @HostListener('window:keydown.escape')
+  onEsc(): void {
+    this.open.set(false);
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.cooldown);
   }
 }

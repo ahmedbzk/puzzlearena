@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { GameId } from './api/api.service';
+import { localized, translate } from './i18n/i18n.service';
 
 /** Presentation data for each game (rules live on the server). */
 export interface GameInfo {
@@ -18,7 +19,8 @@ export interface GameInfo {
   facts: string[];
 }
 
-export const GAMES: GameInfo[] = [
+export const GAMES: GameInfo[] = (
+  [
   {
     id: 'jigsaw',
     name: 'Puzzle Yarışı',
@@ -41,9 +43,9 @@ export const GAMES: GameInfo[] = [
     description: 'Herkes aynı sudokuyu aynı anda çözer. Yanlış rakam ceza süresi ekler; hız kadar dikkat de önemli.',
     gradient: 'linear-gradient(135deg, #0ea5e9 0%, #2563eb 50%, #4f46e5 100%)',
     accent: '#38bdf8',
-    available: false,
+    available: true,
     glyphs: ['7', '3', '9'],
-    facts: ['Kolay → Uzman', 'Hata cezası', 'Ayrı lig'],
+    facts: ['Kolay · Orta · Zor', 'Hata cezası +10 sn', 'Ayrı lig'],
   },
   {
     id: 'memory',
@@ -58,11 +60,21 @@ export const GAMES: GameInfo[] = [
     glyphs: ['🂡', '🂱', '🃁'],
     facts: ['16 – 64 kart', 'Aynı deste', 'Ayrı lig'],
   },
-];
+  ] as GameInfo[]
+).map((g) =>
+  localized(g, {
+    name: `game.${g.id}.name`,
+    short: `game.${g.id}.short`,
+    tagline: `game.${g.id}.tagline`,
+    description: `game.${g.id}.description`,
+    facts: [0, 1, 2].map((i) => `game.${g.id}.fact${i + 1}`),
+  }),
+);
 
 /** "48 parça" for puzzle, "16 kart" for memory, "Kolay" etc. later for sudoku. */
 export function sizeLabel(gameType: string | null | undefined, size: number): string {
-  return gameType === 'memory' ? `${size} kart` : `${size} parça`;
+  if (gameType === 'sudoku') return ({ 35: 'Kolay', 45: 'Orta', 52: 'Zor' } as Record<number, string>)[size] ?? `${size}`;
+  return translate(gameType === 'memory' ? 'size.cards' : 'size.pieces', { n: size });
 }
 
 export function gameInfo(id: string | null | undefined): GameInfo | undefined {

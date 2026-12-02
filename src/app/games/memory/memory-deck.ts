@@ -1,4 +1,5 @@
 import { Rng, subSeed } from '../jigsaw/core/rng';
+import { localized } from '../../core/i18n/i18n.service';
 
 /**
  * Pure, deterministic memory-card deck: same seed + size → same order for every player,
@@ -22,12 +23,14 @@ export interface DeckSize {
   rankedAllowed: boolean;
 }
 
-export const DECK_SIZES: DeckSize[] = [
-  { cards: 16, cols: 4, rows: 4, name: 'Kolay', hint: '~1 dk', rankedAllowed: true },
-  { cards: 24, cols: 6, rows: 4, name: 'Orta', hint: '~2 dk', rankedAllowed: true },
-  { cards: 36, cols: 6, rows: 6, name: 'Zor', hint: '~4 dk', rankedAllowed: true },
-  { cards: 64, cols: 8, rows: 8, name: 'Uzman', hint: '~8 dk', rankedAllowed: false },
-];
+export const DECK_SIZES: DeckSize[] = (
+  [
+    { cards: 16, cols: 4, rows: 4, name: 'Kolay', hint: '~1 dk', rankedAllowed: true },
+    { cards: 24, cols: 6, rows: 4, name: 'Orta', hint: '~2 dk', rankedAllowed: true },
+    { cards: 36, cols: 6, rows: 6, name: 'Zor', hint: '~4 dk', rankedAllowed: true },
+    { cards: 64, cols: 8, rows: 8, name: 'Uzman', hint: '~8 dk', rankedAllowed: false },
+  ] as DeckSize[]
+).map((d) => localized(d, { name: `memory.size.${d.cards}.name`, hint: `memory.size.${d.cards}.hint` }));
 
 /** 32 easily distinguishable faces (enough for 64 cards). */
 const FACES = [

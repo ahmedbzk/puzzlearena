@@ -1,0 +1,938 @@
+import { AvatarComponent } from '../../shared/avatar.component';
+import { Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
+import { avatarText } from '../../shared/faces/faces';
+import { FaceComponent } from '../../shared/faces/face.component';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { ApiService, GameId, Variant } from '../../core/api/api.service';
+import {
+  ArenaClient,
+  ArenaEvent,
+  ArenaKind,
+  AttackEvent,
+  AttackKind,
+  MatchEnd,
+  QueueStatus,
+  ResumeResult,
+  RoomParticipant,
+  RoomSettings,
+  RoomView,
+  RoundInfo,
+  WatchResult,
+} from '../../core/arena/arena-client.service';
+import { ART_THEMES, ArtThemeId, createArtCanvas } from '../../core/art/procedural-art';
+import { formatTime } from '../../core/format';
+import { EmoteChannel } from '../../core/race/emote-channel';
+import { AuthService } from '../../core/services/auth.service';
+import { SoundService } from '../../core/services/sound.service';
+import { tierStyle } from '../../core/tiers';
+import { TranslatePipe, localized, translate } from '../../core/i18n/i18n.service';
+import { createJigsawLayout } from '../../games/jigsaw/core/jigsaw-layout';
+import { JigsawAction, JigsawRecorder, actionItem, decodeReplay, encodeReplay } from '../../games/jigsaw/core/replay';
+import { Spectator } from './spectator';
+import { MatchExitComponent } from '../../shared/match-exit.component';
+import { BOT_LEVELS, BotLevel, PARTY_MODES, PLAYER_OPTIONS, PlayMode, SEATS_NOTE, botLevel, isPartyMode, modeCard, pieceOptions } from '../../core/play-modes';
+import { PartyBgComponent } from '../../shared/party-bg';
+
+type LobbyPop = 'mode' | 'pieces' | 'rules' | 'picture' | 'invite' | null;
+import { JigsawEngine } from '../../games/jigsaw/render/jigsaw-engine';
+import { EmoteBarComponent } from '../../shared/emote-bar.component';
+import { CurtainService } from '../../shared/curtain/curtain.service';
+
+type Screen = 'connecting' | 'queue' | 'lobby' | 'loading' | 'countdown' | 'playing' | 'waiting' | 'between' | 'out' | 'result' | 'error';
+
+/** Labels for the online modes (also used by the setup screen). */
+export const KIND_INFO: Record<ArenaKind, { name: string; icon: string }> = {
+  quick: { name: 'Hızlı Maç', icon: '⚡' },
+  ranked: { name: 'Dereceli', icon: '🏆' },
+  duel: { name: 'Düello', icon: '⚔️' },
+  royale: { name: 'Eleme', icon: '👑' },
+  private: { name: 'Özel Oda', icon: '🔑' },
+  daily: { name: 'Günün Bulmacası', icon: '📅' },
+  rush: { name: 'Hız Modu', icon: '⏱️' },
+};
+for (const [id, info] of Object.entries(KIND_INFO)) localized(info, { name: `arena.kind.${id}` });
+
+const ATTACK_INFO: Record<AttackKind, { name: string; icon: string; hint: string }> = {
+  scramble: { name: 'Karıştır', icon: '🌪️', hint: 'Rakibin 4 parçasını dağıtır' },
+  freeze: { name: 'Dondur', icon: '🧊', hint: 'Rakip 3 sn parça tutamaz' },
+  fog: { name: 'Sis', icon: '🌫️', hint: 'Rakibin ekranı 5 sn bulanır' },
+};
+for (const [id, info] of Object.entries(ATTACK_INFO)) localized(info, { name: `arena.attack.${id}.name`, hint: `arena.attack.${id}.hint` });
+const ATTACK_COST = 6;
+const ACTIONS_KEY = 'pa.arena.actions';
+/** Countdown value for the final "go" beat (shown translated). */
+const GO = 'GO';
+
+/**
+ * Online match screen: matchmaking, private room lobby, the puzzle itself
+ * (one or more rounds), and the server-decided result.
+ */
+@Component({
+  selector: 'app-arena',
+  standalone: true,
+  imports: [AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe],
+  templateUrl: './arena.component.html',
+  styleUrls: ['../play/play.component.scss', './arena.component.scss'],
+})
+export class ArenaComponent implements OnInit, OnDestroy {
+  @ViewChild('stage', { static: true }) stageRef!: ElementRef<HTMLDivElement>;
+  @ViewChild('specStage', { static: true }) specStageRef!: ElementRef<HTMLDivElement>;
+
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private zone = inject(NgZone);
+  private api = inject(ApiService);
+  readonly arena = inject(ArenaClient);
+  readonly auth = inject(AuthService);
+  readonly sound = inject(SoundService);
+  private curtain = inject(CurtainService);
+
+  readonly screen = signal<Screen>('connecting');
+  readonly error = signal<string | null>(null);
+  readonly queue = signal<QueueStatus | null>(null);
+  readonly room = signal<RoomView | null>(null);
+  readonly round = signal<RoundInfo | null>(null);
+  readonly countdown = signal('3');
+  readonly elapsed = signal(0);
+  readonly connectedSteps = signal(0);
+  readonly totalSteps = signal(1);
+  readonly showPreview = signal(false);
+  readonly ghost = signal(false);
+  readonly edgesOnly = signal(false);
+  readonly previewUrl = signal<string | null>(null);
+  readonly toast = signal<string | null>(null);
+  readonly fog = signal(false);
+  readonly frozen = signal(false);
+  readonly result = signal<MatchEnd | null>(null);
+  readonly roundNote = signal<string | null>(null);
+  readonly lostConnection = signal(false);
+  readonly copied = signal(false);
+  readonly emotes = new EmoteChannel();
+  /** Spectating: whose board is open (participant id). */
+  readonly watchId = signal<string | null>(null);
+  readonly watched = computed(() => this.room()?.participants.find((p) => p.id === this.watchId()) ?? null);
+  readonly watchLoading = signal(false);
+  readonly watchLook = computed(() => ({ frame: this.watched()?.frame ?? null, table: this.watched()?.table ?? null }));
+  spectatorStyle(): string {
+    return this.spectator?.style.label ?? 'Bot tahtası';
+  }
+
+  // ------------------------------------------------------------ room lobby
+  readonly pop = signal<LobbyPop>(null);
+  /** Order of the mode switch in the room lobby. */
+  readonly switchModes = (['quick', 'ranked', 'duel', 'royale', 'private', 'bots', 'daily', 'rush'] as PlayMode[]).map(modeCard);
+  readonly partyCard = computed(() => modeCard(this.room()?.settings.party ?? 'private'));
+  readonly queueCard = computed(() => modeCard((this.queue()?.kind ?? this.kind()) as PlayMode));
+  readonly roomName = computed(() => {
+    const r = this.room();
+    const host = r?.participants.find((p) => p.id === r.hostId);
+    return host ? `${host.name} lobisi` : 'Lobi';
+  });
+  readonly playerChoices = computed(() => PLAYER_OPTIONS[this.room()?.settings.party ?? 'private']);
+  /** The smallest match size that still fits everyone already in the room. */
+  readonly minPlayers = computed(() => {
+    const n = this.room()?.participants.length ?? 1;
+    return this.playerChoices().find((c) => c >= n) ?? n;
+  });
+  readonly pieceChoices = computed(() => pieceOptions(this.room()?.settings.party ?? 'private'));
+  readonly seatsNote = computed(() => SEATS_NOTE[this.room()?.settings.party ?? 'private']);
+  readonly hostButton = computed(() => {
+    const r = this.room();
+    if (!r || r.settings.party === 'private') return r && r.participants.length < 2 ? '🤖 BOTLA BAŞLAT' : '▶ BAŞLAT!';
+    return this.hasBots() ? '▶ BOTLARLA BAŞLAT' : '🌐 RAKİP ARA';
+  });
+  // ---- party lobby
+  readonly partyTabs = PARTY_MODES.map(modeCard);
+  readonly soloTabs = (['bots', 'daily', 'rush'] as PlayMode[]).map(modeCard);
+  readonly botLevels = BOT_LEVELS;
+  readonly levelOf = botLevel;
+  /** Difficulty of the next bot the host adds. */
+  readonly newBotLevel = signal<BotLevel>('normal');
+  readonly hasBots = computed(() => !!this.room()?.participants.some((p) => p.isBot));
+  readonly canAddBot = computed(() => {
+    const r = this.room();
+    return !!r && this.isHost() && r.settings.party !== 'ranked' && r.participants.length < r.settings.maxPlayers;
+  });
+  readonly lobbyNote = computed(() => {
+    const r = this.room();
+    if (!r) return '';
+    if (r.settings.party !== 'private' && this.hasBots()) return 'Lobide bot var: rakip aranmaz, maç sizinle ve botlarla hemen başlar.';
+    return SEATS_NOTE[r.settings.party];
+  });
+  /** Matchmaking seats: who is waiting (you first), then free places. */
+  readonly queueSeats = computed(() => {
+    const q = this.queue();
+    const u = this.auth.user();
+    const list = q?.players?.length ? [...q.players] : [{ name: u?.username ?? '', avatar: u?.avatar ?? '🙂', me: true }];
+    list.sort((x, y) => Number(y.me) - Number(x.me));
+    const max = Math.max(q?.maxPlayers ?? 4, list.length);
+    return Array.from({ length: max }, (_, i) => list[i] ?? null);
+  });
+  /** Small previews for the room's picture picker (drawn once). */
+  private thumbs?: { id: string; name: string; src: string }[];
+  pictureThumbs(): { id: string; name: string; src: string }[] {
+    this.thumbs ??= ART_THEMES.map((t) => ({ id: t.id, name: t.name, src: createArtCanvas(200, 150, t.id, 7).toDataURL('image/jpeg', 0.8) }));
+    return this.thumbs;
+  }
+  pieceName(n: number): string {
+    return this.pieceChoices().find((m) => m.pieces === n)?.name ?? '';
+  }
+  readonly readyCount = computed(() => this.room()?.participants.filter((p) => p.ready).length ?? 0);
+  readonly allReady = computed(() => !!this.room() && this.readyCount() === this.room()!.participants.length);
+  readonly emptySlots = computed(() => {
+    const r = this.room();
+    return r ? Array.from({ length: Math.max(0, r.settings.maxPlayers - r.participants.length) }) : [];
+  });
+  /** Matchmaking: our seat, seats already taken (names stay hidden), free seats. */
+  readonly queueSlots = computed<('me' | 'found' | 'free')[]>(() => {
+    const q = this.queue();
+    const max = q?.maxPlayers ?? 4;
+    const waiting = Math.max(1, q?.waiting ?? 1);
+    return Array.from({ length: max }, (_, i) => (i === 0 ? 'me' : i < waiting ? 'found' : 'free'));
+  });
+  /** The room's picture, faint behind the lobby (cached per picture). */
+  private artCache = new Map<string, string>();
+  readonly lobbyArt = computed(() => {
+    const pic = this.room()?.settings.picture ?? 'random';
+    const id = pic === 'random' ? 'nightcity' : pic;
+    if (!this.artCache.has(id)) {
+      try {
+        this.artCache.set(id, `url(${createArtCanvas(480, 360, id as ArtThemeId, 7).toDataURL('image/jpeg', 0.7)})`);
+      } catch {
+        this.artCache.set(id, 'none');
+      }
+    }
+    return this.artCache.get(id)!;
+  });
+  private spectator?: Spectator;
+  /** Own moves not yet sent to the server (for whoever watches us). */
+  private outbox: (string | number)[][] = [];
+  private lastFlush = 0;
+
+  readonly kindInfo = KIND_INFO;
+  readonly attacks = Object.entries(ATTACK_INFO) as [AttackKind, (typeof ATTACK_INFO)[AttackKind]][];
+  readonly attackCost = ATTACK_COST;
+  readonly themes = ART_THEMES;
+  readonly privateModes = [24, 48, 100, 150, 300, 500];
+  readonly format = formatTime;
+  readonly tier = tierStyle;
+  readonly tableCss = tableCss;
+  readonly tableBackground = computed(() => this.auth.user()?.table?.value ?? null);
+
+  readonly kind = signal<ArenaKind>('quick');
+  readonly myId = computed(() => `u${this.auth.user()?.id ?? 0}`);
+  readonly me = computed(() => this.room()?.participants.find((p) => p.id === this.myId()) ?? null);
+  readonly isHost = computed(() => !!this.room() && this.room()!.hostId === this.myId());
+  readonly sabotage = computed(() => !!this.room()?.settings.sabotage);
+  readonly racers = computed(() => {
+    const list = [...(this.room()?.participants ?? [])];
+    return list.sort((a, b) => order(a) - order(b) || (a.finishedAt ?? Infinity) - (b.finishedAt ?? Infinity) || b.progress - a.progress);
+  });
+  readonly myProgress = computed(() => this.connectedSteps() / Math.max(1, this.totalSteps()));
+  readonly timeText = computed(() => formatTime(this.elapsed()));
+  readonly rushLeft = computed(() => {
+    const r = this.round();
+    return r?.endsAt ? Math.max(0, r.endsAt - this.serverClock()) : null;
+  });
+  readonly title = computed(() => {
+    const info = KIND_INFO[this.kind()];
+    const r = this.round();
+    const size = r ? translate('arena.pieces', { n: r.pieceCount }) : '';
+    if (this.kind() === 'royale' && r)
+      return translate('arena.titleRoyale', { icon: info.icon, name: info.name, round: r.round + 1, rounds: r.rounds, size });
+    if (this.kind() === 'rush' && r) return translate('arena.titleRush', { icon: info.icon, name: info.name, n: r.solved ?? 0 });
+    return `${info.icon} ${info.name}${size ? ' · ' + size : ''}`;
+  });
+  readonly shareText = computed(() => {
+    const res = this.result();
+    const r = this.round();
+    if (!res?.daily || !r) return '';
+    return translate('arena.share', {
+      day: res.daily.day,
+      n: r.pieceCount,
+      time: formatTime(res.daily.bestTimeMs),
+      rank: res.daily.rank,
+      total: res.daily.total,
+    });
+  });
+
+  private serverClock = signal(Date.now());
+  private engine?: JigsawEngine;
+  private recorder = new JigsawRecorder();
+  private recordedSpec: RoundInfo | null = null;
+  private subs = new Subscription();
+  private clock?: ReturnType<typeof setInterval>;
+  private timeouts: ReturnType<typeof setTimeout>[] = [];
+  private destroyed = false;
+  private engineToken = 0;
+  private stats = { moves: 0, previewUsed: false, ghostUsed: false, edgesUsed: false };
+  private lastSave = 0;
+
+  async ngOnInit(): Promise<void> {
+    const q = this.route.snapshot.queryParamMap;
+    this.kind.set((q.get('kind') as ArenaKind) ?? 'quick');
+    this.subs.add(this.arena.events.subscribe((e) => this.onEvent(e)));
+    this.clock = setInterval(() => this.onClock(), 100);
+
+    try {
+      await this.arena.connect();
+    } catch (e) {
+      return this.fail(e instanceof Error ? e.message : translate('arena.connectFailed'));
+    }
+    if (this.destroyed) return;
+
+    // Back into a match we were already in (page reload, lost connection)?
+    const resume = await this.arena.request<ResumeResult>('arena:resume');
+    if (resume.ok && resume.inRoom && resume.room) {
+      this.kind.set(resume.room.kind);
+      this.room.set(resume.room);
+      if (resume.round && resume.room.phase !== 'lobby') await this.startRound(resume.round, true);
+      else this.screen.set('lobby');
+      return;
+    }
+    await this.begin(q);
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.subs.unsubscribe();
+    clearInterval(this.clock);
+    this.timeouts.forEach(clearTimeout);
+    this.engine?.destroy();
+    this.spectator?.destroy();
+    this.emotes.dispose();
+    // Leaving the screen leaves the queue/room (a running match counts as given up).
+    if (this.screen() !== 'result' && this.screen() !== 'error') this.arena.send('arena:leave', {});
+  }
+
+  private async begin(q: import('@angular/router').ParamMap): Promise<void> {
+    const game = (q.get('game') as GameId) ?? 'jigsaw';
+    const variant = (q.get('variant') as Variant) ?? 'classic';
+    const mode = Number(q.get('mode')) || 48;
+    // Match size chosen in the setup lobby (queues that allow it, private rooms).
+    const players = Number(q.get('players')) || undefined;
+    const kind = this.kind();
+    let ack;
+    if (kind === 'daily' || kind === 'rush') {
+      this.screen.set('loading');
+      ack = await this.arena.request('solo:start', { game, kind, variant });
+    } else if (kind === 'private') {
+      const code = q.get('code');
+      ack = code
+        ? await this.arena.request('room:join', { code })
+        : await this.arena.request('room:create', {
+            game,
+            settings: {
+              party: q.get('party') ?? 'private',
+              mode,
+              variant,
+              picture: q.get('picture') ?? 'random',
+              sabotage: q.get('sabotage') === '1',
+              maxPlayers: players,
+            },
+          });
+      if (ack.ok) this.screen.set('lobby');
+    } else {
+      ack = await this.arena.request('queue:join', { game, kind, mode, variant, players });
+      if (ack.ok) this.screen.set('queue');
+    }
+    if (!ack.ok) this.fail(ack.error);
+  }
+
+  // ------------------------------------------------------------ server events
+
+  private onEvent(e: ArenaEvent): void {
+    switch (e.type) {
+      case 'queue:update':
+        this.queue.set(e.data);
+        // The party lobby went into matchmaking together.
+        if (this.screen() !== 'queue') {
+          this.pop.set(null);
+          this.room.set(null);
+          this.kind.set(e.data.kind);
+          this.screen.set('queue');
+        }
+        break;
+      case 'room:update':
+        this.room.set(e.data);
+        // A party lobby that started with its own bots plays its mode right in the room.
+        if (e.data.phase !== 'lobby' && e.data.kind !== this.kind()) this.kind.set(e.data.kind);
+        if (e.data.phase === 'lobby' && this.screen() !== 'error') this.screen.set('lobby');
+        break;
+      case 'match:round':
+        void this.startRound(e.data, false);
+        break;
+      case 'match:progress':
+        if (e.data.id === this.watchId() && this.spectator?.isBot) this.spectator.setBotProgress(e.data.progress);
+        this.patchParticipant(e.data.id, (p) => ({
+          ...p,
+          progress: e.data.progress,
+          energy: e.data.energy ?? p.energy,
+          solved: e.data.solved ?? p.solved,
+        }));
+        break;
+      case 'match:finished':
+        if (e.data.id === this.watchId() && this.spectator?.isBot) this.spectator.setBotProgress(1);
+        this.patchParticipant(e.data.id, (p) => ({ ...p, finishedAt: e.data.finishedAt, progress: 1 }));
+        if (e.data.id === this.myId() && this.kind() !== 'rush') {
+          this.sound.win();
+          this.screen.set('waiting');
+        } else {
+          const p = this.room()?.participants.find((x) => x.id === e.data.id);
+          if (p) this.showToast(translate('arena.someoneFinished', { avatar: avatarText(p.avatar), name: p.name, time: formatTime(e.data.finishedAt) }));
+        }
+        break;
+      case 'round:end':
+        this.onRoundEnd(e.data.round, e.data.eliminated);
+        break;
+      case 'match:attack':
+        this.onAttack(e.data);
+        break;
+      case 'match:emote':
+        this.emotes.show(e.data.id, e.data.emoji);
+        break;
+      case 'match:end':
+        this.stopWatching();
+        this.onMatchEnd(e.data);
+        break;
+      case 'room:kicked':
+        this.fail('Oda sahibi seni odadan çıkardı.');
+        break;
+      case 'spec:actions':
+        if (e.data.id === this.watchId()) this.zone.runOutsideAngular(() => this.spectator?.push(e.data.items));
+        break;
+      case 'spec:reset':
+        if (e.data.id === this.watchId() && this.spectator) {
+          const s = this.spectator;
+          void this.zone.runOutsideAngular(() => s.load(e.data.spec, [], 0));
+        }
+        break;
+      case 'disconnected':
+        this.lostConnection.set(true);
+        break;
+      case 'reconnected':
+        this.lostConnection.set(false);
+        // Re-bind this new socket to the match on the server.
+        void this.arena.request('arena:resume');
+        break;
+    }
+  }
+
+  private patchParticipant(id: string, fn: (p: RoomParticipant) => RoomParticipant): void {
+    const room = this.room();
+    if (!room) return;
+    this.room.set({ ...room, participants: room.participants.map((p) => (p.id === id ? fn(p) : p)) });
+  }
+
+  // ------------------------------------------------------------ rounds
+
+  private async startRound(info: RoundInfo, resuming: boolean): Promise<void> {
+    this.arena.syncClock(info.serverNow);
+    this.round.set(info);
+    this.roundNote.set(null);
+    // Moves of the previous puzzle must not land on the new one.
+    this.outbox = [];
+    const token = ++this.engineToken;
+    const continuingRush = this.kind() === 'rush' && !!this.engine && !resuming;
+    if (!continuingRush) this.screen.set('loading');
+    this.engine?.destroy();
+    this.engine = undefined;
+    this.stageRef.nativeElement.innerHTML = '';
+    this.connectedSteps.set(0);
+    this.edgesOnly.set(false);
+    this.frozen.set(false);
+    this.fog.set(false);
+
+    const layout = createJigsawLayout({ seed: info.seed, pieceCount: info.mode, aspect: 4 / 3, rotate: info.variant === 'rotate' });
+    const canvas = createArtCanvas(layout.width, layout.height, info.picture as ArtThemeId, info.seed);
+    this.totalSteps.set(layout.pieceCount - 1);
+    this.previewUrl.set(canvas.toDataURL('image/jpeg', 0.8));
+
+    const engine = new JigsawEngine(layout, canvas, {
+      onProgress: (connected) => this.zone.run(() => this.connectedSteps.set(connected)),
+      onLink: (a, b) => this.arena.send('play:link', { a, b }),
+      onAction: (a) => this.onAction(a),
+      onPickUp: () => {
+        this.stats.moves++;
+        this.sound.pickUp();
+      },
+      onSnap: (kind) => (kind === 'board' ? this.sound.board() : this.sound.join()),
+      onComplete: () => this.zone.run(() => this.onSolved()),
+    });
+    await this.zone.runOutsideAngular(async () => {
+      const wide = window.innerWidth > 900;
+      engine.setSafeArea({ top: 100, right: wide ? 270 : 12, bottom: 70, left: 12 });
+      await engine.init(this.stageRef.nativeElement);
+    });
+    if (this.destroyed || token !== this.engineToken) {
+      engine.destroy();
+      return;
+    }
+    this.engine = engine;
+    this.recorder.restart();
+    this.recordedSpec = info;
+
+    // Rebuild our own progress after a reload from the locally saved moves.
+    if (resuming) this.restoreActions(info);
+
+    if (info.startsAt - this.arena.serverNow() > 300) {
+      await this.runCountdown(info.startsAt, token);
+    } else {
+      this.go();
+    }
+  }
+
+  /**
+   * The start time is fixed by the server. Wait until the transition curtain is
+   * fully open, then show only whole seconds: a number never flashes for a
+   * fraction of a second (the leftover fraction stays on the loading screen).
+   */
+  private async runCountdown(startsAt: number, token: number): Promise<void> {
+    await this.curtain.whenRevealed();
+    if (this.destroyed || token !== this.engineToken) return;
+    const wait = startsAt - this.arena.serverNow();
+    if (wait <= 300) {
+      this.go();
+      return;
+    }
+    // At most 4-3-2-1; any extra time stays on the loading screen.
+    const whole = Math.min(4, Math.floor(wait / 1000));
+    const lead = wait - whole * 1000;
+    const current = () => !this.destroyed && token === this.engineToken;
+    for (let n = whole; n >= 1; n--) {
+      this.later(lead + (whole - n) * 1000, () => {
+        if (!current()) return;
+        this.screen.set('countdown');
+        this.countdown.set(String(n));
+        this.sound.countdown(false);
+      });
+    }
+    this.later(wait, () => {
+      if (!current()) return;
+      this.countdown.set(GO);
+      this.sound.countdown(true);
+      this.go();
+    });
+  }
+
+  private go(): void {
+    if (!this.engine) return;
+    this.screen.set('playing');
+    this.engine.setInteractive(true);
+    if (this.showPreview()) this.stats.previewUsed = true;
+    if (this.ghost()) this.stats.ghostUsed = true;
+  }
+
+  private onSolved(): void {
+    this.arena.send('play:stats', this.stats);
+    this.saveActions(true);
+    if (this.kind() === 'rush') {
+      this.sound.board();
+      this.showToast(translate('arena.rushSolved'));
+    }
+  }
+
+  private onRoundEnd(round: number, eliminated: string[]): void {
+    const room = this.room();
+    if (!room) return;
+    const names = eliminated.map((id) => room.participants.find((p) => p.id === id)).filter((p): p is RoomParticipant => !!p);
+    this.room.set({
+      ...room,
+      participants: room.participants.map((p) => (eliminated.includes(p.id) ? { ...p, knockedOut: round } : p)),
+    });
+    const iAmOut = eliminated.includes(this.myId());
+    this.engine?.setInteractive(false);
+    this.roundNote.set(
+      iAmOut
+        ? translate('arena.youAreOut', { round: round + 1 })
+        : translate('arena.roundOver', { round: round + 1, names: names.map((p) => `${avatarText(p.avatar)} ${p.name}`.trim()).join(', ') || '—' }),
+    );
+    this.screen.set(iAmOut ? 'out' : 'between');
+    if (iAmOut) this.sound.lose();
+  }
+
+  private onMatchEnd(res: MatchEnd): void {
+    this.result.set(res);
+    this.engine?.setInteractive(false);
+    this.screen.set('result');
+    if (res.user) this.auth.setUser(res.user);
+    const me = res.me;
+    this.later(300, () => (me?.placement === 1 ? this.sound.win() : this.sound.lose()));
+    this.clearActions();
+    this.uploadReplay(res);
+  }
+
+  /** The replay of the (single) puzzle this match was, so others can watch it from match details. */
+  private uploadReplay(res: MatchEnd): void {
+    const spec = this.recordedSpec;
+    if (!res.matchId || !spec || this.kind() === 'rush' || this.kind() === 'royale') return;
+    if (!this.recorder.actions.length) return;
+    const replay = this.recorder.build({ seed: spec.seed, pieces: spec.mode, picture: spec.picture, variant: spec.variant });
+    this.api.saveReplay(res.matchId, replay.durationMs, encodeReplay(replay)).subscribe({ error: () => undefined });
+  }
+
+  // ------------------------------------------------------------ attacks
+
+  private onAttack(a: AttackEvent): void {
+    const room = this.room();
+    const from = room?.participants.find((p) => p.id === a.from);
+    const to = room?.participants.find((p) => p.id === a.to);
+    const info = ATTACK_INFO[a.kind];
+    if (a.to !== this.myId()) {
+      this.showToast(`${info.icon} ${from?.name ?? '?'} → ${to?.name ?? '?'}: ${info.name}!`);
+      return;
+    }
+    this.showToast(translate(`arena.attack.${a.kind}.hitYou`, { icon: info.icon, from: from?.name ?? translate('arena.rival') }));
+    this.sound.lose();
+    const engine = this.engine;
+    if (!engine) return;
+    if (a.kind === 'scramble') {
+      this.zone.runOutsideAngular(() => engine.scramble(a.pieces, a.seed));
+    } else if (a.kind === 'freeze') {
+      this.frozen.set(true);
+      this.zone.runOutsideAngular(() => engine.setFrozen(true));
+      this.later(a.durationMs, () => {
+        this.frozen.set(false);
+        this.engine?.setFrozen(false);
+      });
+    } else {
+      this.fog.set(true);
+      this.later(a.durationMs, () => this.fog.set(false));
+    }
+  }
+
+  sendAttack(kind: AttackKind): void {
+    void this.arena.request('play:attack', { kind }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+      else this.sound.join();
+    });
+  }
+
+  // ------------------------------------------------------------ lobby (private rooms)
+
+  updateSettings(patch: Partial<RoomSettings>): void {
+    void this.arena.request('room:update', { settings: patch }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+    });
+  }
+
+  startRoom(fillBots: boolean): void {
+    void this.arena.request('room:start', { fillBots }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+    });
+  }
+
+  toggle(p: Exclude<LobbyPop, null>): void {
+    this.pop.set(this.pop() === p ? null : p);
+  }
+
+  /** Mode switch in the room: online modes change the room, solo modes leave it for the local lobby. */
+  switchMode(mode: PlayMode): void {
+    this.pop.set(null);
+    if (isPartyMode(mode)) {
+      if (mode !== this.room()?.settings.party) this.updateSettings({ party: mode });
+      return;
+    }
+    this.arena.send('arena:leave', {});
+    this.router.navigate(['/oyun', 'jigsaw'], { queryParams: { tur: mode } });
+  }
+
+  /** −/+ through the match sizes the mode allows (never below who is already in). */
+  stepPlayers(dir: 1 | -1): void {
+    const r = this.room();
+    if (!r) return;
+    const list = this.playerChoices();
+    const i = list.indexOf(r.settings.maxPlayers);
+    const next = list[Math.min(list.length - 1, Math.max(0, i + dir))];
+    if (next === undefined || next === r.settings.maxPlayers || next < r.participants.length) return;
+    this.updateSettings({ maxPlayers: next });
+  }
+
+  copyInvite(): void {
+    const code = this.room()?.code;
+    if (!code) return;
+    const text = `PuzzleArena'da lobime gel! 🧩 Oyna → Puzzle → 🔑 Koda katıl → ${code}`;
+    void navigator.clipboard?.writeText(text).then(() => this.flashCopied());
+  }
+
+  toggleReady(): void {
+    void this.arena.request('room:ready', { ready: !this.me()?.ready }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+    });
+  }
+
+  addBot(): void {
+    void this.arena.request('room:bot', { level: this.newBotLevel() }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+    });
+  }
+
+  /** Host: click a bot's difficulty to step through the levels. */
+  cycleBotLevel(p: RoomParticipant): void {
+    if (!this.isHost() || !p.isBot) return;
+    const i = BOT_LEVELS.findIndex((l) => l.id === (p.botLevel ?? 'normal'));
+    const level = BOT_LEVELS[(i + 1) % BOT_LEVELS.length].id;
+    void this.arena.request('room:botLevel', { id: p.id, level }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+    });
+  }
+
+  setPlayers(n: number): void {
+    const r = this.room();
+    if (!r || !this.isHost() || n === r.settings.maxPlayers) return;
+    if (n < r.participants.length) return this.showToast('Odada bundan fazla oyuncu var; önce birini çıkar.');
+    this.updateSettings({ maxPlayers: n });
+  }
+
+  kick(p: RoomParticipant): void {
+    void this.arena.request('room:kick', { id: p.id }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+    });
+  }
+
+  copyCode(): void {
+    const code = this.room()?.code;
+    if (!code) return;
+    void navigator.clipboard?.writeText(code).then(() => this.flashCopied());
+  }
+
+  copyShare(): void {
+    void navigator.clipboard?.writeText(this.shareText()).then(() => this.flashCopied());
+  }
+
+  private flashCopied(): void {
+    this.copied.set(true);
+    this.later(1500, () => this.copied.set(false));
+  }
+
+  // ------------------------------------------------------------ toolbar
+
+  togglePreview(): void {
+    if (this.fog()) return;
+    this.showPreview.update((v) => !v);
+    if (this.showPreview() && this.screen() === 'playing') this.stats.previewUsed = true;
+  }
+
+  toggleGhost(): void {
+    if (this.fog()) return;
+    this.ghost.update((v) => !v);
+    if (this.ghost() && this.screen() === 'playing') this.stats.ghostUsed = true;
+    this.engine?.setGhostVisible(this.ghost());
+  }
+
+  gatherEdges(): void {
+    if (this.screen() !== 'playing') return;
+    this.stats.edgesUsed = true;
+    this.engine?.gatherEdges();
+  }
+
+  toggleEdgesOnly(): void {
+    this.edgesOnly.update((v) => !v);
+    this.engine?.setEdgesOnly(this.edgesOnly());
+  }
+
+  rotate(): void {
+    this.engine?.rotateAtPointer();
+  }
+
+  zoom(f: number): void {
+    this.engine?.zoomBy(f);
+  }
+
+  fit(): void {
+    this.engine?.fitView();
+  }
+
+  sendEmote(emoji: string): void {
+    this.arena.send('play:emote', { emoji });
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onKey(e: KeyboardEvent): void {
+    if (e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT') return;
+    switch (e.key.toLowerCase()) {
+      case 'p':
+        this.togglePreview();
+        break;
+      case 'g':
+        this.toggleGhost();
+        break;
+      case 'e':
+        this.gatherEdges();
+        break;
+      case 'k':
+        this.toggleEdgesOnly();
+        break;
+      case 'r':
+        this.rotate();
+        break;
+      case 'f':
+        this.fit();
+        break;
+      case '1':
+      case '2':
+      case '3':
+        if (this.sabotage()) this.sendAttack(this.attacks[Number(e.key) - 1][0]);
+        break;
+      case 'escape':
+        this.showPreview.set(false);
+        this.pop.set(null);
+        this.stopWatching();
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------ navigation
+
+  leave(): void {
+    this.arena.send('arena:leave', {});
+    this.router.navigate(['/oyun', 'jigsaw']);
+  }
+
+  again(): void {
+    const params = { ...this.route.snapshot.queryParams };
+    delete params['code'];
+    if (this.room()?.code) {
+      // A new lobby with the same settings.
+      params['kind'] = 'private';
+      const s = this.room()?.settings;
+      Object.assign(params, s ? { party: s.party, mode: s.mode, variant: s.variant, picture: s.picture, sabotage: s.sabotage ? 1 : 0 } : {});
+    }
+    params['t'] = Date.now();
+    this.router
+      .navigateByUrl('/', { skipLocationChange: true })
+      .then(() => this.router.navigate(['/arena'], { queryParams: params }));
+  }
+
+  openMatch(id: number): void {
+    this.router.navigate(['/mac', id]);
+  }
+
+  // ------------------------------------------------------------ helpers
+
+  private onAction(a: JigsawAction): void {
+    this.recorder.record(a);
+    const r = this.round();
+    this.outbox.push(actionItem(r ? this.arena.serverNow() - r.startsAt : 0, a));
+    if (Date.now() - this.lastSave > 3000) this.saveActions(false);
+  }
+
+  /** Keeps this round's moves in the tab, so a reload can rebuild the board. */
+  private saveActions(force: boolean): void {
+    const spec = this.recordedSpec;
+    if (!spec || (!force && Date.now() - this.lastSave < 3000)) return;
+    this.lastSave = Date.now();
+    try {
+      const replay = this.recorder.build({ seed: spec.seed, pieces: spec.mode, picture: spec.picture, variant: spec.variant });
+      sessionStorage.setItem(ACTIONS_KEY, JSON.stringify({ key: `${spec.seed}:${spec.round}`, data: encodeReplay(replay) }));
+    } catch {
+      /* storage full or unavailable */
+    }
+  }
+
+  private restoreActions(info: RoundInfo): void {
+    try {
+      const raw = sessionStorage.getItem(ACTIONS_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { key: string; data: string };
+      if (saved.key !== `${info.seed}:${info.round}`) return;
+      const replay = decodeReplay(saved.data);
+      if (!replay) return;
+      for (const [, action] of replay.actions) {
+        this.engine?.applyAction(action, false);
+        this.recorder.record(action);
+      }
+    } catch {
+      /* ignore broken saves */
+    }
+  }
+
+  private clearActions(): void {
+    try {
+      sessionStorage.removeItem(ACTIONS_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private onClock(): void {
+    this.flushOutbox();
+    const now = this.arena.serverNow();
+    this.serverClock.set(now);
+    const r = this.round();
+    if (r && (this.screen() === 'playing' || this.screen() === 'waiting')) {
+      const me = this.me();
+      if (this.screen() === 'playing' || me?.finishedAt === null) this.elapsed.set(Math.max(0, now - r.startsAt));
+      else if (me?.finishedAt !== null && me?.finishedAt !== undefined) this.elapsed.set(me.finishedAt);
+    }
+  }
+
+  /** Our moves go to the server in small batches, so others can watch our board. */
+  private flushOutbox(): void {
+    if (!this.outbox.length || Date.now() - this.lastFlush < 250) return;
+    this.lastFlush = Date.now();
+    this.arena.send('play:actions', { items: this.outbox.splice(0, 200) });
+  }
+
+  // ------------------------------------------------------------ spectating
+
+  /** Click on a player in the standings: open (or close) their board. */
+  async watch(p: RoomParticipant): Promise<void> {
+    if (p.isMe) return this.stopWatching();
+    if (p.left) return;
+    if (this.watchId() === p.id) return this.stopWatching();
+    this.stopWatching();
+    this.watchId.set(p.id);
+    this.watchLoading.set(true);
+    const ack = await this.arena.request<WatchResult>('spec:watch', { id: p.id });
+    if (this.watchId() !== p.id || this.destroyed) return;
+    if (!ack.ok) {
+      this.watchId.set(null);
+      this.watchLoading.set(false);
+      this.showToast(ack.error);
+      return;
+    }
+    const spectator = new Spectator(this.specStageRef.nativeElement, ack.isBot, { top: 110, right: window.innerWidth > 900 ? 270 : 12, bottom: 80, left: 12 });
+    this.spectator = spectator;
+    await this.zone.runOutsideAngular(() => spectator.load(ack.spec, ack.items, p.finishedAt !== null ? 1 : p.progress, p.id + p.name));
+    if (this.spectator === spectator) this.watchLoading.set(false);
+  }
+
+  stopWatching(): void {
+    if (!this.watchId()) return;
+    this.arena.send('spec:stop', {});
+    this.spectator?.destroy();
+    this.spectator = undefined;
+    this.watchId.set(null);
+    this.watchLoading.set(false);
+  }
+
+  private showToast(text: string): void {
+    this.toast.set(text);
+    this.later(2600, () => {
+      if (this.toast() === text) this.toast.set(null);
+    });
+  }
+
+  private fail(message: string): void {
+    this.error.set(message);
+    this.screen.set('error');
+  }
+
+  private later(ms: number, fn: () => void): void {
+    this.timeouts.push(setTimeout(fn, ms));
+  }
+
+  readonly goBeat = GO;
+  readonly medal = (place: number): string => ['🥇', '🥈', '🥉'][place - 1] ?? '🏅';
+  readonly pictureName = (id: string): string => ART_THEMES.find((t) => t.id === id)?.name ?? translate('arena.random');
+}
+
+/** Live list: still in the race first, then knocked out, then gone. */
+function order(p: RoomParticipant): number {
+  if (p.left) return 3;
+  if (p.knockedOut !== null) return 2;
+  return 0;
+}

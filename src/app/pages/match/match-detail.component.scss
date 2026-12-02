@@ -154,3 +154,11 @@ tr.me td { background: rgba(124, 92, 255, 0.2); }
   .grid { grid-template-columns: 1fr; }
   .head { flex-wrap: wrap; }
 }
+
+.replay {
+  border: 0;
+  cursor: pointer;
+  background: rgba(124, 92, 255, 0.25);
+  color: var(--text);
+  &:hover { background: rgba(124, 92, 255, 0.45); }
+}

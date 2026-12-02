@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService, GameId, MatchSummary, PlayerStats } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
@@ -7,11 +7,12 @@ import { AuthService } from '../../core/services/auth.service';
 import { GAME_MODES } from '../../core/services/game-setup.service';
 import { formatDateTime, formatDuration, medal, tierStyle } from '../../core/tiers';
 import { AvatarComponent } from '../../shared/avatar.component';
+import { TranslatePipe } from '../../core/i18n/i18n.service';
 
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [RouterLink, AvatarComponent],
+  imports: [RouterLink, AvatarComponent, TranslatePipe],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss',
 })
@@ -40,8 +41,11 @@ export class ProfileComponent {
       () => {
         // Re-runs whenever the cached profile changes (login, after a match, a purchase).
         if (!this.auth.user()) return;
-        this.load();
-        this.api.stats('jigsaw').subscribe({ next: (s) => this.jigsawBest.set(s) });
+        // untracked: the filter must not become a dependency (setFilter loads on its own).
+        untracked(() => {
+          this.load();
+          this.api.stats('jigsaw').subscribe({ next: (s) => this.jigsawBest.set(s) });
+        });
       },
       { allowSignalWrites: true },
     );
@@ -66,10 +70,14 @@ export class ProfileComponent {
     this.router.navigate(['/giris']);
   }
 
+  private loadSeq = 0;
+
   private load(): void {
     const game = this.filter() ?? undefined;
+    // Only the latest request may fill the screen (fast filter clicks can answer out of order).
+    const seq = ++this.loadSeq;
     this.history.set(null);
-    this.api.stats(game).subscribe({ next: (s) => this.stats.set(s) });
-    this.api.history(15, game).subscribe({ next: (h) => this.history.set(h) });
+    this.api.stats(game).subscribe({ next: (s) => seq === this.loadSeq && this.stats.set(s) });
+    this.api.history(15, game).subscribe({ next: (h) => seq === this.loadSeq && this.history.set(h) });
   }
 }

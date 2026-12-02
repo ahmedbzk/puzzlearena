@@ -1,8 +1,27 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { FaceComponent } from '../../shared/faces/face.component';
+import { ActivatedRoute, Router } from '@angular/router';
+import { ApiService, DailyBoard, RushBoard, Variant } from '../../core/api/api.service';
 import { ART_THEMES, ArtThemeId, createArtCanvas } from '../../core/art/procedural-art';
+import { formatTime } from '../../core/format';
+import { AuthService } from '../../core/services/auth.service';
 import { GAME_MODES, GameMode, GameSetupService } from '../../core/services/game-setup.service';
 import { randomSeed } from '../../games/jigsaw/core/rng';
+import { BotRace } from '../../core/race/bot-race';
+import { BOT_LEVELS, BotLevel, PLAYER_OPTIONS, PLAY_MODES, PlayMode, SEATS_NOTE, botLevel, isPartyMode, modeCard, pieceOptions } from '../../core/play-modes';
+import { PartyBgComponent } from '../../shared/party-bg';
+
+export { PLAY_MODES } from '../../core/play-modes';
+export type { PlayMode } from '../../core/play-modes';
+
+/** One seat in the local lobby. */
+interface Seat {
+  key: string;
+  kind: 'me' | 'bot' | 'add';
+  name: string;
+  avatar?: string;
+  color?: string;
+}
 
 interface ThemeCard {
   id: ArtThemeId;
@@ -11,38 +30,180 @@ interface ThemeCard {
   preview: string;
 }
 
+type Pop = 'mode' | 'pieces' | 'rules' | 'picture' | null;
+
+const byId = (...ids: PlayMode[]) => ids.map(modeCard);
+
 /**
- * Puzzle match setup: opponents, piece count, picture, start.
- * Bot matches are always unranked; ranked will come with online matches.
+ * Puzzle's own lobby, in two steps: the game type cards, then a lobby.
+ * Bots, daily and rush use the local lobby here; every other mode opens a room
+ * lobby on the server (arena), which friends can join with its code.
  */
 @Component({
   selector: 'app-jigsaw-setup',
   standalone: true,
+  imports: [FaceComponent, PartyBgComponent],
   templateUrl: './jigsaw-setup.component.html',
   styleUrls: ['./setup.styles.scss', './jigsaw-setup.component.scss'],
 })
 export class JigsawSetupComponent implements OnInit {
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private api = inject(ApiService);
+  readonly auth = inject(AuthService);
   readonly setup = inject(GameSetupService);
 
-  readonly modes = GAME_MODES;
+  /** Game types, left to right. */
+  /** Lobby tabs: local modes first, then the online ones (they open a room). */
+  readonly tabModes = byId('bots', 'daily', 'rush', 'quick', 'ranked', 'duel', 'royale', 'private');
+  readonly botLevels = BOT_LEVELS;
+  /** Local bot races: one difficulty for all bots. */
+  readonly botLevel = signal<BotLevel>('normal');
+  readonly level = computed(() => botLevel(this.botLevel()));
+  cycleLevel(): void {
+    const i = BOT_LEVELS.findIndex((l) => l.id === this.botLevel());
+    this.botLevel.set(BOT_LEVELS[(i + 1) % BOT_LEVELS.length].id);
+  }
+  readonly playModes = byId('bots', 'quick', 'ranked', 'duel', 'royale', 'daily', 'rush', 'private');
+  readonly step = signal<'modes' | 'options'>('modes');
+  readonly pop = signal<Pop>(null);
+  readonly playMode = signal<PlayMode>('bots');
+  readonly card = computed(() => modeCard(this.playMode()));
   readonly themes = signal<ThemeCard[]>([]);
+  readonly previewSeed = signal(randomSeed());
   readonly selectedMode = signal<GameMode>(GAME_MODES[1]);
   readonly selectedPicture = signal<ArtThemeId | 'custom'>('sunset');
-  readonly previewSeed = signal(randomSeed());
+  readonly variant = signal<Variant>('classic');
+  /** Bots lobby: you + rivals. */
+  readonly players = signal(4);
+  readonly joinCode = signal('');
+  readonly joinOpen = signal(false);
+  readonly daily = signal<DailyBoard | null>(null);
+  readonly rush = signal<RushBoard | null>(null);
+  readonly fileError = signal<string | null>(null);
+  readonly format = formatTime;
 
-  readonly canStart = computed(() => this.selectedPicture() !== 'custom' || !!this.setup.customImage());
+  readonly rankedPlayed = computed(() => this.auth.user()?.games.jigsaw.unrankedPlayed ?? 0);
+  readonly rankedRequired = computed(() => this.auth.user()?.games.jigsaw.unrankedRequired ?? 3);
+  readonly rankedLocked = computed(() => !this.auth.user()?.games.jigsaw.rankedUnlocked);
+
+  readonly playerOptions = computed(() => PLAYER_OPTIONS[this.playMode()]);
+  readonly sizes = computed(() => pieceOptions(this.playMode()));
+  readonly showPictures = computed(() => this.playMode() === 'bots');
+  readonly showVariant = computed(() => this.playMode() === 'bots' || this.playMode() === 'rush');
+
+  /** Seats: you and the bots you will race (same names as in the match). */
+  readonly seats = computed<Seat[]>(() => {
+    const me: Seat = { key: 'me', kind: 'me', name: '' };
+    if (this.playMode() !== 'bots') return [me];
+    const bots = new BotRace(this.previewSeed(), 10, this.players() - 1).racers.map<Seat>((r) => ({
+      key: r.id,
+      kind: 'bot',
+      name: r.name,
+      avatar: r.avatar,
+      color: r.color,
+    }));
+    const seats = [me, ...bots];
+    if (this.players() < 4) seats.push({ key: 'add', kind: 'add', name: '' });
+    return seats;
+  });
+  readonly seatsFilled = computed(() => this.seats().filter((s) => s.kind !== 'add').length);
+  readonly seatsNote = computed(() => SEATS_NOTE[this.playMode()]);
+
+  readonly canStart = computed(() => (this.selectedPicture() === 'custom' && this.playMode() === 'bots' ? !!this.setup.customImage() : true));
   readonly pictureLabel = computed(() => {
     const id = this.selectedPicture();
     return id === 'custom' ? 'Kendi resmin' : (ART_THEMES.find((t) => t.id === id)?.name ?? '');
   });
+  readonly picturePreview = computed(() => {
+    const id = this.selectedPicture();
+    return id === 'custom' ? this.setup.customImageUrl() : (this.themes().find((t) => t.id === id)?.preview ?? null);
+  });
+  readonly startLabel = computed(() => {
+    switch (this.playMode()) {
+      case 'daily':
+        return '📅 BAŞLA';
+      case 'rush':
+        return '⏱️ BAŞLA';
+      default:
+        return '▶ YARIŞI BAŞLAT';
+    }
+  });
 
   ngOnInit(): void {
     this.renderPreviews();
+    this.api.dailyBoard('jigsaw', 5).subscribe({ next: (d) => this.daily.set(d), error: () => undefined });
+    this.api.rushBoard('jigsaw', 'all', 5).subscribe({ next: (r) => this.rush.set(r), error: () => undefined });
+    // Coming back from a room lobby with a local mode picked there: open that lobby straight away.
+    const tur = this.route.snapshot.queryParamMap.get('tur') as PlayMode | null;
+    if (tur && PLAY_MODES.some((m) => m.id === tur) && !isPartyMode(tur)) {
+      this.selectPlayMode(tur);
+      this.step.set('options');
+    }
+  }
+
+  backToModes(): void {
+    this.pop.set(null);
+    this.step.set('modes');
+  }
+
+  /** Back to the game list. */
+  exit(): void {
+    this.router.navigate(['/oyunlar']);
+  }
+
+  /** Continue from the selected game type: a room lobby for online modes, the local lobby otherwise. */
+  next(): void {
+    if (isPartyMode(this.playMode())) this.openRoom(this.playMode());
+    else this.step.set('options');
+  }
+
+  /** Clicking a game type card selects it (Devam or a double click opens its lobby). */
+  selectPlayMode(mode: PlayMode): void {
+    this.playMode.set(mode);
+    const sizes = this.sizes();
+    if (sizes.length && !sizes.some((s) => s.pieces === this.selectedMode().pieces)) this.selectedMode.set(sizes[1] ?? sizes[0]);
+  }
+
+  /** Mode switch inside the lobby: online modes turn the lobby into a room. */
+  switchMode(mode: PlayMode): void {
+    this.pop.set(null);
+    if (isPartyMode(mode)) return this.openRoom(mode);
+    this.selectPlayMode(mode);
+  }
+
+  toggle(p: Exclude<Pop, null>): void {
+    this.pop.set(this.pop() === p ? null : p);
+  }
+
+  /** Esc closes a popover, then goes back to the game types. */
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.pop()) this.pop.set(null);
+    else if (this.joinOpen()) this.joinOpen.set(false);
+    else if (this.step() === 'options') this.backToModes();
+  }
+
+  setPlayers(n: number): void {
+    if (this.playerOptions().includes(n)) this.players.set(n);
+  }
+
+  /** −/+ through the allowed match sizes. */
+  stepPlayers(dir: 1 | -1): void {
+    const list = this.playerOptions();
+    const i = list.indexOf(this.players());
+    const next = list[Math.min(list.length - 1, Math.max(0, i + dir))];
+    if (next !== undefined) this.players.set(next);
   }
 
   selectMode(mode: GameMode): void {
     this.selectedMode.set(mode);
+    this.pop.set(null);
+  }
+
+  pickPicture(id: ArtThemeId): void {
+    this.selectedPicture.set(id);
+    this.pop.set(null);
   }
 
   shufflePreviews(): void {
@@ -51,22 +212,54 @@ export class JigsawSetupComponent implements OnInit {
   }
 
   async onFile(event: Event): Promise<void> {
-    const file = (event.target as HTMLInputElement).files?.[0];
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    // Reset so picking the same file again still fires (change).
+    input.value = '';
     if (!file) return;
-    await this.setup.loadCustomImage(file);
-    this.selectedPicture.set('custom');
+    this.fileError.set(null);
+    try {
+      await this.setup.loadCustomImage(file);
+      this.selectedPicture.set('custom');
+      this.pop.set(null);
+    } catch {
+      this.fileError.set('Bu dosya açılamadı. Lütfen bir resim seç (JPG, PNG, WEBP).');
+    }
+  }
+
+  /** Join a friend's room by its code (from the game type screen). */
+  joinRoom(): void {
+    const code = this.joinCode().trim().toUpperCase();
+    if (code.length < 4) return;
+    this.router.navigate(['/arena'], { queryParams: { kind: 'private', game: 'jigsaw', code } });
+  }
+
+  /** A room lobby on the server for an online mode, carrying the choices made so far. */
+  openRoom(party: PlayMode): void {
+    const params: Record<string, string | number> = { kind: 'private', party, game: 'jigsaw', variant: this.variant() };
+    const sizes = pieceOptions(party);
+    if (sizes.some((s) => s.pieces === this.selectedMode().pieces)) params['mode'] = this.selectedMode().pieces;
+    this.router.navigate(['/arena'], { queryParams: params });
   }
 
   start(): void {
     if (!this.canStart()) return;
-    const picture = this.selectedPicture();
-    this.router.navigate(['/play'], {
-      queryParams: {
-        pieces: this.selectedMode().pieces,
-        picture,
-        seed: picture === 'custom' ? randomSeed() : this.previewSeed(),
-      },
-    });
+    const mode = this.playMode();
+    if (mode === 'bots') {
+      this.router.navigate(['/play'], {
+        queryParams: {
+          pieces: this.selectedMode().pieces,
+          picture: this.selectedPicture(),
+          variant: this.variant(),
+          // Same seed as the lobby, so the bots shown there are the ones you race.
+          seed: this.previewSeed(),
+          rakip: this.players() - 1,
+          zorluk: this.botLevel(),
+        },
+      });
+      return;
+    }
+    this.router.navigate(['/arena'], { queryParams: { kind: mode, game: 'jigsaw', variant: this.variant() } });
   }
 
   private renderPreviews(): void {

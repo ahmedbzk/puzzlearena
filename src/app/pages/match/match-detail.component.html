@@ -11,45 +11,49 @@
       }
     </div>
     <div class="head-body">
-      <small>Maç #{{ m.id }}</small>
+      <small>{{ 'match.number' | t: { id: m.id } }}</small>
       <h1>{{ gameOf(m.gameType)?.icon }} {{ gameOf(m.gameType)?.name }} · {{ sizeLabel(m.gameType, m.pieceCount) }}</h1>
       <div class="chips">
-        <span class="chip" [class.ranked]="m.ranked">{{ m.ranked ? '🏆 Dereceli' : '🎯 Derecesiz' }}</span>
+        <span class="chip">{{ kindLabel(m.kind) }}</span>
+        <span class="chip" [class.ranked]="m.ranked">{{ (m.ranked ? 'match.ranked' : 'match.unranked') | t }}</span>
+        @if (m.variant === 'rotate') {
+          <span class="chip">{{ 'match.rotate' | t }}</span>
+        }
         @if (m.gameType === 'jigsaw') {
           <span class="chip">🖼️ {{ pictureName(m.picture) }}</span>
         }
-        <span class="chip">👥 {{ m.playerCount }} oyuncu</span>
-        <span class="chip">🔑 Seed {{ m.seed }}</span>
+        <span class="chip">{{ 'match.players' | t: { n: m.playerCount } }}</span>
+        <span class="chip">{{ 'match.seed' | t: { seed: m.seed } }}</span>
       </div>
     </div>
     @if (me(); as p) {
       <div class="my-place">
         <span class="big">{{ medal(p.placement) }}</span>
-        <strong>{{ p.placement }}. oldun</strong>
+        <strong>{{ 'match.youPlaced' | t: { n: p.placement } }}</strong>
       </div>
     }
   </section>
 
   <section class="facts">
-    <div class="fact"><small>Başlangıç</small><strong>{{ dateTime(m.startedAt) }}</strong></div>
-    <div class="fact"><small>Bitiş</small><strong>{{ dateTime(m.endedAt) }}</strong></div>
-    <div class="fact"><small>Kazanan</small><strong>🏆 {{ m.winnerName ?? '-' }}</strong></div>
-    <div class="fact"><small>Kazananın süresi</small><strong>{{ m.durationMs !== null ? format(m.durationMs) : '-' }}</strong></div>
-    <div class="fact"><small>Maç uzunluğu</small><strong>{{ format(realDuration()) }}</strong></div>
+    <div class="fact"><small>{{ 'match.started' | t }}</small><strong>{{ dateTime(m.startedAt) }}</strong></div>
+    <div class="fact"><small>{{ 'match.ended' | t }}</small><strong>{{ dateTime(m.endedAt) }}</strong></div>
+    <div class="fact"><small>{{ 'match.winner' | t }}</small><strong>🏆 {{ m.winnerName ?? '-' }}</strong></div>
+    <div class="fact"><small>{{ 'match.winnerTime' | t }}</small><strong>{{ m.durationMs !== null ? format(m.durationMs) : '-' }}</strong></div>
+    <div class="fact"><small>{{ 'match.length' | t }}</small><strong>{{ format(realDuration()) }}</strong></div>
   </section>
 
   <div class="grid">
     <section class="panel">
-      <h2>📊 Sonuç tablosu</h2>
+      <h2>{{ 'match.results' | t }}</h2>
       <table>
         <thead>
           <tr>
-            <th>Sıra</th>
-            <th>Oyuncu</th>
-            <th>Süre / İlerleme</th>
-            <th>XP</th>
-            <th>Altın</th>
-            <th>Lig puanı</th>
+            <th>{{ 'match.colPlace' | t }}</th>
+            <th>{{ 'match.colPlayer' | t }}</th>
+            <th>{{ 'match.colTime' | t }}</th>
+            <th>{{ 'match.colXp' | t }}</th>
+            <th>{{ 'match.colCoins' | t }}</th>
+            <th>{{ 'match.colRating' | t }}</th>
           </tr>
         </thead>
         <tbody>
@@ -60,10 +64,13 @@
                 <span class="av">{{ p.avatar || '🙂' }}</span>
                 {{ p.name }}
                 @if (p.isBot) {
-                  <span class="tag">bot</span>
+                  <span class="tag">{{ 'match.bot' | t }}</span>
                 }
                 @if (p.isMe) {
-                  <span class="tag me-tag">sen</span>
+                  <span class="tag me-tag">{{ 'match.you' | t }}</span>
+                }
+                @if (p.hasReplay) {
+                  <button class="tag replay" (click)="watch(p.userId)" [title]="'match.watchTitle' | t">{{ 'match.replay' | t }}</button>
                 }
               </td>
               <td>
@@ -72,7 +79,7 @@
                 } @else {
                   <div class="prog">
                     <div class="bar"><div [style.width.%]="p.progress * 100"></div></div>
-                    <span>%{{ (p.progress * 100).toFixed(0) }} · bitirmedi</span>
+                    <span>{{ 'match.unfinished' | t: { p: (p.progress * 100).toFixed(0) } }}</span>
                   </div>
                 }
               </td>
@@ -96,22 +103,22 @@
 
     @if (me(); as p) {
       <section class="panel mine">
-        <h2>🕹️ Senin oyunun</h2>
+        <h2>{{ 'match.yourGame' | t }}</h2>
         <ul>
-          <li><span>{{ m.gameType === 'memory' ? 'Hamle (iki kart açma)' : 'Hamle (parça tutma)' }}</span><strong>{{ p.moves ?? '-' }}</strong></li>
+          <li><span>{{ (m.gameType === 'memory' ? 'match.movesMemory' : 'match.movesJigsaw') | t }}</span><strong>{{ p.moves ?? '-' }}</strong></li>
           @if (m.gameType === 'jigsaw') {
-          <li><span>Önizleme kullandın mı?</span><strong>{{ p.previewUsed === null ? '-' : p.previewUsed ? 'Evet' : 'Hayır' }}</strong></li>
-          <li><span>Hayalet resim</span><strong>{{ p.ghostUsed === null ? '-' : p.ghostUsed ? 'Evet' : 'Hayır' }}</strong></li>
-          <li><span>Kenarları topla</span><strong>{{ p.edgesUsed === null ? '-' : p.edgesUsed ? 'Evet' : 'Hayır' }}</strong></li>
+          <li><span>{{ 'match.previewUsed' | t }}</span><strong>{{ p.previewUsed === null ? '-' : (p.previewUsed ? 'match.yes' : 'match.no') | t }}</strong></li>
+          <li><span>{{ 'match.ghost' | t }}</span><strong>{{ p.ghostUsed === null ? '-' : (p.ghostUsed ? 'match.yes' : 'match.no') | t }}</strong></li>
+          <li><span>{{ 'match.edges' | t }}</span><strong>{{ p.edgesUsed === null ? '-' : (p.edgesUsed ? 'match.yes' : 'match.no') | t }}</strong></li>
           }
           @if (p.moves && p.finishTimeMs) {
-            <li><span>Hamle başına süre</span><strong>{{ (p.finishTimeMs / p.moves / 1000).toFixed(1) }} sn</strong></li>
+            <li><span>{{ 'match.timePerMove' | t }}</span><strong>{{ 'match.seconds' | t: { n: (p.finishTimeMs / p.moves / 1000).toFixed(1) } }}</strong></li>
           }
         </ul>
       </section>
     }
   </div>
 } @else {
-  <p class="empty">Maç yükleniyor…</p>
+  <p class="empty">{{ 'match.loading' | t }}</p>
 }
 }
