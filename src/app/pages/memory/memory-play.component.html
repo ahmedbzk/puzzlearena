@@ -1,7 +1,11 @@
 <div class="play" [style.background]="tableCss(tableBackground())">
   <app-table-bg [value]="tableBackground()" />
   <app-match-exit [confirm]="phase() !== 'finished'" (exit)="home()" />
-  <app-match-pause [enabled]="phase() === 'playing'" [paused]="paused()" (toggle)="togglePause()" (exit)="home()" />
+  <app-match-pause [enabled]="phase() === 'playing' && !daily" [paused]="paused()" (toggle)="togglePause()" (exit)="home()" />
+  @if (tutorialSteps(); as steps) {
+    <app-match-tutorial [steps]="steps" (done)="endTutorial()" />
+  }
+
   <!-- Top bar (same look as the puzzle match) -->
   <header class="topbar">
     <div class="left"></div>
@@ -13,7 +17,7 @@
       </div>
       <div class="match-chips">
         <span class="chip">🃏 {{ 'memory.cardsMode' | t: { n: size().cards, mode: size().name } }}</span>
-        <span class="chip" [class.ranked]="ranked()">{{ (ranked() ? 'play.ranked' : 'play.unranked') | t }}</span>
+        <span class="chip" [class.ranked]="ranked()">{{ daily ? '📅 Günün Oyunu' : ((ranked() ? 'play.ranked' : 'play.unranked') | t) }}</span>
         <span class="chip dim">{{ 'memory.moves' | t: { n: moves() } }}</span>
       </div>
     </div>
@@ -21,6 +25,7 @@
   </header>
 
   <!-- Live standings -->
+  @if (!daily) {
   <aside class="rivals">
     <h3>{{ 'play.live' | t }}</h3>
     @for (r of racers(); track r.id; let i = $index) {
@@ -46,6 +51,7 @@
       </div>
     }
   </aside>
+  }
 
   <!-- Card table -->
   <div class="board" #board>
@@ -68,7 +74,9 @@
     </div>
   </div>
 
-  <app-emote-bar class="emote-dock" (sent)="sendEmote($event)" />
+  @if (!daily) {
+    <app-emote-bar class="emote-dock" (sent)="sendEmote($event)" />
+  }
 
   @if (toast(); as t) {
     <div class="toast">{{ t }}</div>
@@ -82,6 +90,9 @@
     </div>
   }
 
+  @if (daily && (result() || daily.failed())) {
+    <app-daily-result [runner]="daily" [clientTimeMs]="elapsed()" (lobby)="lobby()" (ranking)="home()" />
+  } @else if (result()) {
   @if (result(); as res) {
     <div class="overlay result">
       <div class="result-card">
@@ -90,8 +101,12 @@
         <p class="time">{{ 'play.time' | t }} <strong>{{ format(res.timeMs) }}</strong> · {{ 'memory.moves' | t: { n: moves() } }}</p>
         <div class="save">
           @if (savedResult(); as r) {
-            <span class="xp">+{{ r.xpGained }} XP</span>
-            <span class="coin">+{{ r.coinsGained }} 🪙</span>
+            @if (r.practice) {
+              <span class="muted">🎯 Antrenman maçı: enerjin yoktu, XP ve altın verilmedi.</span>
+            } @else {
+              <span class="xp">+{{ r.xpGained }} XP</span>
+              <span class="coin">+{{ r.coinsGained }} 🪙</span>
+            }
             @if (r.ratingChange !== null) {
               <span class="rating" [class.up]="r.ratingChange >= 0" [class.down]="r.ratingChange < 0">
                 {{ r.ratingChange >= 0 ? '▲ +' : '▼ ' }}{{ r.ratingChange }} {{ 'memory.league' | t }} → {{ r.ratingAfter }}
@@ -131,5 +146,6 @@
         </div>
       </div>
     </div>
+  }
   }
 </div>

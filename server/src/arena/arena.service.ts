@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { takeEnergy } from '../users/energy-store';
 import { randomBytes } from 'crypto';
 import type { Namespace } from 'socket.io';
 import { localDayKey } from '../common/time';
@@ -169,7 +170,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     const room = this.newRoom(kind, game, { party: kind, mode: size, variant, picture: 'random', sabotage: rules.sabotage, maxPlayers: players }, rules.ranked);
     for (const w of group) await this.addToRoom(room, w.user, w.socketId);
     if (rules.fillBots) room.addBots(Math.min(players, rules.fillTo));
-    room.start();
+    void this.begin(room);
   }
 
   private queueUpdate(key: string): void {
@@ -291,11 +292,11 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     if (party !== 'private' && !room.participants.some((p) => p.isBot)) return this.queueParty(room);
     if (party !== 'private') {
       room.kind = party;
-      room.start();
+      void this.begin(room);
       return;
     }
     if (fillBots) room.addBots(Math.min(room.settings.maxPlayers, Math.max(2, room.participants.length + 1)));
-    room.start();
+    void this.begin(room);
   }
 
   /** Match sizes a lobby may pick for what it will play. */
@@ -352,7 +353,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
       daily ? { seed: daily.seed, picture: daily.picture } : null,
     );
     await this.addToRoom(room, user, socketId);
-    room.start();
+    void this.begin(room);
     return { ok: true };
   }
 
@@ -476,6 +477,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
         finishTimeMs: this.finishTime(room, p),
         progress: room.kind === 'rush' ? 1 : progressOf(p),
         stats: p.isBot ? undefined : p.stats,
+        rewarded: p.isBot ? undefined : p.rewarded,
       })),
     });
 
@@ -564,6 +566,28 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     this.rooms.set(id, room);
     if (code) this.byCode.set(code, room);
     return room;
+  }
+
+  /**
+   * Starts a room's match. Every player's energy is spent now, at the start, so
+   * leaving early still costs it; with none left their match is practice.
+   */
+  private starting = new WeakSet<Room>();
+
+  private async begin(room: Room) {
+    // A double click on start must not take energy twice.
+    if (room.phase !== 'lobby' || this.starting.has(room)) return;
+    this.starting.add(room);
+    const now = new Date();
+    for (const p of room.humans) {
+      if (p.userId === null) continue;
+      try {
+        p.rewarded = await this.prisma.$transaction((tx) => takeEnergy(tx, p.userId!, now));
+      } catch {
+        p.rewarded = false;
+      }
+    }
+    room.start();
   }
 
   private async addToRoom(room: Room, user: ArenaUser, socketId: string) {

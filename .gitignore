@@ -40,3 +40,18 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# Secrets and local-only files (never commit; templates like server/.env.example stay tracked)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# Database dumps / backups
+*.sql.gz
+*.dump
+/backups
+# Logs
+*.log
+# Claude Code: personal settings stay on this machine
+.claude/settings.local.json

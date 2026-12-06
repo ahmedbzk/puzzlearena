@@ -4,6 +4,10 @@
  * from the server (picked from the market catalogue).
  */
 const FRAMES = [
+  'fx:fire',
+  'fx:gold',
+  'fx:ice',
+  'fx:electric',
   'linear-gradient(135deg,#34d399,#059669)',
   'linear-gradient(135deg,#fb7185,#be123c)',
   'linear-gradient(135deg,#fde047,#f59e0b)',

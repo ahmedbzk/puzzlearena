@@ -1,10 +1,13 @@
-import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
+import { EnergyPillComponent } from '../../shared/energy/energy-pill.component';
+import { FriendsService } from '../../core/services/friends.service';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService, RewardSummary } from '../../core/api/api.service';
-import { GAMES } from '../../core/games';
+import { GAMES, gameInfo } from '../../core/games';
+import { DailyChallengeService } from '../../core/services/daily-challenge.service';
 import { AuthService } from '../../core/services/auth.service';
 import { tierStyle } from '../../core/tiers';
-import { TranslatePipe } from '../../core/i18n/i18n.service';
+import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { LogoComponent } from '../../shared/logo.component';
 import { DailyRewardModalComponent } from '../../shared/modals/daily-reward-modal.component';
@@ -19,11 +22,12 @@ import { SettingsModalComponent } from '../../shared/modals/settings-modal.compo
 @Component({
   selector: 'app-lobby',
   standalone: true,
-  imports: [TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent],
+  imports: [EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent],
   templateUrl: './lobby.component.html',
   styleUrl: './lobby.component.scss',
 })
 export class LobbyComponent implements OnInit {
+  readonly friends = inject(FriendsService);
   private router = inject(Router);
   readonly auth = inject(AuthService);
   readonly games = GAMES;
@@ -33,8 +37,21 @@ export class LobbyComponent implements OnInit {
   readonly summary = signal<RewardSummary | null>(null);
   readonly modal = signal<'daily' | 'quests' | 'season' | 'settings' | null>(null);
 
+  readonly daily = inject(DailyChallengeService);
+  readonly dailyGame = computed(() => gameInfo(this.daily.state()?.game));
+  /** Under the Günün Oyunu button: today's game, my rank, or a reward waiting. */
+  readonly dailyHint = computed(() => {
+    const s = this.daily.state();
+    if (!s) return translate('lobby.dailyGameHint');
+    if (s.pending.length) return translate('lobby.dailyGameReward');
+    if (s.me?.status === 'finished') return translate('lobby.dailyGameDone', { rank: s.me.rank ?? '-' });
+    if (s.me) return translate('lobby.dailyGameUsed');
+    return `${this.dailyGame()?.short ?? ''} · ${translate('lobby.dailyGameNow')}`;
+  });
+
   ngOnInit(): void {
     this.loadSummary(true);
+    void this.daily.load();
   }
 
   /** Lobby badges; on the first visit of the session the daily reward pops up by itself. */

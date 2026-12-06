@@ -1,9 +1,19 @@
 @if (auth.user(); as u) {
   <!-- ============================================================ TOP HUD -->
   <header class="top">
-    <div></div>
+    <div class="social">
+      <button class="chip friends" (click)="friends.show()" title="Arkadaşlar">
+        <span class="c-icon">👥</span> Arkadaşlar
+        @if (friends.incoming()) {
+          <span class="badge">{{ friends.incoming() }}</span>
+        } @else if (friends.onlineCount()) {
+          <span class="online">{{ friends.onlineCount() }} çevrimiçi</span>
+        }
+      </button>
+    </div>
     <div class="brand"><app-logo [size]="40" /></div>
     <div class="currencies">
+      <app-energy-pill [big]="true" />
       <button class="chip gems" (click)="go('/market', { tab: 'gems' })" title="Elmas al">
         <span class="c-icon">💎</span> {{ u.gems }} <span class="plus">+</span>
       </button>
@@ -113,6 +123,18 @@
         <span class="r-text"><strong>{{ 'lobby.season' | t }}</strong><small>{{ 'lobby.seasonHint' | t }}</small></span>
       </button>
     </div>
+    <button class="daily-game" (click)="go('/gunun-oyunu')" [style.--g]="dailyGame()?.gradient">
+      <span class="dg-icon">{{ dailyGame()?.icon ?? '📅' }}</span>
+      <span class="dg-text">
+        <strong>{{ 'lobby.dailyGame' | t }}</strong>
+        <small>{{ dailyHint() }}</small>
+      </span>
+      @if (daily.state()?.pending?.length) {
+        <span class="badge">🎁</span>
+      } @else if (daily.state() && !daily.state()?.me) {
+        <span class="badge">!</span>
+      }
+    </button>
     <button class="play" (click)="play()">{{ 'lobby.play' | t }}</button>
   </footer>
 }

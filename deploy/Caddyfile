@@ -1,0 +1,19 @@
+# SITE_ADDRESS comes from .env:
+#   ":80"                       -> plain http on the server's IP
+#   "oyunum.duckdns.org"        -> Caddy gets a free HTTPS certificate automatically
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# API and live match connection (WebSocket) go to the NestJS container.
+	@backend path /api/* /socket.io/*
+	handle @backend {
+		reverse_proxy api:3000
+	}
+
+	# Everything else is the Angular app (hash routing, so index.html is enough).
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

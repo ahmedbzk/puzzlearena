@@ -1,4 +1,7 @@
-import { Component, inject } from '@angular/core';
+import { EnergyPillComponent } from './energy/energy-pill.component';
+import { FriendsService } from '../core/services/friends.service';
+import { Component, inject, signal } from '@angular/core';
+import { SettingsModalComponent } from './modals/settings-modal.component';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../core/services/auth.service';
 import { TranslatePipe } from '../core/i18n/i18n.service';
@@ -12,13 +15,20 @@ import { LogoComponent } from './logo.component';
 @Component({
   selector: 'app-navbar',
   standalone: true,
-  imports: [RouterLink, AvatarComponent, LogoComponent, TranslatePipe],
+  imports: [EnergyPillComponent, RouterLink, AvatarComponent, LogoComponent, TranslatePipe, SettingsModalComponent],
   template: `
     <nav class="bar">
       <app-logo [size]="26" />
 
       <div class="right">
         @if (auth.user(); as u) {
+          <button class="pill friends" (click)="friends.show()" title="Arkadaşlar">
+            👥
+            @if (friends.incoming()) {
+              <span class="badge">{{ friends.incoming() }}</span>
+            }
+          </button>
+          <app-energy-pill />
           <a class="pill coins gems" routerLink="/market" [queryParams]="{ tab: 'gems' }" title="Elmas al">
             💎 {{ u.gems }} <span class="plus">+</span>
           </a>
@@ -33,9 +43,13 @@ import { LogoComponent } from './logo.component';
             </span>
           </a>
         }
+        <button class="pill gear" (click)="settings.set(true)" title="Ayarlar (müzik, ses, dil)">⚙️</button>
         <a class="home" routerLink="/">🏠 {{ 'nav.backToLobby' | t }}</a>
       </div>
     </nav>
+    @if (settings()) {
+      <app-settings-modal (closed)="settings.set(false)" />
+    }
   `,
   styles: [
     `
@@ -63,6 +77,8 @@ import { LogoComponent } from './logo.component';
         text-decoration: none;
       }
       .coins { background: rgba(251, 191, 36, 0.15); color: #fde68a; }
+      .friends { position: relative; border: none; cursor: pointer; color: #fff; background: rgba(255, 255, 255, 0.08); font-size: 16px; }
+      .friends .badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; font-size: 11px; font-weight: 900; background: #ef4444; display: grid; place-items: center; }
       .coins.gems { background: rgba(34, 211, 238, 0.15); color: #a5f3fc; }
       .plus {
         display: grid;
@@ -88,6 +104,8 @@ import { LogoComponent } from './logo.component';
       .me-text strong { font-size: 14px; }
       .me-text small { font-size: 11px; color: var(--text-dim); }
       /* Chunky game-style button, same family as the lobby buttons. */
+      .gear { border: none; cursor: pointer; padding: 5px 10px; font-size: 18px; color: #fff; background: rgba(255, 255, 255, 0.08); transition: transform 0.15s; }
+      .gear:hover { transform: rotate(25deg); }
       .home {
         padding: 9px 18px;
         border-radius: 14px;
@@ -107,5 +125,7 @@ import { LogoComponent } from './logo.component';
   ],
 })
 export class NavbarComponent {
+  readonly friends = inject(FriendsService);
   readonly auth = inject(AuthService);
+  readonly settings = signal(false);
 }

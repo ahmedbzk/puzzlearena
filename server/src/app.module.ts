@@ -10,6 +10,9 @@ import { SeasonsModule } from './seasons/seasons.module';
 import { SettingsModule } from './settings/settings.module';
 import { ShopModule } from './shop/shop.module';
 import { UsersModule } from './users/users.module';
+import { EnergyModule } from './users/energy.module';
+import { FriendsModule } from './friends/friends.module';
+import { DailyChallengeModule } from './daily-challenge/daily-challenge.module';
 
 @Module({
   imports: [
@@ -24,6 +27,9 @@ import { UsersModule } from './users/users.module';
     SeasonsModule,
     SettingsModule,
     ArenaModule,
+    EnergyModule,
+    FriendsModule,
+    DailyChallengeModule,
   ],
 })
 export class AppModule {}

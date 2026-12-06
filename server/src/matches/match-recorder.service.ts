@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { addSeasonXp } from '../seasons/season-xp';
 import { applyCoins } from '../users/coin-ledger';
+import { takeEnergy } from '../users/energy-store';
 import {
   START_RATING,
   coinsForResult,
@@ -26,6 +27,8 @@ export interface RecordPlayer {
   /** 0 … 1 */
   progress: number;
   stats?: { moves: number; previewUsed: boolean; ghostUsed: boolean; edgesUsed: boolean };
+  /** Decided when the match started (energy was spent then). Undefined: spend now. */
+  rewarded?: boolean;
 }
 
 export interface RecordInput {
@@ -56,6 +59,8 @@ export interface PlayerOutcome {
   tierChanged: { from: string; to: string } | null;
   levelUp: number | null;
   personalBest: boolean;
+  /** No energy was left: the match counted but paid no XP or gold. */
+  practice: boolean;
 }
 
 type Row = Omit<PlayerOutcome, 'levelUp' | 'personalBest'> & { xpBefore: number };
@@ -133,8 +138,12 @@ export class MatchRecorder {
 
         const userId = p.userId;
         const humanPlacement = humans.indexOf(p) + 1;
-        const xpGained = xpForResult(rewardPieces, placement, finished, input.ranked);
-        const coinsGained = coinsForResult(rewardPieces, placement, finished, input.ranked);
+        // Every rewarded match costs one energy, normally spent when it started (so leaving
+        // early still costs it); with none left it is practice (no XP, no gold).
+        const rewarded = p.rewarded ?? (await takeEnergy(tx, userId, input.endedAt));
+        const practice = !rewarded;
+        const xpGained = practice ? 0 : xpForResult(rewardPieces, placement, finished, input.ranked);
+        const coinsGained = practice ? 0 : coinsForResult(rewardPieces, placement, finished, input.ranked);
 
         const current = await tx.userRating.findUnique({ where: { userId_gameType: { userId, gameType: input.gameType } } });
         const ratingBefore = current?.rating ?? START_RATING;
@@ -160,6 +169,7 @@ export class MatchRecorder {
             previewUsed: p.stats?.previewUsed ?? null,
             ghostUsed: p.stats?.ghostUsed ?? null,
             edgesUsed: p.stats?.edgesUsed ?? null,
+            practice,
           },
         });
         const { xp: xpAfter } = await tx.user.update({
@@ -168,7 +178,7 @@ export class MatchRecorder {
           select: { xp: true },
         });
         await addSeasonXp(tx, userId, xpGained);
-        await applyCoins(
+        if (coinsGained > 0) await applyCoins(
           tx,
           userId,
           coinsGained,
@@ -194,6 +204,7 @@ export class MatchRecorder {
           ratingAfter,
           tierChanged: input.ranked && tierBefore !== tierAfter ? { from: tierBefore, to: tierAfter } : null,
           xpBefore: xpAfter - xpGained,
+          practice,
         });
       }
       return { matchId: created.id, rows };
@@ -215,6 +226,7 @@ export class MatchRecorder {
         tierChanged: r.tierChanged,
         levelUp: after > before ? after : null,
         personalBest: finishTime !== null && best === finishTime && input.kind !== 'rush' && input.kind !== 'royale',
+        practice: r.practice,
       });
     }
     return { matchId, outcomes };

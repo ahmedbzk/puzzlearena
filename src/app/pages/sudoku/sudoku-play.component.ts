@@ -1,10 +1,12 @@
+import { MatchTutorialComponent, TUTORIALS, TutorialStep, dailyTutorial, markTutorialSeen, needsTutorial } from '../../shared/match-tutorial.component';
+import { EnergyService } from '../../core/services/energy.service';
 import { MatchPauseComponent } from '../../shared/match-pause.component';
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, SubmitMatchResponse, errorMessage } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
-import { botLevel } from '../../core/play-modes';
+import { botSpeeds } from '../../core/play-modes';
 import { BotRace, Racer } from '../../core/race/bot-race';
 import { EmoteChannel } from '../../core/race/emote-channel';
 import { AuthService } from '../../core/services/auth.service';
@@ -13,6 +15,8 @@ import { tierStyle } from '../../core/tiers';
 import { randomSeed } from '../../games/jigsaw/core/rng';
 import { boxOf, colOf, createSudoku, peers, rowOf, sudokuLevel } from '../../games/sudoku/sudoku';
 import { CurtainService } from '../../shared/curtain/curtain.service';
+import { DailyChallengeService, DailyRunner } from '../../core/services/daily-challenge.service';
+import { DailyResultComponent } from '../../shared/daily-result.component';
 import { EmoteBarComponent } from '../../shared/emote-bar.component';
 import { FaceComponent } from '../../shared/faces/face.component';
 import { MatchExitComponent } from '../../shared/match-exit.component';
@@ -28,17 +32,21 @@ const PENALTY_MS = 10_000;
 @Component({
   selector: 'app-sudoku-play',
   standalone: true,
-  imports: [MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe],
+  imports: [MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent],
   templateUrl: './sudoku-play.component.html',
   styleUrls: ['../play/play.component.scss', './sudoku-play.component.scss'],
 })
 export class SudokuPlayComponent implements OnInit, OnDestroy {
+  private energy = inject(EnergyService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private api = inject(ApiService);
   readonly auth = inject(AuthService);
   readonly sound = inject(SoundService);
   private curtain = inject(CurtainService);
+  private dailyChallenge = inject(DailyChallengeService);
+  /** "Günün Oyunu" attempt: no bots, no pause, timed and ranked by the server. */
+  daily: DailyRunner | null = null;
 
   readonly phase = signal<Phase>('countdown');
   readonly countdown = signal('3');
@@ -103,20 +111,30 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     const q = this.route.snapshot.queryParamMap;
-    this.level.set(sudokuLevel(Number(q.get('zor')) || 35));
-    this.seed = Number(q.get('seed')) || randomSeed();
+    if (q.get('gunluk')) {
+      this.daily = this.dailyChallenge.takeRunner('sudoku');
+      if (!this.daily) {
+        this.router.navigate(['/gunun-oyunu']);
+        return;
+      }
+    }
+    this.level.set(sudokuLevel(this.daily?.challenge.size ?? (Number(q.get('zor')) || 35)));
+    this.seed = this.daily?.challenge.seed ?? (Number(q.get('seed')) || randomSeed());
     const { puzzle, solution } = createSudoku(this.seed, this.level().empty);
     this.solution = solution;
     this.values.set([...puzzle]);
     this.given.set(puzzle.map((v) => v !== 0));
 
-    const rivals = Math.min(3, Math.max(1, Number(q.get('rakip')) || 3));
-    const speed = botLevel(q.get('zorluk')).speed * this.level().botPace;
-    this.bots = new BotRace(this.seed, this.level().empty, rivals, speed);
+    const rivals = this.daily ? 0 : Math.min(3, Math.max(1, Number(q.get('rakip')) || 3));
+    const speed = this.level().botPace;
+    this.bots = new BotRace(this.seed, this.level().empty, rivals, speed, botSpeeds(q.get('zorluk')));
     this.refreshRacers(null);
-    void this.curtain.whenRevealed().then(() => {
-      if (!this.destroyed) this.runCountdown();
-    });
+    void this.curtain
+      .whenRevealed()
+      .then(() => (this.destroyed ? undefined : this.firstTime('sudoku')))
+      .then(() => {
+        if (!this.destroyed) this.runCountdown();
+      });
   }
 
   ngOnDestroy(): void {
@@ -135,7 +153,8 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   /** Stops the clock and the bots; on resume the start time moves by the paused span. */
   togglePause(): void {
     if (!this.paused()) {
-      if (this.phase() !== 'playing') return;
+      // The server clock keeps running in Günün Oyunu, so there is no pause.
+      if (this.phase() !== 'playing' || this.daily) return;
       this.paused.set(true);
       this.pausedAt = performance.now();
       clearInterval(this.timer);
@@ -258,10 +277,15 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   // ------------------------------------------------------------ match flow
 
   home(): void {
-    this.router.navigate(['/oyun', 'sudoku']);
+    this.router.navigate(this.daily ? ['/gunun-oyunu'] : ['/oyun', 'sudoku']);
   }
 
-  playAgain(): void {
+  lobby(): void {
+    this.router.navigate(['/']);
+  }
+
+  async playAgain(): Promise<void> {
+    if (!(await this.energy.gate())) return;
     const params = this.route.snapshot.queryParams;
     this.router
       .navigateByUrl('/', { skipLocationChange: true })
@@ -273,6 +297,8 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   }
 
   private runCountdown(): void {
+    // The match music starts with the countdown (not behind the tutorial or loading).
+    this.sound.music('match');
     const steps = ['3', '2', '1', 'BAŞLA!'];
     steps.forEach((label, i) =>
       this.timeouts.push(
@@ -285,7 +311,23 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
     );
   }
 
+/** Energy is spent when the match starts (leaving early still costs it); the result uses this ticket. */
+  private ticket?: Promise<string | undefined>;
+  private takeTicket(): void {
+    this.ticket = new Promise((resolve) =>
+      this.api.startMatch('sudoku').subscribe({
+        next: (r) => {
+          this.auth.setUser(r.user);
+          resolve(r.ticketId);
+        },
+        error: () => resolve(undefined),
+      }),
+    );
+  }
+
   private begin(): void {
+    if (this.daily) this.daily.start();
+    else this.takeTicket();
     this.phase.set('playing');
     this.selected.set(this.values().findIndex((v) => !v));
     this.startAt = performance.now();
@@ -298,6 +340,12 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   }
 
   private tick(): void {
+    // Today's attempt was refused by the server: stop the board, the result card explains why.
+    if (this.daily?.failed()) {
+      clearInterval(this.timer);
+      this.phase.set('finished');
+      return;
+    }
     const now = this.now();
     this.elapsed.set(now);
     this.bots?.update(now);
@@ -321,10 +369,11 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
     const placement = standings.findIndex((r) => r.isPlayer) + 1;
     this.phase.set('finished');
     this.selected.set(null);
-    this.submit(standings, timeMs);
+    if (this.daily) this.daily.finish(timeMs, this.mistakes(), this.moves);
+    else this.submit(standings, timeMs);
     this.timeouts.push(
       setTimeout(() => {
-        if (placement === 1) this.sound.win();
+        if (placement === 1 || this.daily) this.sound.win();
         else this.sound.lose();
         this.result.set({ placement, timeMs, standings });
       }, 900),
@@ -333,8 +382,10 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
 
   private submit(standings: Racer[], timeMs: number): void {
     const empty = this.level().empty;
-    this.api
+    void (this.ticket ?? Promise.resolve(undefined)).then((ticketId) =>
+      this.api
       .submitMatch({
+        ticketId,
         gameType: 'sudoku',
         ranked: false,
         mode: empty,
@@ -357,7 +408,8 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
           this.auth.setUser(res.user);
         },
         error: (err) => this.save.set({ kind: 'error', message: errorMessage(err) }),
-      });
+      }),
+    );
   }
 
   private refreshRacers(playerFinishedAt: number | null): Racer[] {
@@ -385,5 +437,29 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   private showToast(text: string): void {
     this.toast.set(text);
     this.timeouts.push(setTimeout(() => this.toast.set(null), 2200));
+  }
+
+  // ------------------------------------------------------------ first-match tutorial
+
+  readonly tutorialSteps = signal<TutorialStep[] | null>(null);
+  private tutorialEnd?: () => void;
+
+  /** Before a player's very first match of this game: a short how-to, then the countdown. */
+  private firstTime(game: 'jigsaw' | 'memory' | 'sudoku'): Promise<void> {
+    const uid = this.auth.user()?.id;
+    if (!needsTutorial(game, uid)) return Promise.resolve();
+    this.tutorialSteps.set(this.daily ? dailyTutorial(TUTORIALS[game]) : TUTORIALS[game]);
+    return new Promise((resolve) => {
+      this.tutorialEnd = () => {
+        markTutorialSeen(game, uid);
+        this.tutorialSteps.set(null);
+        resolve();
+      };
+    });
+  }
+
+  endTutorial(): void {
+    this.tutorialEnd?.();
+    this.tutorialEnd = undefined;
   }
 }

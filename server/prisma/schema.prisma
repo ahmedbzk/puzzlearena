@@ -35,12 +35,24 @@ model User {
   gems         Int       @default(0)
   createdAt    DateTime  @default(now()) @map("created_at")
   lastLoginAt  DateTime? @map("last_login_at")
+  /// Heartbeat from the open app (friends list: online = seen in the last 2 minutes).
+  lastSeenAt   DateTime? @map("last_seen_at")
+  /// Energy (oyun hakkı): rewarded matches cost 1. See src/users/energy.ts.
+  energy       Int       @default(5)
+  /// Regeneration (+1 / 2 h) is counted from here.
+  energyAt     DateTime  @default(now()) @map("energy_at")
+  /// Turkey-time day of the last daily top-up (YYYY-MM-DD).
+  energyDay    String    @default("") @map("energy_day") @db.VarChar(10)
 
   matches   MatchPlayer[]
   items     UserItem[]
   ratings      UserRating[]
   purchases    Purchase[]
   dailyClaims  DailyClaim[]
+  challengeRuns DailyChallengeRun[]
+  friendsOut   Friendship[] @relation("FriendFrom")
+  tickets      MatchTicket[]
+  friendsIn    Friendship[] @relation("FriendTo")
   questClaims  QuestClaim[]
   coinTxns     CoinTransaction[]
   gemTxns      GemTransaction[]
@@ -117,6 +129,8 @@ model MatchPlayer {
   previewUsed  Boolean? @map("preview_used")
   ghostUsed    Boolean? @map("ghost_used")
   edgesUsed    Boolean? @map("edges_used")
+  /// Played with no energy left: counted, but paid no XP or gold.
+  practice     Boolean  @default(false)
 
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
   user  User? @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -287,6 +301,7 @@ model UserSettings {
   masterVolume Int      @default(80) @map("master_volume")
   sfxVolume    Int      @default(80) @map("sfx_volume")
   uiVolume     Int      @default(60) @map("ui_volume")
+  musicVolume  Int      @default(45) @map("music_volume")
   muted        Boolean  @default(false)
   /// Interface language: 'tr' | 'en'
   language     String   @default("tr") @db.VarChar(5)
@@ -403,4 +418,69 @@ model AppState {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("app_state")
+}
+
+/// Friends: a request from one player to another; accepted = friends both ways.
+model Friendship {
+  id        Int      @id @default(autoincrement())
+  /// Who sent the request.
+  userId    Int      @map("user_id")
+  friendId  Int      @map("friend_id")
+  /// pending | accepted
+  status    String   @default("pending") @db.VarChar(12)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user   User @relation("FriendFrom", fields: [userId], references: [id], onDelete: Cascade)
+  friend User @relation("FriendTo", fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, friendId])
+  @@index([friendId])
+  @@map("friendships")
+}
+
+/// A bot match the player started: energy is spent when it starts (leaving early
+/// still costs it). The result is sent with this ticket; no ticket = practice.
+model MatchTicket {
+  id        String    @id @db.VarChar(36)
+  userId    Int       @map("user_id")
+  gameType  String    @map("game_type") @db.VarChar(16)
+  /// Energy was available: the result pays XP and gold.
+  rewarded  Boolean
+  createdAt DateTime  @default(now()) @map("created_at")
+  usedAt    DateTime? @map("used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("match_tickets")
+}
+
+/// "Günün Oyunu": one attempt per player per day at the same randomly chosen game.
+/// The server times the run (started_at → finished_at); ranking is by time_ms.
+model DailyChallengeRun {
+  userId      Int       @map("user_id")
+  /// Turkey-time date, YYYY-MM-DD.
+  day         String    @db.VarChar(10)
+  /// jigsaw | sudoku | memory (the game of that day)
+  gameType    String    @map("game_type") @db.VarChar(16)
+  startedAt   DateTime  @default(now()) @map("started_at")
+  finishedAt  DateTime? @map("finished_at")
+  /// Final time incl. penalties (sudoku: +10 s per wrong digit). Null = not finished.
+  timeMs      Int?      @map("time_ms")
+  mistakes    Int       @default(0)
+  moves       Int       @default(0)
+  /// Coins given right away for finishing.
+  finishCoins Int       @default(0) @map("finish_coins")
+  /// Rank of the day, fixed when the reward is claimed (after the day is over).
+  finalRank   Int?      @map("final_rank")
+  rewardCoins Int       @default(0) @map("reward_coins")
+  rewardGems  Int       @default(0) @map("reward_gems")
+  claimedAt   DateTime? @map("claimed_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([day, timeMs])
+  @@map("daily_challenge_runs")
 }

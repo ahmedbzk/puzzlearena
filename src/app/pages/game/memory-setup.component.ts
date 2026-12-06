@@ -17,6 +17,7 @@ import { BotLobbyComponent, LobbyStart } from './bot-lobby.component';
       sizeTitle="Deste"
       sizeIcon="🃏"
       rules="İki kart aç; aynıysa açık kalır. Tüm eşleri ilk bulan kazanır."
+      theme="memory"
       [sizeOptions]="sizes"
       (start)="start($event)"
     />
@@ -27,6 +28,6 @@ export class MemorySetupComponent {
   readonly sizes = DECK_SIZES.map((d) => ({ value: d.cards, label: `${d.cards} kart`, hint: `${d.name} · ${d.hint}` }));
 
   start(s: LobbyStart): void {
-    this.router.navigate(['/hafiza'], { queryParams: { kart: s.size, seed: s.seed, rakip: s.rivals, zorluk: s.level } });
+    this.router.navigate(['/hafiza'], { queryParams: { kart: s.size, seed: s.seed, rakip: s.rivals, zorluk: s.levels.join(',') } });
   }
 }

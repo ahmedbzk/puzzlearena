@@ -1,4 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { takeEnergy } from '../users/energy-store';
 import { PrismaService } from '../prisma/prisma.service';
 import { gameById } from '../users/progression';
 import { MatchRecorder } from './match-recorder.service';
@@ -6,6 +8,8 @@ import { UsersService } from '../users/users.service';
 import { SubmitMatchDto } from './matches.dto';
 
 /** Faster than this per piece is not humanly possible → reject as invalid. */
+/** A started match's ticket is valid this long (the longest puzzles take a while). */
+const TICKET_TTL_MS = 6 * 60 * 60 * 1000;
 const MIN_MS_PER_PIECE = 250;
 /** Jigsaw builds the nearest grid to the requested count (e.g. 100 → 99), so allow some drift. */
 const PIECE_COUNT_TOLERANCE = 0.2;
@@ -31,6 +35,29 @@ export class MatchesService {
    * Until then the checks below keep forged results within what a real match
    * could produce (valid mode/size, plausible times, no overlapping matches).
    */
+  /** Starts a bot match: takes one energy and hands out a single-use ticket for the result. */
+  async start(userId: number, gameType: string) {
+    const game = gameById(gameType);
+    if (!game?.available) throw new BadRequestException('Bu oyun henüz açılmadı.');
+    const ticket = await this.prisma.$transaction(async (tx) => {
+      const rewarded = await takeEnergy(tx, userId, new Date());
+      return tx.matchTicket.create({ data: { id: randomUUID(), userId, gameType, rewarded } });
+    });
+    return { ticketId: ticket.id, rewarded: ticket.rewarded, user: await this.users.publicProfile(userId) };
+  }
+
+  /** Uses the ticket of this match (once). No valid ticket: practice. */
+  private async redeem(userId: number, gameType: string, ticketId?: string): Promise<boolean> {
+    if (!ticketId) return false;
+    const used = await this.prisma.matchTicket.updateMany({
+      where: { id: ticketId, userId, gameType, usedAt: null, createdAt: { gte: new Date(Date.now() - TICKET_TTL_MS) } },
+      data: { usedAt: new Date() },
+    });
+    if (used.count === 0) return false;
+    const t = await this.prisma.matchTicket.findUnique({ where: { id: ticketId }, select: { rewarded: true } });
+    return !!t?.rewarded;
+  }
+
   submit(userId: number, dto: SubmitMatchDto) {
     const previous = this.submitLocks.get(userId) ?? Promise.resolve();
     const run = previous.catch(() => undefined).then(() => this.submitNow(userId, dto));
@@ -102,6 +129,7 @@ export class MatchesService {
     // Clamp an obviously wrong client clock to something sensible.
     const safeStart = Math.abs(now.getTime() - startedAt.getTime()) > 6 * 3600_000 ? now : startedAt;
 
+    const rewarded = await this.redeem(userId, dto.gameType, dto.ticketId);
     const { matchId, outcomes } = await this.recorder.record({
       gameType: dto.gameType,
       kind: 'bots',
@@ -120,6 +148,7 @@ export class MatchesService {
         finishTimeMs: s.finishedAt ?? null,
         progress: s.progress,
         stats: s.isPlayer ? dto.stats : undefined,
+        rewarded: s.isPlayer ? rewarded : undefined,
       })),
     });
     const outcome = outcomes.get(userId)!;

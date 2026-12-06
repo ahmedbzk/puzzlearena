@@ -303,6 +303,49 @@
   &:active { border-bottom-width: 3px; }
 }
 
+// Günün Oyunu: next to OYNA, coloured with today's game.
+.daily-game {
+  @extend %chunky;
+  --g: linear-gradient(135deg, #7c3aed, #db2777);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 22px 10px 14px;
+  text-align: left;
+  color: #fff;
+  border-radius: 20px;
+  border-bottom-width: 7px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.12)), var(--g);
+  outline: 3px solid rgba(255, 255, 255, 0.35);
+  outline-offset: -3px;
+  .dg-icon {
+    font-size: clamp(34px, 5.4vh, 48px);
+    filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.4));
+    animation: bob 2.6s ease-in-out infinite;
+  }
+  .dg-text { display: flex; flex-direction: column; }
+  strong { font-size: clamp(17px, 2.6vh, 22px); font-weight: 900; letter-spacing: 0.5px; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); }
+  small { font-size: 12px; font-weight: 800; opacity: 0.92; }
+  .badge {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    display: grid;
+    place-items: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 6px;
+    border-radius: 99px;
+    font-size: 14px;
+    font-weight: 900;
+    background: #ef4444;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  &:active { border-bottom-width: 3px; }
+}
+
 @keyframes bob {
   0%, 100% { translate: 0 0; }
   50% { translate: 0 -12px; }
@@ -318,4 +361,13 @@
 @keyframes breathe {
   0%, 100% { box-shadow: 0 14px 36px rgba(251, 191, 36, 0.4); }
   50% { box-shadow: 0 14px 50px rgba(251, 191, 36, 0.7); }
+}
+
+// ------------------------------------------------------------ friends button (top-left)
+.social { justify-self: start; }
+.friends {
+  position: relative;
+  color: #fff;
+  .badge { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; font-size: 12px; background: #ef4444; }
+  .online { padding: 2px 8px; border-radius: 99px; font-size: 12px; color: #052e16; background: #4ade80; }
 }

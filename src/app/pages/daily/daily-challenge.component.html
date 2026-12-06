@@ -1,0 +1,154 @@
+<div class="screen">
+  <header class="titlebar">
+    <button class="tb-back" (click)="back()" title="Lobiye dön">‹</button>
+    <h2><span class="tb-icon">📅</span> Günün Oyunu</h2>
+    <span class="tb-side reset" title="Yeni oyunun gelmesine kalan süre">⏳ {{ resetIn() }}</span>
+  </header>
+
+  @if (claimed(); as list) {
+    <div class="banner done" (click)="claimed.set(null)">
+      🎉 Ödül alındı:
+      @for (c of list; track c.day) {
+        <b>{{ c.day }} · #{{ c.rank }}</b>
+        @if (c.coins || c.gems) { +{{ c.coins }} 🪙 @if (c.gems) { +{{ c.gems }} 💎 } } @else { (bu sefer ödül yok) }
+      }
+    </div>
+  }
+
+  @if (state(); as s) {
+    @if (s.pending.length) {
+      <div class="banner pending">
+        <span class="b-icon">🎁</span>
+        <span class="b-text">
+          @for (p of s.pending; track p.day) {
+            <span><b>{{ p.day }}</b> · {{ gameName(p.game) }} · {{ format(p.timeMs) }} · <b>#{{ p.rank }}</b> / {{ p.total }}</span>
+          }
+          <small>
+            @if (pendingCoins() || pendingGems()) {
+              Sıra ödülün: <b>+{{ pendingCoins() }} 🪙</b> @if (pendingGems()) { <b>+{{ pendingGems() }} 💎</b> }
+            } @else {
+              Bu sefer ödül alacak sıraya giremedin. Bugün tekrar dene!
+            }
+          </small>
+        </span>
+        <button class="claim-btn" [disabled]="claiming()" (click)="claim()">{{ pendingCoins() || pendingGems() ? 'ÖDÜLÜ AL' : 'TAMAM' }}</button>
+      </div>
+    }
+
+    <div class="grid">
+      <!-- ============================================================ today's game -->
+      <section class="today" [style.--g]="game()?.gradient" [style.--c]="game()?.accent">
+        <div class="g-art">
+          <span class="g-icon">{{ game()?.icon }}</span>
+          <span class="g-ribbon">BUGÜN</span>
+        </div>
+        <div class="g-info">
+          <h3>{{ game()?.name }}</h3>
+          <p class="g-detail">{{ detail() }}</p>
+          <ul class="rules">
+            <li>👥 Herkes aynı tahtayla yarışır</li>
+            <li>☝️ <b>Tek hakkın var:</b> başlayınca çıkarsan hakkın yanar</li>
+            <li>⏱️ Süreni sunucu tutar · bot yok, duraklatma yok</li>
+            <li>⚡ Enerji harcamaz</li>
+          </ul>
+        </div>
+
+        <div class="me-wrap">
+          @if (s.me; as me) {
+            @if (me.status === 'finished') {
+              <div class="me-box ok">
+                <span class="me-title">✅ Bugünkü oyununu bitirdin</span>
+                <span class="me-stats"><b>{{ format(me.timeMs ?? 0) }}</b> · Sıran <b>#{{ me.rank }}</b> / {{ me.total }}</span>
+              </div>
+            } @else {
+              <div class="me-box lost">
+                <span class="me-title">❌ Bugünkü hakkını kullandın</span>
+                <span class="me-stats">Oyunu bitirmeden çıktın. Yarın yeni bir oyun gelecek!</span>
+              </div>
+            }
+          } @else {
+            <div class="me-box ready">
+              <span class="me-title">🔥 Henüz oynamadın</span>
+              <span class="me-stats">Bitirince hemen <b>+{{ s.finishCoins }} 🪙</b></span>
+            </div>
+          }
+        </div>
+      </section>
+
+      <!-- ============================================================ leaderboard -->
+      <section class="board">
+        <h3 class="sec-title">🏆 Bugünün sıralaması <small>{{ s.total }} oyuncu bitirdi</small></h3>
+        @if (s.rows.length) {
+          <ol class="rows">
+            @for (r of s.rows; track r.userId) {
+              <li [class.me]="r.userId === auth.user()?.id" [class.top]="r.position <= 3">
+                <span class="pos">{{ medal(r.position) }}</span>
+                <span class="av"><app-face [value]="r.avatar" /></span>
+                <span class="name">{{ r.username }}</span>
+                <span class="time">{{ format(r.timeMs) }}</span>
+              </li>
+            }
+            @if (myRowOutside() && s.me; as me) {
+              <li class="me gap">
+                <span class="pos">{{ me.rank }}</span>
+                <span class="av"><app-face [value]="auth.user()?.avatar" /></span>
+                <span class="name">{{ auth.user()?.username }}</span>
+                <span class="time">{{ format(me.timeMs ?? 0) }}</span>
+              </li>
+            }
+          </ol>
+        } @else {
+          <div class="empty">
+            <span>🥇</span>
+            <p>Bugün henüz kimse bitirmedi.<br />İlk sen ol!</p>
+          </div>
+        }
+      </section>
+
+      <!-- ============================================================ rewards -->
+      <section class="rewards">
+        <h3 class="sec-title">🎁 Gün sonu ödülleri</h3>
+        <ul>
+          @for (r of s.rewards; track r.label) {
+            <li>
+              <span class="rw-rank">{{ r.label }}</span>
+              <span class="rw-val">{{ r.coins }} 🪙 @if (r.gems) { <b>+{{ r.gems }} 💎</b> }</span>
+            </li>
+          }
+        </ul>
+        <p class="rw-note">Bitiren herkese anında +{{ s.finishCoins }} 🪙. Sıra ödülü ertesi gün buradan alınır.</p>
+      </section>
+    </div>
+
+    <footer class="foot">
+      <div class="summary">
+        <span>{{ game()?.icon }} {{ game()?.short }}</span>
+        <span>📅 {{ s.day }}</span>
+      </div>
+      <button class="go-btn" [disabled]="played()" (click)="confirming.set(true)">
+        {{ played() ? '✓ BUGÜN OYNADIN' : '▶ BAŞLA' }}
+      </button>
+    </footer>
+  } @else if (loading()) {
+    <div class="center-msg">Yükleniyor…</div>
+  }
+
+  @if (error(); as e) {
+    <div class="center-msg err">{{ e }} <button class="mini" (click)="reload()">Tekrar dene</button></div>
+  }
+</div>
+
+@if (confirming() && state(); as s) {
+  <div class="confirm-bg" (click)="confirming.set(false)">
+    <div class="confirm" (click)="$event.stopPropagation()" [style.--g]="game()?.gradient">
+      <div class="c-icon">{{ game()?.icon }}</div>
+      <h3>Hazır mısın?</h3>
+      <p><b>{{ game()?.name }}</b> · {{ detail() }}</p>
+      <p class="warn">Tek hakkın var. Geri sayımdan sonra süre başlar ve oyundan çıkarsan bugünkü hakkın yanar.</p>
+      <div class="c-actions">
+        <button class="c-cancel" (click)="confirming.set(false)">Vazgeç</button>
+        <button class="go-btn" (click)="start()">▶ BAŞLA</button>
+      </div>
+    </div>
+  </div>
+}

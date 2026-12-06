@@ -43,6 +43,11 @@ export const BG_PIECES: BgPiece[] = Array.from({ length: 16 }, (_, i) => ({
     <span class="blob b2"></span>
     <span class="blob b3"></span>
     @for (p of pieces; track $index) {
+      @if (kindOf($index) === 'digit') {
+        <span class="piece tile digit" [style.left.%]="p.x" [style.top.%]="p.y" [style.--sz.px]="p.size" [style.animation-duration.s]="p.dur" [style.animation-delay.s]="p.delay" [style.--r]="p.rot + 'deg'" [style.color]="p.color">{{ ($index % 9) + 1 }}</span>
+      } @else if (kindOf($index) === 'card') {
+        <span class="piece tile card" [style.left.%]="p.x" [style.top.%]="p.y" [style.--sz.px]="p.size" [style.animation-duration.s]="p.dur" [style.animation-delay.s]="p.delay" [style.--r]="p.rot + 'deg'" [style.--cc]="p.color">{{ faces[$index % faces.length] }}</span>
+      } @else {
       <svg
         class="piece"
         viewBox="0 0 100 100"
@@ -55,6 +60,7 @@ export const BG_PIECES: BgPiece[] = Array.from({ length: 16 }, (_, i) => ({
       >
         <path [attr.d]="path" [attr.fill]="p.color" />
       </svg>
+      }
     }
     <div class="grain"></div>
   `,
@@ -88,9 +94,28 @@ export const BG_PIECES: BgPiece[] = Array.from({ length: 16 }, (_, i) => ({
       .b3 { background: #f472b6; left: 30vw; bottom: -20vmax; opacity: 0.28; animation: drift1 34s ease-in-out infinite reverse; }
       .piece {
         position: absolute;
-        opacity: 0.14;
+        opacity: 0.22;
         filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
         animation: float linear infinite;
+      }
+      /* Sudoku digits and memory cards, floating like the puzzle pieces. */
+      .tile {
+        display: grid;
+        place-items: center;
+        width: var(--sz);
+        height: var(--sz);
+        border-radius: 22%;
+        font-weight: 900;
+        font-size: calc(var(--sz) * 0.55);
+        line-height: 1;
+        background: rgba(255, 255, 255, 0.92);
+      }
+      .card {
+        width: calc(var(--sz) * 0.75);
+        border-radius: 14%;
+        font-size: calc(var(--sz) * 0.38);
+        background: linear-gradient(160deg, color-mix(in srgb, var(--cc) 75%, #fff), var(--cc));
+        box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.6);
       }
       .grain {
         position: absolute;
@@ -123,6 +148,16 @@ export const BG_PIECES: BgPiece[] = Array.from({ length: 16 }, (_, i) => ({
 export class PartyBgComponent {
   /** Mode colour for the main glow. */
   @Input() accent = '#7c5cff';
+  /** What floats in the background: puzzle pieces, sudoku digits, memory cards, or a mix. */
+  @Input() theme: 'jigsaw' | 'sudoku' | 'memory' | 'mix' = 'jigsaw';
+  readonly faces = ['🍓', '⭐', '🌻', '🐱', '🍀', '💎', '🎈', '🦋'];
+
+  kindOf(i: number): 'piece' | 'digit' | 'card' {
+    if (this.theme === 'sudoku') return i % 3 === 0 ? 'piece' : 'digit';
+    if (this.theme === 'memory') return i % 3 === 0 ? 'piece' : 'card';
+    if (this.theme === 'mix') return (['piece', 'digit', 'card'] as const)[i % 3];
+    return 'piece';
+  }
   readonly pieces = BG_PIECES;
   readonly path = PIECE_PATH;
 }

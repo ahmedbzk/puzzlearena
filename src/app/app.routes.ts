@@ -48,6 +48,11 @@ export const routes: Routes = [
       { path: 'profil', canActivate: [curtainGuard], loadComponent: () => import('./pages/profile/profile.component').then((m) => m.ProfileComponent) },
       { path: 'mac/:id', canActivate: [curtainGuard], loadComponent: () => import('./pages/match/match-detail.component').then((m) => m.MatchDetailComponent) },
       { path: 'market', canActivate: [curtainGuard], loadComponent: () => import('./pages/market/market.component').then((m) => m.MarketComponent) },
+      {
+        path: 'gunun-oyunu',
+        canActivate: [curtainGuard],
+        loadComponent: () => import('./pages/daily/daily-challenge.component').then((m) => m.DailyChallengeComponent),
+      },
       { path: 'rehber', redirectTo: 'egitim/jigsaw', pathMatch: 'full' },
     ],
   },

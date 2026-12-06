@@ -1,0 +1,63 @@
+# PuzzleArena on one server: database + API + web. Values come from .env (see DEPLOY.md).
+#   docker compose up -d --build     start / update
+#   docker compose logs -f api       watch the API
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: puzzlearena
+      MARIADB_USER: puzzlearena
+      MARIADB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD .env içinde olmalı}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD .env içinde olmalı}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://puzzlearena:${DB_PASSWORD}@db:3306/puzzlearena
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET .env içinde olmalı}
+      CLIENT_ORIGIN: ${PUBLIC_URL:?PUBLIC_URL .env içinde olmalı}
+      PORT: "3000"
+      # Never true on a public server: purchases would complete without payment.
+      ALLOW_DEV_PURCHASES: "false"
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+  # phpMyAdmin, reachable only through an SSH tunnel (never open to the internet).
+  phpmyadmin:
+    image: phpmyadmin:5
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      PMA_HOST: db
+    ports:
+      - "127.0.0.1:8080:80"
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

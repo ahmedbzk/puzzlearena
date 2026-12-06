@@ -3,7 +3,13 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 /** Local NestJS server (see /server). Will come from build config for the Steam build. */
-export const API_URL = 'http://localhost:3000/api';
+/**
+ * Local development: Angular dev server on :4300, API on :3000.
+ * On the server everything is served from one address (the web server forwards
+ * /api and /socket.io to the API), so the API lives at this page's own origin.
+ */
+export const API_URL =
+  location.port === '4300' ? `${location.protocol}//${location.hostname}:3000/api` : `${location.origin}/api`;
 const TOKEN_KEY = 'pa.token';
 
 export interface EquippedItem {
@@ -46,6 +52,8 @@ export interface UserProfile {
   coins: number;
   /** Premium currency. */
   gems: number;
+  /** Energy (oyun hakkı): rewarded matches cost 1. */
+  energy: EnergyView;
   xp: number;
   level: number;
   levelStartXp: number;
@@ -62,6 +70,8 @@ export interface AuthResponse {
 
 export interface SubmitMatchRequest {
   gameType: GameId;
+  /** From startMatch(): energy was spent at the start. Without it the match is practice. */
+  ticketId?: string;
   ranked: boolean;
   mode: number;
   pieceCount: number;
@@ -71,6 +81,49 @@ export interface SubmitMatchRequest {
   variant?: Variant;
   stats: { moves: number; previewUsed: boolean; ghostUsed: boolean; edgesUsed: boolean };
   standings: { isPlayer: boolean; name: string; avatar?: string; finishedAt: number | null; progress: number }[];
+}
+
+export interface EnergyOffer {
+  id: 'coins' | 'gems';
+  energy: number;
+  coins: number;
+  gems: number;
+}
+
+export interface EnergyView {
+  current: number;
+  max: number;
+  /** When the next +1 arrives (ms), null when full. */
+  nextAt: number | null;
+  /** Next daily top-up (Turkey midnight, ms). */
+  resetAt: number;
+  offers: EnergyOffer[];
+}
+
+export interface FriendView {
+  requestId: number;
+  id: number;
+  username: string;
+  avatar: string;
+  frame: string | null;
+  level: number;
+  online: boolean;
+  lastSeenAt: number | null;
+}
+
+export interface LobbyInvite {
+  fromId: number;
+  fromName: string;
+  fromAvatar: string;
+  code: string;
+  at: number;
+}
+
+export interface FriendsList {
+  friends: FriendView[];
+  incoming: FriendView[];
+  outgoing: FriendView[];
+  invites: LobbyInvite[];
 }
 
 export interface SubmitMatchResponse {
@@ -84,6 +137,8 @@ export interface SubmitMatchResponse {
   tierChanged: { from: string; to: string } | null;
   levelUp: number | null;
   personalBest: boolean;
+  /** No energy left: counted, but no XP or gold. */
+  practice: boolean;
   user: UserProfile;
 }
 
@@ -294,6 +349,7 @@ export interface QuestBoard {
 
 export interface AudioSettings {
   masterVolume: number;
+  musicVolume: number;
   sfxVolume: number;
   uiVolume: number;
   muted: boolean;
@@ -306,6 +362,55 @@ export interface RewardSummary {
   readyByPeriod: Record<QuestPeriod, number>;
   questsDone: number;
   questsTotal: number;
+}
+
+/** "Günün Oyunu": the same randomly chosen game for everyone today. */
+export interface DailyChallenge {
+  day: string;
+  game: GameId;
+  seed: number;
+  /** jigsaw: pieces · sudoku: empty cells · memory: cards */
+  size: number;
+  picture: string | null;
+}
+
+export interface DailyChallengeRun {
+  day: string;
+  game: GameId;
+  /** abandoned = started but never finished (the day's attempt is used up). */
+  status: 'finished' | 'abandoned';
+  startedAt: number;
+  timeMs: number | null;
+  mistakes: number;
+  finishCoins: number;
+  rank: number | null;
+  total: number | null;
+}
+
+export interface DailyChallengeReward {
+  day: string;
+  game: GameId;
+  timeMs: number;
+  rank: number;
+  total: number;
+  coins: number;
+  gems: number;
+}
+
+export interface DailyChallengeState extends DailyChallenge {
+  nextResetAt: number;
+  finishCoins: number;
+  rewards: { label: string; coins: number; gems: number }[];
+  total: number;
+  me: DailyChallengeRun | null;
+  rows: { position: number; userId: number; username: string; avatar: string; timeMs: number; mistakes: number }[];
+  pending: DailyChallengeReward[];
+}
+
+export interface DailyChallengeFinish {
+  run: DailyChallengeRun;
+  coins: number;
+  user: UserProfile;
 }
 
 export interface DailyState {
@@ -389,6 +494,11 @@ export class ApiService {
     return this.http.get<UserProfile>(`${API_URL}/auth/me`);
   }
 
+  /** A bot match starts: spends one energy and returns the ticket for its result. */
+  startMatch(gameType: GameId): Observable<{ ticketId: string; rewarded: boolean; user: UserProfile }> {
+    return this.http.post<{ ticketId: string; rewarded: boolean; user: UserProfile }>(`${API_URL}/matches/start`, { gameType });
+  }
+
   submitMatch(body: SubmitMatchRequest): Observable<SubmitMatchResponse> {
     return this.http.post<SubmitMatchResponse>(`${API_URL}/matches`, body);
   }
@@ -426,6 +536,24 @@ export class ApiService {
 
   rewardSummary(): Observable<RewardSummary> {
     return this.http.get<RewardSummary>(`${API_URL}/rewards/summary`);
+  }
+
+  // ------------------------------------------------------------ günün oyunu
+
+  dailyChallenge(): Observable<DailyChallengeState> {
+    return this.http.get<DailyChallengeState>(`${API_URL}/daily-challenge`);
+  }
+
+  startDailyChallenge(): Observable<DailyChallenge & { startedAt: number }> {
+    return this.http.post<DailyChallenge & { startedAt: number }>(`${API_URL}/daily-challenge/start`, {});
+  }
+
+  finishDailyChallenge(body: { timeMs: number; mistakes: number; moves: number }): Observable<DailyChallengeFinish> {
+    return this.http.post<DailyChallengeFinish>(`${API_URL}/daily-challenge/finish`, body);
+  }
+
+  claimDailyChallenge(): Observable<{ claimed: DailyChallengeReward[]; user: UserProfile }> {
+    return this.http.post<{ claimed: DailyChallengeReward[]; user: UserProfile }>(`${API_URL}/daily-challenge/claim`, {});
   }
 
   daily(): Observable<DailyState> {
@@ -467,6 +595,38 @@ export class ApiService {
   /** Gem packages use the same purchase endpoint as coin packages. */
   buyGems(packageId: string): Observable<{ orderId: string; gemsAdded: number; user: UserProfile }> {
     return this.http.post<{ orderId: string; gemsAdded: number; user: UserProfile }>(`${API_URL}/shop/coins/${packageId}/purchase`, {});
+  }
+
+  buyEnergy(offer: 'coins' | 'gems'): Observable<UserProfile> {
+    return this.http.post<UserProfile>(`${API_URL}/energy/buy`, { offer });
+  }
+
+  friends(): Observable<FriendsList> {
+    return this.http.get<FriendsList>(`${API_URL}/friends`);
+  }
+
+  friendsPing(): Observable<{ incoming: number; invites: LobbyInvite[] }> {
+    return this.http.post<{ incoming: number; invites: LobbyInvite[] }>(`${API_URL}/friends/ping`, {});
+  }
+
+  friendRequest(username: string): Observable<FriendsList> {
+    return this.http.post<FriendsList>(`${API_URL}/friends/request`, { username });
+  }
+
+  friendAccept(requestId: number): Observable<FriendsList> {
+    return this.http.post<FriendsList>(`${API_URL}/friends/${requestId}/accept`, {});
+  }
+
+  friendRemove(requestId: number): Observable<FriendsList> {
+    return this.http.delete<FriendsList>(`${API_URL}/friends/${requestId}`);
+  }
+
+  inviteFriend(friendId: number, code: string): Observable<{ ok: boolean }> {
+    return this.http.post<{ ok: boolean }>(`${API_URL}/friends/invite/${friendId}`, { code });
+  }
+
+  dismissInvite(fromId: number): Observable<{ invites: LobbyInvite[] }> {
+    return this.http.post<{ invites: LobbyInvite[] }>(`${API_URL}/friends/invites/${fromId}/dismiss`, {});
   }
 
   /** Gold for gems. */

@@ -1,20 +1,6 @@
 import { Type } from 'class-transformer';
 import { GAME_IDS, GameId } from '../users/progression';
-import {
-  ArrayMaxSize,
-  ArrayMinSize,
-  IsBoolean,
-  IsDateString,
-  IsIn,
-  IsInt,
-  IsNumber,
-  IsOptional,
-  IsString,
-  Length,
-  Max,
-  Min,
-  ValidateNested,
-} from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Max, Min, ValidateNested, MaxLength } from 'class-validator';
 
 /** Longest race accepted (24 h); also keeps times inside the INT column. */
 export const MAX_RACE_MS = 86_400_000;
@@ -61,9 +47,20 @@ export class PlayStatsDto {
   edgesUsed: boolean;
 }
 
+export class StartMatchDto {
+  @IsIn(GAME_IDS)
+  gameType: GameId;
+}
+
 export class SubmitMatchDto {
   @IsIn(GAME_IDS)
   gameType: GameId;
+
+  /** From POST /matches/start; without it the match is practice. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(36)
+  ticketId?: string;
 
   @IsBoolean()
   ranked: boolean;

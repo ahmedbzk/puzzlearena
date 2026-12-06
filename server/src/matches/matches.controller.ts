@@ -1,12 +1,18 @@
 import { Body, Controller, DefaultValuePipe, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
-import { SaveReplayDto, SubmitMatchDto } from './matches.dto';
+import { SaveReplayDto, StartMatchDto, SubmitMatchDto } from './matches.dto';
 import { MatchesService } from './matches.service';
 
 @Controller('matches')
 @UseGuards(AuthGuard)
 export class MatchesController {
   constructor(private matches: MatchesService) {}
+
+  /** A bot match starts: energy is spent now (leaving early still costs it). */
+  @Post('start')
+  start(@CurrentUser() user: AuthUser, @Body() dto: StartMatchDto) {
+    return this.matches.start(user.id, dto.gameType);
+  }
 
   @Post()
   submit(@CurrentUser() user: AuthUser, @Body() dto: SubmitMatchDto) {

@@ -48,6 +48,8 @@ export interface Participant {
   botSkill: number;
   /** Difficulty picked in the lobby (null: the usual mix). */
   botLevel: BotLevel | null;
+  /** Energy was spent when the match started: the result pays XP and gold. */
+  rewarded?: boolean;
   /** Cosmetics shown to spectators: frame (CSS) and table theme (CSS or "anim:<id>"). */
   frame: string | null;
   table: string | null;

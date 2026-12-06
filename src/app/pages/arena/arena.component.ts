@@ -1,8 +1,11 @@
+import { FriendsService } from '../../core/services/friends.service';
+import { EnergyService } from '../../core/services/energy.service';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
 import { avatarText } from '../../shared/faces/faces';
 import { FaceComponent } from '../../shared/faces/face.component';
+import { HudCornerComponent } from '../../shared/hud-corner.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService, GameId, Variant } from '../../core/api/api.service';
@@ -72,11 +75,21 @@ const GO = 'GO';
 @Component({
   selector: 'app-arena',
   standalone: true,
-  imports: [AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe],
+  imports: [AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent],
   templateUrl: './arena.component.html',
   styleUrls: ['../play/play.component.scss', './arena.component.scss'],
 })
 export class ArenaComponent implements OnInit, OnDestroy {
+  readonly friends = inject(FriendsService);
+  readonly energyLeft = computed(() => this.energy.current());
+  /** Friends already invited to this room (button shows "Davet edildi"). */
+  readonly invited = signal<Set<number>>(new Set());
+  async inviteFriend(id: number): Promise<void> {
+    const code = this.room()?.code;
+    if (!code) return;
+    if (await this.friends.invite(id, code)) this.invited.set(new Set([...this.invited(), id]));
+  }
+  private energy = inject(EnergyService);
   @ViewChild('stage', { static: true }) stageRef!: ElementRef<HTMLDivElement>;
   @ViewChild('specStage', { static: true }) specStageRef!: ElementRef<HTMLDivElement>;
 
@@ -122,7 +135,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   // ------------------------------------------------------------ room lobby
   readonly pop = signal<LobbyPop>(null);
   /** Order of the mode switch in the room lobby. */
-  readonly switchModes = (['quick', 'ranked', 'duel', 'royale', 'private', 'bots', 'daily', 'rush'] as PlayMode[]).map(modeCard);
+  readonly switchModes = (['quick', 'ranked', 'duel', 'royale', 'private', 'bots', 'rush'] as PlayMode[]).map(modeCard);
   readonly partyCard = computed(() => modeCard(this.room()?.settings.party ?? 'private'));
   readonly queueCard = computed(() => modeCard((this.queue()?.kind ?? this.kind()) as PlayMode));
   readonly roomName = computed(() => {
@@ -145,7 +158,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   });
   // ---- party lobby
   readonly partyTabs = PARTY_MODES.map(modeCard);
-  readonly soloTabs = (['bots', 'daily', 'rush'] as PlayMode[]).map(modeCard);
+  readonly soloTabs = (['bots', 'rush'] as PlayMode[]).map(modeCard);
   readonly botLevels = BOT_LEVELS;
   readonly levelOf = botLevel;
   /** Difficulty of the next bot the host adds. */
@@ -665,6 +678,14 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
   addBot(): void {
     void this.arena.request('room:bot', { level: this.newBotLevel() }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+    });
+  }
+
+  /** Host: pick a lobby bot's difficulty. */
+  setBotLevelTo(p: RoomParticipant, level: BotLevel): void {
+    if (!this.isHost() || !p.isBot) return;
+    void this.arena.request('room:botLevel', { id: p.id, level }).then((ack) => {
       if (!ack.ok) this.showToast(ack.error);
     });
   }

@@ -4,7 +4,7 @@ import { I18nService, LANGUAGES, Lang, TranslatePipe } from '../../core/i18n/i18
 import { AudioPrefs, SoundService } from '../../core/services/sound.service';
 import { MODAL_STYLES } from './modal.styles';
 
-type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume'; label: string; hint: string; icon: string; preview: 'sfx' | 'ui' };
+type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; label: string; hint: string; icon: string; preview: 'sfx' | 'ui' | 'music' };
 
 /** Audio (master / game / interface volume, mute), language and full screen. Saved to the account. */
 @Component({
@@ -142,6 +142,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
     { key: 'masterVolume', label: 'settings.master', hint: 'settings.masterHint', icon: '🔊', preview: 'sfx' },
     { key: 'sfxVolume', label: 'settings.sfx', hint: 'settings.sfxHint', icon: '🧩', preview: 'sfx' },
     { key: 'uiVolume', label: 'settings.ui', hint: 'settings.uiHint', icon: '🖱️', preview: 'ui' },
+    { key: 'musicVolume', label: 'settings.music', hint: 'settings.musicHint', icon: '🎵', preview: 'music' },
   ];
   readonly fullscreen = signal(!!document.fullscreenElement);
   readonly saving = signal(false);

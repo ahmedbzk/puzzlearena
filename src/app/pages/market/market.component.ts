@@ -112,7 +112,7 @@ export class MarketComponent implements OnInit {
   });
   /** Code-drawn animated avatars/emotes ("svg:") and table themes ("anim:"). */
   isAnimated(i: ShopItem): boolean {
-    return i.value.startsWith('svg:') || i.value.startsWith('anim:');
+    return i.value.startsWith('svg:') || i.value.startsWith('anim:') || i.value.startsWith('fx:');
   }
   readonly typeName: Record<string, string> = { avatar: 'Avatar', frame: 'Çerçeve', table: 'Masa teması', emote: 'Emoji' };
   readonly rarity = RARITY_LABEL;

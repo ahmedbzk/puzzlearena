@@ -1,3 +1,6 @@
+import { botLook } from '../../core/race/bot-looks';
+import { AvatarComponent } from '../../shared/avatar.component';
+import { EnergyService } from '../../core/services/energy.service';
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { FaceComponent } from '../../shared/faces/face.component';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -42,11 +45,12 @@ const byId = (...ids: PlayMode[]) => ids.map(modeCard);
 @Component({
   selector: 'app-jigsaw-setup',
   standalone: true,
-  imports: [FaceComponent, PartyBgComponent],
+  imports: [AvatarComponent, FaceComponent, PartyBgComponent],
   templateUrl: './jigsaw-setup.component.html',
   styleUrls: ['./setup.styles.scss', './jigsaw-setup.component.scss'],
 })
 export class JigsawSetupComponent implements OnInit {
+  private energy = inject(EnergyService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private api = inject(ApiService);
@@ -55,16 +59,32 @@ export class JigsawSetupComponent implements OnInit {
 
   /** Game types, left to right. */
   /** Lobby tabs: local modes first, then the online ones (they open a room). */
-  readonly tabModes = byId('bots', 'daily', 'rush', 'quick', 'ranked', 'duel', 'royale', 'private');
+  readonly tabModes = byId('bots', 'rush', 'quick', 'ranked', 'duel', 'royale', 'private');
   readonly botLevels = BOT_LEVELS;
-  /** Local bot races: one difficulty for all bots. */
-  readonly botLevel = signal<BotLevel>('normal');
-  readonly level = computed(() => botLevel(this.botLevel()));
-  cycleLevel(): void {
-    const i = BOT_LEVELS.findIndex((l) => l.id === this.botLevel());
-    this.botLevel.set(BOT_LEVELS[(i + 1) % BOT_LEVELS.length].id);
+  /** Difficulty of each bot (index = bot order in the lobby). */
+  readonly levels = signal<BotLevel[]>(['normal', 'normal', 'normal']);
+  /** Difficulty of the next bot added. */
+  readonly newBotLevel = signal<BotLevel>('normal');
+  readonly levelInfo = botLevel;
+  readonly look = botLook;
+  setLevel(i: number, level: BotLevel): void {
+    const next = [...this.levels()];
+    next[i] = level;
+    this.levels.set(next);
   }
-  readonly playModes = byId('bots', 'quick', 'ranked', 'duel', 'royale', 'daily', 'rush', 'private');
+  addBot(): void {
+    if (this.players() >= 4) return;
+    this.setLevel(this.players() - 1, this.newBotLevel());
+    this.players.set(this.players() + 1);
+  }
+  removeBot(i: number): void {
+    if (this.players() <= 2) return;
+    const next = this.levels().filter((_, k) => k !== i);
+    next.push('normal');
+    this.levels.set(next);
+    this.players.set(this.players() - 1);
+  }
+  readonly playModes = byId('bots', 'quick', 'ranked', 'duel', 'royale', 'rush', 'private');
   readonly step = signal<'modes' | 'options'>('modes');
   readonly pop = signal<Pop>(null);
   readonly playMode = signal<PlayMode>('bots');
@@ -242,8 +262,10 @@ export class JigsawSetupComponent implements OnInit {
     this.router.navigate(['/arena'], { queryParams: params });
   }
 
-  start(): void {
+  async start(): Promise<void> {
     if (!this.canStart()) return;
+    // No energy left: buy more, or play as practice (no XP/gold).
+    if (!(await this.energy.gate())) return;
     const mode = this.playMode();
     if (mode === 'bots') {
       this.router.navigate(['/play'], {
@@ -254,7 +276,7 @@ export class JigsawSetupComponent implements OnInit {
           // Same seed as the lobby, so the bots shown there are the ones you race.
           seed: this.previewSeed(),
           rakip: this.players() - 1,
-          zorluk: this.botLevel(),
+          zorluk: this.levels().slice(0, this.players() - 1).join(','),
         },
       });
       return;

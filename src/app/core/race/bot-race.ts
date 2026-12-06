@@ -43,15 +43,16 @@ export class BotRace {
    * @param totalSteps number of connections needed to finish (pieces - 1)
    * @param botCount rivals to simulate (3 → 4-player match)
    * @param speed time multiplier per step (< 1 = faster bots)
+   * @param speeds per-bot multipliers (lobby difficulty of each bot), on top of `speed`
    */
-  constructor(seed: number, private totalSteps: number, botCount = 3, speed = 1) {
+  constructor(seed: number, private totalSteps: number, botCount = 3, speed = 1, speeds?: number[]) {
     this.rng = new Rng(subSeed(seed, 7));
     const profiles = [...BOT_PROFILES].sort(() => this.rng.next() - 0.5).slice(0, botCount);
     // Small puzzles are faster per piece; very big ones get slower per piece.
     const base = 3.2 + Math.log10(Math.max(10, totalSteps)) * 0.9;
     const skills = [0.78, 1, 1.3, 1.55];
     profiles.forEach((p, i) => {
-      const secondsPerStep = base * skills[i % skills.length] * this.rng.range(0.9, 1.15) * speed;
+      const secondsPerStep = base * skills[i % skills.length] * this.rng.range(0.9, 1.15) * speed * (speeds?.[i] ?? 1);
       this.bots.push({
         racer: { id: `bot-${i}`, ...p, isPlayer: false, progress: 0, finishedAt: null },
         secondsPerStep,

@@ -1,7 +1,11 @@
 <div class="play" [style.background]="tableCss(tableBackground())">
   <app-table-bg [value]="tableBackground()" />
   <app-match-exit [confirm]="phase() !== 'finished'" (exit)="home()" />
-  <app-match-pause [enabled]="phase() === 'playing'" [paused]="paused()" (toggle)="togglePause()" (exit)="home()" />
+  <app-match-pause [enabled]="phase() === 'playing' && !daily"[paused]="paused()" (toggle)="togglePause()" (exit)="home()" />
+  @if (tutorialSteps(); as steps) {
+    <app-match-tutorial [steps]="steps" (done)="endTutorial()" />
+  }
+
 
   <header class="topbar">
     <div class="left"></div>
@@ -13,13 +17,14 @@
       </div>
       <div class="match-chips">
         <span class="chip">🔢 Sudoku · {{ level().name }}</span>
-        <span class="chip">{{ 'play.unranked' | t }}</span>
+        <span class="chip">{{ daily ? '📅 Günün Oyunu' : ('play.unranked' | t) }}</span>
         <span class="chip dim">❌ {{ mistakes() }} hata</span>
       </div>
     </div>
     <div class="right"></div>
   </header>
 
+  @if (!daily) {
   <aside class="rivals">
     <h3>{{ 'play.live' | t }}</h3>
     @for (r of racers(); track r.id; let i = $index) {
@@ -45,6 +50,7 @@
       </div>
     }
   </aside>
+  }
 
   <!-- Board + number pad -->
   <div class="sd-area">
@@ -83,7 +89,9 @@
     </div>
   </div>
 
-  <app-emote-bar class="emote-dock" (sent)="sendEmote($event)" />
+  @if (!daily) {
+    <app-emote-bar class="emote-dock" (sent)="sendEmote($event)" />
+  }
 
   @if (toast(); as t) {
     <div class="toast">{{ t }}</div>
@@ -97,6 +105,9 @@
     </div>
   }
 
+  @if (daily && (result() || daily.failed())) {
+    <app-daily-result [runner]="daily" [clientTimeMs]="elapsed()" (lobby)="lobby()" (ranking)="home()" />
+  } @else if (result()) {
   @if (result(); as res) {
     <div class="overlay result">
       <div class="result-card">
@@ -105,8 +116,12 @@
         <p class="time">{{ 'play.time' | t }} <strong>{{ format(res.timeMs) }}</strong> · ❌ {{ mistakes() }} hata</p>
         <div class="save">
           @if (savedResult(); as r) {
-            <span class="xp">+{{ r.xpGained }} XP</span>
-            <span class="coin">+{{ r.coinsGained }} 🪙</span>
+            @if (r.practice) {
+              <span class="muted">🎯 Antrenman maçı: enerjin yoktu, XP ve altın verilmedi.</span>
+            } @else {
+              <span class="xp">+{{ r.xpGained }} XP</span>
+              <span class="coin">+{{ r.coinsGained }} 🪙</span>
+            }
             @if (r.personalBest) {
               <span class="pb">{{ 'play.personalBest' | t }}</span>
             }
@@ -138,5 +153,6 @@
         </div>
       </div>
     </div>
+  }
   }
 </div>

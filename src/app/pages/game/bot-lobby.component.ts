@@ -1,10 +1,12 @@
 import { Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { BotRace } from '../../core/race/bot-race';
 import { BOT_LEVELS, BotLevel, botLevel } from '../../core/play-modes';
+import { BotRace } from '../../core/race/bot-race';
+import { botLook } from '../../core/race/bot-looks';
 import { AuthService } from '../../core/services/auth.service';
+import { EnergyService } from '../../core/services/energy.service';
 import { randomSeed } from '../../games/jigsaw/core/rng';
-import { FaceComponent } from '../../shared/faces/face.component';
+import { AvatarComponent } from '../../shared/avatar.component';
 import { PartyBgComponent } from '../../shared/party-bg';
 
 export interface LobbySize {
@@ -18,25 +20,26 @@ export interface LobbySize {
 export interface LobbyStart {
   size: number;
   rivals: number;
-  level: BotLevel;
+  /** Difficulty of each bot, in lobby order. */
+  levels: BotLevel[];
   seed: number;
 }
 
 /**
- * The simple offline lobby used by Memory and Sudoku: you + 1-3 bots, one size/difficulty
- * choice and the bot difficulty, in the same look as the puzzle lobby.
+ * The offline lobby of Memory and Sudoku, in the same layout as every other lobby:
+ * players (you + 1-3 bots, each with its own difficulty) and the match settings.
  */
 @Component({
   selector: 'app-bot-lobby',
   standalone: true,
-  imports: [FaceComponent, PartyBgComponent],
+  imports: [AvatarComponent, PartyBgComponent],
   template: `
     <div class="party-screen">
-      <app-party-bg [accent]="color" />
-      <button class="pc-back" (click)="exit()" title="Oyunlara dön">‹</button>
+      <app-party-bg [accent]="color" [theme]="theme" />
 
-      <div class="party-card" [style.--c]="color" [style.--g]="gradient">
-        <div class="mode-strip" style="border-radius: 30px 30px 0 0">
+      <div class="party-card compact" [style.--c]="color" [style.--g]="gradient">
+        <button class="pc-back" (click)="exit()" title="Oyunlara dön">‹</button>
+        <div class="mode-strip" style="border-radius: 26px 26px 0 0">
           <span class="ms-big">{{ icon }}</span>
           <span><strong>{{ gameName }}</strong><span class="txt">🤖 Botlara karşı · derecesiz, XP ve altın kazandırır</span></span>
         </div>
@@ -48,50 +51,47 @@ export interface LobbyStart {
           </div>
         </header>
 
-        <section class="pc-seats">
-          <div class="seat filled me" style="--c: #7c5cff">
-            <span class="seat-ready">✓</span>
-            <span class="seat-avatar"><app-face [value]="auth.user()?.avatar" /></span>
-            <span class="seat-name">{{ auth.user()?.username }}</span>
-            <span class="seat-sub">👑 Sen · Seviye {{ auth.user()?.level }}</span>
-          </div>
-          @for (b of bots(); track b.id; let i = $index) {
-            <div class="seat filled" [style.--c]="b.color" [style.animation-delay.ms]="(i + 1) * 60">
-              @if (rivals() > 1) {
-                <button class="seat-kick" (click)="rivals.set(rivals() - 1)" title="Botu çıkar">✕</button>
-              }
-              <span class="seat-ready">✓</span>
-              <span class="seat-avatar"><app-face [value]="b.avatar" /></span>
-              <span class="seat-name">{{ b.name }}</span>
-              <button class="lvl-chip click" [style.--lc]="lvl().color" (click)="cycleLevel()" title="Zorluğu değiştir">🤖 {{ lvl().icon }} {{ lvl().name }}</button>
+        <div class="lb2">
+          <section class="lb2-panel">
+            <h3 class="lb2-title">👥 Oyuncular <small>{{ rivals() + 1 }}/4</small></h3>
+            <div class="pl-row me" style="--c: #7c5cff">
+              <app-avatar [emoji]="auth.user()?.avatar" [frame]="auth.user()?.frame?.value" [size]="46" />
+              <span class="pl-info"><b>{{ auth.user()?.username }} (sen)</b><small>👑 Seviye {{ auth.user()?.level }}</small></span>
+              <span class="pl-ready">✓ Hazır</span>
             </div>
-          }
-          @if (rivals() < 3) {
-            <div class="seat empty">
-              <div class="seat-add"><button (click)="rivals.set(rivals() + 1)">＋🤖 {{ lvl().name }} bot</button></div>
-            </div>
-          }
-        </section>
-        <p class="pc-note">{{ rules }}</p>
-
-        <h3 class="pc-settings-title">⚙️ Maç ayarları</h3>
-        <section class="pc-settings">
-          <div class="opt" style="--oc: #3b82f6">
-            <span class="opt-icon">👥</span>
-            <div class="opt-body">
-              <span class="opt-label">Oyuncu sayısı</span>
-              <div class="choices">
-                @for (n of [2, 3, 4]; track n) {
-                  <button class="ch" [class.on]="rivals() + 1 === n" (click)="rivals.set(n - 1)">{{ n }}</button>
+            @for (b of bots(); track b.id; let i = $index) {
+              <div class="pl-row" [style.--c]="b.color" [style.animation-delay.ms]="(i + 1) * 50">
+                <app-avatar [emoji]="b.avatar" [frame]="look(b.name).frame" [size]="46" />
+                <span class="pl-info"><b>{{ b.name }}</b><small>🤖 Bot</small></span>
+                <select class="lvl-select" [style.--lc]="levelInfo(levels()[i]).color" [value]="levels()[i]" (change)="setLevel(i, $any($event.target).value)" title="Bot zorluğu">
+                  @for (l of botLevels; track l.id) {
+                    <option [value]="l.id" [selected]="l.id === (levels()[i])">{{ l.icon }} {{ l.name }}</option>
+                  }
+                </select>
+                @if (rivals() > 1) {
+                  <button class="pl-kick" (click)="removeBot(i)" title="Botu çıkar">✕</button>
                 }
               </div>
-            </div>
-          </div>
+            }
+            @if (rivals() < 3) {
+              <div class="pl-add">
+                <span class="pl-add-label">🤖 Bot ekle</span>
+                <select class="lvl-select" [style.--lc]="levelInfo(newBotLevel()).color" [value]="newBotLevel()" (change)="newBotLevel.set($any($event.target).value)" title="Eklenecek botun zorluğu">
+                  @for (l of botLevels; track l.id) {
+                    <option [value]="l.id" [selected]="l.id === (newBotLevel())">{{ l.icon }} {{ l.name }}</option>
+                  }
+                </select>
+                <button class="add-go" (click)="addBot()">＋ Ekle</button>
+              </div>
+            }
+            <p class="lb2-note">{{ rules }}</p>
+          </section>
 
-          <div class="opt" style="--oc: #f59e0b">
-            <span class="opt-icon">{{ sizeIcon }}</span>
-            <div class="opt-body">
-              <span class="opt-label">{{ sizeTitle }}</span>
+          <section class="lb2-panel">
+            <h3 class="lb2-title">⚙️ Maç ayarları</h3>
+            <div class="st-row" style="--oc: #f59e0b">
+              <span class="st-ico">{{ sizeIcon }}</span>
+              <span class="st-label">{{ sizeTitle }}</span>
               <div class="choices">
                 @for (s of sizes; track s.value) {
                   <button class="ch" [class.on]="size() === s.value" (click)="size.set(s.value)" [title]="s.hint">
@@ -100,28 +100,21 @@ export interface LobbyStart {
                 }
               </div>
             </div>
-          </div>
-
-          <div class="opt wide" style="--oc: #10b981">
-            <span class="opt-icon">🤖</span>
-            <div class="opt-body">
-              <span class="opt-label">Bot zorluğu <small>tüm botlar</small></span>
-              <div class="choices">
-                @for (l of levels; track l.id) {
-                  <button class="ch" [class.on]="level() === l.id" [style.--cc]="l.color" (click)="level.set(l.id)">{{ l.icon }} {{ l.name }}</button>
-                }
-              </div>
+            <div class="st-row" style="--oc: #10b981">
+              <span class="st-ico">🎁</span>
+              <span class="st-label">Ödül</span>
+              <span class="st-fixed">Derecesiz · XP ve altın (1 ⚡ enerji)</span>
             </div>
-          </div>
-        </section>
+          </section>
+        </div>
 
         <footer class="pc-foot">
           <div class="count-box">
             <span class="ico">👥</span>
-            <span><small>OYUNCULAR</small><strong><b>{{ rivals() + 1 }}</b> / {{ rivals() + 1 }}</strong></span>
+            <span><small>OYUNCULAR</small><strong><b>{{ rivals() + 1 }}</b> / 4</strong></span>
           </div>
           <button class="go" (click)="go()">▶ YARIŞI BAŞLAT</button>
-          <p class="foot-msg">🎁 Bot maçları derecesiz: XP ve altın kazanırsın.</p>
+          <p class="foot-msg">Space ile maçı duraklatabilirsin.</p>
         </footer>
       </div>
     </div>
@@ -130,12 +123,15 @@ export interface LobbyStart {
 })
 export class BotLobbyComponent {
   private router = inject(Router);
+  private energy = inject(EnergyService);
   readonly auth = inject(AuthService);
 
   @Input() gameName = '';
   @Input() icon = '🎮';
   @Input() color = '#7c5cff';
   @Input() gradient = 'linear-gradient(135deg, #7c3aed, #4338ca)';
+  /** Floating things in the background. */
+  @Input() theme: 'jigsaw' | 'sudoku' | 'memory' | 'mix' = 'mix';
   @Input() sizeTitle = 'Boyut';
   @Input() sizeIcon = '🧩';
   @Input() rules = '';
@@ -146,25 +142,44 @@ export class BotLobbyComponent {
   @Output() start = new EventEmitter<LobbyStart>();
 
   sizes: LobbySize[] = [];
-  readonly levels = BOT_LEVELS;
+  readonly botLevels = BOT_LEVELS;
+  readonly levelInfo = botLevel;
+  readonly look = botLook;
   readonly size = signal(0);
   readonly rivals = signal(3);
-  readonly level = signal<BotLevel>('normal');
-  readonly lvl = computed(() => botLevel(this.level()));
+  /** Difficulty of each bot (index = bot order). */
+  readonly levels = signal<BotLevel[]>(['normal', 'normal', 'normal']);
+  readonly newBotLevel = signal<BotLevel>('normal');
   /** The seed of the match, so the lobby shows the very bots you will race. */
   private readonly seed = randomSeed();
   readonly bots = computed(() => new BotRace(this.seed, 10, this.rivals()).racers);
 
-  cycleLevel(): void {
-    const i = BOT_LEVELS.findIndex((l) => l.id === this.level());
-    this.level.set(BOT_LEVELS[(i + 1) % BOT_LEVELS.length].id);
+  setLevel(i: number, level: BotLevel): void {
+    const next = [...this.levels()];
+    next[i] = level;
+    this.levels.set(next);
+  }
+
+  addBot(): void {
+    if (this.rivals() >= 3) return;
+    this.setLevel(this.rivals(), this.newBotLevel());
+    this.rivals.set(this.rivals() + 1);
+  }
+
+  removeBot(i: number): void {
+    if (this.rivals() <= 1) return;
+    const next = this.levels().filter((_, k) => k !== i);
+    next.push('normal');
+    this.levels.set(next);
+    this.rivals.set(this.rivals() - 1);
   }
 
   exit(): void {
     this.router.navigate(['/oyunlar']);
   }
 
-  go(): void {
-    this.start.emit({ size: this.size(), rivals: this.rivals(), level: this.level(), seed: this.seed });
+  async go(): Promise<void> {
+    if (!(await this.energy.gate())) return;
+    this.start.emit({ size: this.size(), rivals: this.rivals(), levels: this.levels().slice(0, this.rivals()), seed: this.seed });
   }
 }

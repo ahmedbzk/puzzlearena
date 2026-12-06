@@ -17,6 +17,7 @@ import { BotLobbyComponent, LobbyStart } from './bot-lobby.component';
       sizeTitle="Zorluk"
       sizeIcon="🔢"
       rules="Herkes aynı sudokuyu çözer. Yanlış rakam +10 saniye ceza; tahtayı ilk doğru tamamlayan kazanır."
+      theme="sudoku"
       [sizeOptions]="levels"
       (start)="start($event)"
     />
@@ -27,6 +28,6 @@ export class SudokuSetupComponent {
   readonly levels = SUDOKU_LEVELS.map((l) => ({ value: l.empty, label: l.name, hint: `${l.empty} boş · ${l.hint}` }));
 
   start(s: LobbyStart): void {
-    this.router.navigate(['/sudoku'], { queryParams: { zor: s.size, seed: s.seed, rakip: s.rivals, zorluk: s.level } });
+    this.router.navigate(['/sudoku'], { queryParams: { zor: s.size, seed: s.seed, rakip: s.rivals, zorluk: s.levels.join(',') } });
   }
 }

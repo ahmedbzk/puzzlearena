@@ -22,19 +22,20 @@
     </div>
 
     @if (tab() === 'login') {
-      <form (ngSubmit)="submitLogin()" #f="ngForm">
+      <form (ngSubmit)="submitLogin(loginInput.value, passwordInput.value)" #f="ngForm">
         <label>
           <span>{{ 'auth.loginField' | t }}</span>
-          <input name="login" [(ngModel)]="login.login" required autocomplete="username" autofocus />
+          <input #loginInput name="login" [(ngModel)]="login.login" required autocomplete="username" autofocus />
         </label>
         <label>
           <span>{{ 'auth.password' | t }}</span>
-          <input name="password" type="password" [(ngModel)]="login.password" required autocomplete="current-password" />
+          <input #passwordInput name="password" type="password" [(ngModel)]="login.password" required autocomplete="current-password" />
         </label>
         @if (error(); as e) {
           <p class="error">{{ e }}</p>
         }
-        <button class="primary" type="submit" [disabled]="busy() || f.invalid">
+        <!-- Not disabled by f.invalid: browser autofill fills the boxes without telling the form until the first click. -->
+        <button class="primary" type="submit" [disabled]="busy()">
           {{ (busy() ? 'auth.loggingIn' : 'auth.login') | t }}
         </button>
       </form>

@@ -120,6 +120,11 @@ export const BOT_LEVELS: BotLevelInfo[] = [
   { id: 'hard', icon: '🔥', name: 'Zor', color: '#fb923c', speed: 0.8 },
   { id: 'expert', icon: '💀', name: 'Usta', color: '#f43f5e', speed: 0.62 },
 ];
+/** Lobby difficulty per bot from a query param like "easy,hard,normal". */
+export function botSpeeds(param: string | null | undefined): number[] {
+  return (param ?? '').split(',').filter(Boolean).map((id) => botLevel(id).speed);
+}
+
 export function botLevel(id: string | null | undefined): BotLevelInfo {
   return BOT_LEVELS.find((l) => l.id === id) ?? BOT_LEVELS[1];
 }

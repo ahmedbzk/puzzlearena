@@ -125,6 +125,14 @@ export const CATALOG: CatalogItem[] = [
   { id: 'frame-neon', type: 'frame', name: 'Neon Çerçeve', description: 'Gece şehrinin ışıkları.', price: 280, gemPrice: 15, value: 'linear-gradient(135deg,#22d3ee,#a855f7)', rarity: 'epic' },
   { id: 'frame-rainbow', type: 'frame', name: 'Gökkuşağı Çerçeve', description: 'Bütün renkler senin için döner.', price: 500, gemPrice: 30, value: 'conic-gradient(#f43f5e,#f59e0b,#eab308,#22c55e,#06b6d4,#6366f1,#d946ef,#f43f5e)', rarity: 'legendary' },
 
+  // Animated frames (drawn on the client by AvatarComponent: value "fx:<id>").
+  { id: 'frame-fx-ice', type: 'frame', name: 'Buz Kristali', description: 'Hareketli: buz gibi parlar, kristaller ışıldar.', price: 400, value: 'fx:ice', rarity: 'rare' },
+  { id: 'frame-fx-toxic', type: 'frame', name: 'Zehirli Halka', description: 'Hareketli: yeşil kabarcıklar yükselir.', price: 450, value: 'fx:toxic', rarity: 'rare' },
+  { id: 'frame-fx-gold', type: 'frame', name: 'Parlayan Altın', description: 'Hareketli: dönen altın, parıldayan ışıltılar.', price: 600, gemPrice: 30, value: 'fx:gold', rarity: 'epic' },
+  { id: 'frame-fx-rainbow', type: 'frame', name: 'Gökkuşağı Girdabı', description: 'Hareketli: hızla dönen renkler.', price: 700, gemPrice: 35, value: 'fx:rainbow', rarity: 'epic' },
+  { id: 'frame-fx-fire', type: 'frame', name: 'Alev Çemberi', description: 'Hareketli: avatarının etrafında alevler yükselir.', price: 0, gemPrice: 90, value: 'fx:fire', rarity: 'legendary' },
+  { id: 'frame-fx-electric', type: 'frame', name: 'Yıldırım', description: 'Hareketli: şimşekler çakar.', price: 0, gemPrice: 80, value: 'fx:electric', rarity: 'legendary' },
+  { id: 'frame-fx-galaxy', type: 'frame', name: 'Galaksi Halkası', description: 'Hareketli: yıldızlar arasında döner.', price: 0, gemPrice: 100, value: 'fx:galaxy', rarity: 'legendary' },
   { id: 'frame-diamond', type: 'frame', name: 'Elmas Çerçeve', description: 'Premium: buz gibi parlayan elmas kenarlar.', price: 0, gemPrice: 80, value: 'conic-gradient(#e0f2fe,#67e8f9,#ffffff,#a5b4fc,#e0f2fe,#22d3ee,#e0f2fe)', rarity: 'legendary' },
 
   // Animated table themes (drawn on the client: src/app/shared/table-bg).

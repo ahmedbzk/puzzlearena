@@ -178,8 +178,10 @@
 
     @case ('queue') {
       <div class="party-screen">
+        <app-hud-corner />
         <app-party-bg [accent]="queueCard().color" />
-        <div class="party-card" [style.--c]="queueCard().color" [style.--g]="queueCard().gradient">
+        <div class="party-card compact" [style.--c]="queueCard().color" [style.--g]="queueCard().gradient">
+        <button class="pc-back" (click)="leave()" title="Aramayı bırak">‹</button>
           <div class="mode-strip" style="border-radius: 30px 30px 0 0">
             <span class="ms-big">{{ queueCard().icon }}</span>
             <span><strong>{{ queueCard().name }}</strong><span class="txt">{{ queueCard().text }}</span></span>
@@ -234,10 +236,11 @@
     @case ('lobby') {
       @if (room(); as r) {
         <div class="party-screen">
+          <app-hud-corner />
           <app-party-bg [accent]="partyCard().color" />
-          <button class="pc-back" (click)="leave()" title="Lobiden çık">‹</button>
 
-          <div class="party-card" [style.--c]="partyCard().color" [style.--g]="partyCard().gradient">
+          <div class="party-card compact" [style.--c]="partyCard().color" [style.--g]="partyCard().gradient">
+            <button class="pc-back" (click)="leave()" title="Lobiden çık">‹</button>
             <!-- Game type: tabs along the top of the card -->
             <nav class="mode-tabs">
               @for (m of partyTabs; track m.id) {
@@ -289,139 +292,123 @@
                       <button class="main" (click)="copyCode()">{{ copied() ? '✓ Kopyalandı' : '⧉ Kodu kopyala' }}</button>
                       <button (click)="copyInvite()">✉️ Davet mesajı</button>
                     </div>
+                    <h4 class="fr-title">👥 Arkadaşların</h4>
+                    <ul class="fr-list">
+                      @for (f of friends.list()?.friends ?? []; track f.id) {
+                        <li>
+                          <i class="dot" [class.on]="f.online"></i>
+                          <span class="fr-name">{{ f.username }}</span>
+                          <button class="fr-inv" [disabled]="!f.online || invited().has(f.id)" (click)="inviteFriend(f.id)">
+                            {{ invited().has(f.id) ? '✓ Davet edildi' : f.online ? 'Davet et' : 'Çevrimdışı' }}
+                          </button>
+                        </li>
+                      } @empty {
+                        <li class="fr-empty">Arkadaş listen boş. <a (click)="friends.show()">Arkadaş ekle</a></li>
+                      }
+                    </ul>
                   </div>
                 }
               </div>
             </header>
 
-            <!-- Players -->
-            <section class="pc-seats">
-              @for (p of r.participants; track p.id; let i = $index) {
-                <div class="seat filled" [class.me]="p.isMe" [style.--c]="p.color" [style.animation-delay.ms]="i * 60">
-                  @if (isHost() && p.id !== r.hostId) {
-                    <button class="seat-kick" (click)="kick(p)" [title]="p.isBot ? 'Botu çıkar' : 'Odadan çıkar'">✕</button>
-                  }
-                  @if (p.ready) {
-                    <span class="seat-ready">✓</span>
-                  }
-                  <span class="seat-avatar"><app-face [value]="p.avatar" /></span>
-                  <span class="seat-name">{{ p.name }}{{ p.isMe ? ' (sen)' : '' }}</span>
-                  @if (p.isBot) {
-                    @if (levelOf(p.botLevel); as lv) {
-                      <button
-                        class="lvl-chip"
-                        [class.click]="isHost()"
-                        [style.--lc]="lv.color"
-                        [disabled]="!isHost()"
-                        (click)="cycleBotLevel(p)"
-                        [title]="isHost() ? 'Zorluğu değiştir' : 'Bot zorluğu'"
-                      >🤖 {{ lv.icon }} {{ lv.name }}</button>
+            <!-- Players | Match settings -->
+            <div class="lb2">
+              <section class="lb2-panel">
+                <h3 class="lb2-title">👥 Oyuncular <small>{{ r.participants.length }}/{{ r.settings.maxPlayers }}</small></h3>
+                @for (p of r.participants; track p.id; let i = $index) {
+                  <div class="pl-row" [class.me]="p.isMe" [style.--c]="p.color" [style.animation-delay.ms]="i * 50">
+                    <app-avatar [emoji]="p.avatar" [frame]="p.frame" [size]="46" />
+                    <span class="pl-info">
+                      <b>{{ p.name }}{{ p.isMe ? ' (sen)' : '' }}</b>
+                      <small>{{ p.id === r.hostId ? '👑 Oda sahibi' : p.isBot ? '🤖 Bot' : p.away ? '📡 Bağlantı bekleniyor' : 'Oyuncu' }}</small>
+                    </span>
+                    @if (p.isBot) {
+                      <select class="lvl-select" [style.--lc]="levelOf(p.botLevel).color" [disabled]="!isHost()" [value]="p.botLevel ?? 'normal'" (change)="setBotLevelTo(p, $any($event.target).value)" title="Bot zorluğu">
+                        @for (l of botLevels; track l.id) {
+                          <option [value]="l.id" [selected]="l.id === (p.botLevel ?? 'normal')">{{ l.icon }} {{ l.name }}</option>
+                        }
+                      </select>
+                    } @else {
+                      <span class="pl-ready" [class.wait]="!p.ready">{{ p.ready ? '✓ Hazır' : 'Hazırlanıyor' }}</span>
                     }
-                  } @else {
-                    <span class="seat-sub">{{ p.id === r.hostId ? '👑 Oda sahibi' : p.away ? '📡 Bağlantı bekleniyor' : p.ready ? 'Hazır' : 'Hazırlanıyor…' }}</span>
-                  }
-                </div>
-              }
-              @for (_ of emptySlots(); track $index; let first = $first) {
-                <div class="seat empty">
-                  @if (first && isHost()) {
-                    <div class="seat-add">
-                      <button class="blue" (click)="toggle('invite')">＋👤 Davet et</button>
-                      @if (canAddBot()) {
-                        <button (click)="addBot()">＋🤖 {{ levelOf(newBotLevel()).name }} bot</button>
-                      }
-                    </div>
-                  } @else {
-                    <div class="seat-wait">
-                      <span class="seat-ghost">{{ r.settings.party === 'private' || hasBots() ? '👤' : '🔍' }}</span>
-                      {{ r.settings.party === 'private' || hasBots() ? 'Boş yer' : 'Rakip aranacak' }}
-                    </div>
-                  }
-                </div>
-              }
-            </section>
-            <p class="pc-note">{{ lobbyNote() }}</p>
-
-            <!-- Match settings -->
-            <h3 class="pc-settings-title">
-              ⚙️ Maç ayarları
-              @if (!isHost()) {
-                <small>Ayarları oda sahibi seçer</small>
-              }
-            </h3>
-            <section class="pc-settings">
-              <div class="opt" style="--oc: #3b82f6">
-                <span class="opt-icon">👥</span>
-                <div class="opt-body">
-                  <span class="opt-label">Oyuncu sayısı</span>
-                  <div class="choices">
-                    @for (n of playerChoices(); track n) {
-                      <button class="ch" [class.on]="r.settings.maxPlayers === n" [disabled]="!isHost() || n < r.participants.length" (click)="setPlayers(n)">{{ n }}</button>
+                    @if (isHost() && p.id !== r.hostId) {
+                      <button class="pl-kick" (click)="kick(p)" [title]="p.isBot ? 'Botu çıkar' : 'Odadan çıkar'">✕</button>
                     }
                   </div>
-                </div>
-              </div>
-
-              <div class="opt" style="--oc: #f59e0b">
-                <span class="opt-icon">🧩</span>
-                <div class="opt-body">
-                  <span class="opt-label">Parça sayısı @if (r.settings.party === 'royale') {<small>son turun boyu</small>}</span>
-                  <div class="choices">
-                    @for (m of pieceChoices(); track m.pieces) {
-                      <button class="ch" [class.on]="r.settings.mode === m.pieces" [disabled]="!isHost()" (click)="updateSettings({ mode: m.pieces })" [title]="m.hint">
-                        {{ m.pieces }} <small>{{ m.name }}</small>
-                      </button>
-                    }
+                }
+                @for (_ of emptySlots(); track $index) {
+                  <div class="pl-row empty">
+                    <span class="pl-ghost">{{ r.settings.party === 'private' || hasBots() ? '👤' : '🔍' }}</span>
+                    {{ r.settings.party === 'private' || hasBots() ? 'Boş yer · arkadaşını davet et' : 'Rakip aranacak' }}
                   </div>
-                </div>
-              </div>
-
-              <div class="opt" style="--oc: #10b981" [class.locked]="r.settings.party === 'ranked'">
-                <span class="opt-icon">🤖</span>
-                <div class="opt-body">
-                  <span class="opt-label">Bot ekle <small>{{ r.settings.party === 'ranked' ? 'Dereceli sadece gerçek oyuncularla' : 'zorluğu seç, ekle' }}</small></span>
-                  @if (r.settings.party !== 'ranked') {
-                    <div class="choices">
+                }
+                @if (canAddBot()) {
+                  <div class="pl-add">
+                    <span class="pl-add-label">🤖 Bot ekle</span>
+                    <select class="lvl-select" [style.--lc]="levelOf(newBotLevel()).color" [value]="newBotLevel()" (change)="newBotLevel.set($any($event.target).value)" title="Eklenecek botun zorluğu">
                       @for (l of botLevels; track l.id) {
-                        <button class="ch" [class.on]="newBotLevel() === l.id" [style.--cc]="l.color" [disabled]="!isHost()" (click)="newBotLevel.set(l.id)">{{ l.icon }} {{ l.name }}</button>
+                        <option [value]="l.id" [selected]="l.id === (newBotLevel())">{{ l.icon }} {{ l.name }}</option>
                       }
-                      <button class="ch add" [disabled]="!canAddBot()" (click)="addBot()">＋ Ekle</button>
-                    </div>
-                  }
-                </div>
-              </div>
-
-              <div class="opt" style="--oc: #8b5cf6">
-                <span class="opt-icon">📜</span>
-                <div class="opt-body">
-                  <span class="opt-label">Kurallar</span>
-                  <div class="choices">
-                    <button class="ch" [class.on]="r.settings.variant === 'classic'" [disabled]="!isHost()" (click)="updateSettings({ variant: 'classic' })">🧩 Klasik</button>
-                    <button class="ch" [class.on]="r.settings.variant === 'rotate'" [disabled]="!isHost() || r.settings.party === 'ranked'" (click)="updateSettings({ variant: 'rotate' })" title="Parçalar dönük gelir; sağ tık ya da R ile çevir">🔄 Dönen</button>
+                    </select>
+                    <button class="add-go" (click)="addBot()">＋ Ekle</button>
                   </div>
-                </div>
-              </div>
+                }
+                <p class="lb2-note">{{ lobbyNote() }}</p>
+              </section>
 
-              <div class="opt" style="--oc: #ef4444">
-                <span class="opt-icon">⚔️</span>
-                <div class="opt-body">
-                  <span class="opt-label">Sabotaj <small>6 enerjiyle Karıştır, Dondur, Sis</small></span>
-                  @if (r.settings.party === 'private') {
+              <section class="lb2-panel">
+                <h3 class="lb2-title">
+                  ⚙️ Maç ayarları
+                  @if (!isHost()) {
+                    <small>Oda sahibi seçer</small>
+                  }
+                </h3>
+                @if (playerChoices().length > 1) {
+                  <div class="st-row" style="--oc: #3b82f6">
+                    <span class="st-ico">👥</span>
+                    <span class="st-label">Oyuncu sayısı</span>
+                    <div class="choices">
+                      @for (n of playerChoices(); track n) {
+                        <button class="ch" [class.on]="r.settings.maxPlayers === n" [disabled]="!isHost() || n < r.participants.length" (click)="setPlayers(n)">{{ n }}</button>
+                      }
+                    </div>
+                  </div>
+                }
+                @if (pieceChoices().length) {
+                  <div class="st-row" style="--oc: #f59e0b">
+                    <span class="st-ico">🧩</span>
+                    <span class="st-label">Parça sayısı @if (r.settings.party === 'royale') {<small>son turun boyu</small>}</span>
+                    <div class="choices">
+                      @for (m of pieceChoices(); track m.pieces) {
+                        <button class="ch" [class.on]="r.settings.mode === m.pieces" [disabled]="!isHost()" (click)="updateSettings({ mode: m.pieces })" [title]="m.hint">
+                          {{ m.pieces }} <small>{{ m.name }}</small>
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+                @if (r.settings.party !== 'ranked') {
+                  <div class="st-row" style="--oc: #8b5cf6">
+                    <span class="st-ico">📜</span>
+                    <span class="st-label">Kurallar</span>
+                    <div class="choices">
+                      <button class="ch" [class.on]="r.settings.variant === 'classic'" [disabled]="!isHost()" (click)="updateSettings({ variant: 'classic' })">🧩 Klasik</button>
+                      <button class="ch" [class.on]="r.settings.variant === 'rotate'" [disabled]="!isHost()" (click)="updateSettings({ variant: 'rotate' })" title="Parçalar dönük gelir; sağ tık ya da R ile çevir">🔄 Dönen</button>
+                    </div>
+                  </div>
+                }
+                @if (r.settings.party === 'private') {
+                  <div class="st-row" style="--oc: #ef4444">
+                    <span class="st-ico">⚔️</span>
+                    <span class="st-label">Sabotaj <small>Karıştır · Dondur · Sis</small></span>
                     <div class="choices">
                       <button class="ch" [class.on]="!r.settings.sabotage" [disabled]="!isHost()" (click)="updateSettings({ sabotage: false })">Kapalı</button>
                       <button class="ch" [class.on]="r.settings.sabotage" [disabled]="!isHost()" (click)="updateSettings({ sabotage: true })">⚡ Açık</button>
                     </div>
-                  } @else {
-                    <span class="fixed-val">{{ r.settings.sabotage ? '⚡ Bu modda hep açık' : 'Bu modda kapalı' }}</span>
-                  }
-                </div>
-              </div>
-
-              <div class="opt" style="--oc: #ec4899">
-                <span class="opt-icon">🖼️</span>
-                <div class="opt-body">
-                  <span class="opt-label">Resim <small>{{ r.settings.picture === 'random' ? 'Rastgele' : pictureName(r.settings.picture) }}</small></span>
-                  @if (r.settings.party === 'private') {
+                  </div>
+                  <div class="st-row tall" style="--oc: #ec4899">
+                    <span class="st-ico">🖼️</span>
+                    <span class="st-label">Resim <small>{{ r.settings.picture === 'random' ? 'Rastgele' : pictureName(r.settings.picture) }}</small></span>
                     <div class="choices">
                       <button class="ch pic" [class.on]="r.settings.picture === 'random'" [disabled]="!isHost()" (click)="updateSettings({ picture: 'random' })" title="Rastgele">🎲</button>
                       @for (t of pictureThumbs(); track t.id) {
@@ -430,13 +417,17 @@
                         </button>
                       }
                     </div>
-                  } @else {
-                    <span class="fixed-val">🎲 Her maçta rastgele</span>
-                  }
-                </div>
-              </div>
-            </section>
-
+                  </div>
+                }
+                @if (r.settings.party === 'duel') {
+                  <div class="st-row" style="--oc: #ef4444">
+                    <span class="st-ico">⚔️</span>
+                    <span class="st-label">Sabotaj</span>
+                    <span class="st-fixed">⚡ Düelloda hep açık: 6 enerjiyle saldır</span>
+                  </div>
+                }
+              </section>
+            </div>
             <footer class="pc-foot">
               <div class="count-box">
                 <span class="ico">👥</span>
@@ -453,7 +444,12 @@
                   <span class="sub">✓ {{ readyCount() }}/{{ r.participants.length }} hazır</span>
                 </button>
               }
-              <p class="foot-msg">{{ isHost() ? 'Herkes hazır olunca başlatabilirsin.' : 'Oda sahibi herkes hazır olunca başlatır.' }}</p>
+              <p class="foot-msg">
+                {{ isHost() ? 'Herkes hazır olunca başlatabilirsin.' : 'Oda sahibi herkes hazır olunca başlatır.' }}
+                <span class="energy-line" [class.empty]="!energyLeft()">
+                  {{ energyLeft() ? '⚡ Maç 1 enerji harcar (' + energyLeft() + ' kaldı)' : '⚡ Enerjin yok: maç antrenman olur' }}
+                </span>
+              </p>
             </footer>
           </div>
         </div>
@@ -525,8 +521,12 @@
 
             <div class="save">
               @if (res.me; as me) {
-                <span class="xp">+{{ me.xpGained }} XP</span>
-                <span class="coin">+{{ me.coinsGained }} 🪙</span>
+                @if (me.practice) {
+                  <span class="muted">🎯 Antrenman maçı: enerjin yoktu, XP ve altın verilmedi.</span>
+                } @else {
+                  <span class="xp">+{{ me.xpGained }} XP</span>
+                  <span class="coin">+{{ me.coinsGained }} 🪙</span>
+                }
                 @if (me.ratingChange !== null) {
                   <span class="rating" [class.up]="me.ratingChange >= 0" [class.down]="me.ratingChange < 0">
                     {{ me.ratingChange >= 0 ? '▲ +' : '▼ ' }}{{ me.ratingChange }} Puzzle ligi → {{ me.ratingAfter }}

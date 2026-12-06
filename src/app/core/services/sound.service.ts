@@ -1,13 +1,16 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, effect, signal } from '@angular/core';
 
 export interface AudioPrefs {
   masterVolume: number;
   sfxVolume: number;
   uiVolume: number;
+  musicVolume: number;
   muted: boolean;
 }
 
-const DEFAULTS: AudioPrefs = { masterVolume: 80, sfxVolume: 80, uiVolume: 60, muted: false };
+export type MusicTrack = 'menu' | 'match';
+
+const DEFAULTS: AudioPrefs = { masterVolume: 80, sfxVolume: 80, uiVolume: 60, musicVolume: 45, muted: false };
 const STORAGE_KEY = 'pa.audio';
 
 /**
@@ -20,6 +23,14 @@ export class SoundService {
   readonly prefs = signal<AudioPrefs>(readPrefs());
   readonly muted = computed(() => this.prefs().muted);
   private ctx?: AudioContext;
+
+  constructor() {
+    // Music follows the volume sliders live.
+    effect(() => {
+      const p = this.prefs();
+      this.applyMusicLevel(p);
+    });
+  }
 
   update(patch: Partial<AudioPrefs>): void {
     this.prefs.update((p) => ({ ...p, ...patch }));
@@ -55,8 +66,25 @@ export class SoundService {
     this.tone('sfx', final ? 1040 : 520, final ? 0.35 : 0.15, 'square', 0.06);
   }
 
+  /** Victory fanfare: "ta-ta-ta-taaa", a big major chord, then a sparkle on top. */
   win(): void {
-    [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone('sfx', f, 0.35, 'triangle', 0.09, i * 0.09));
+    // Brass-like pickup: three quick G's into a held C (square + triangle layered).
+    const fanfare: [number, number, number][] = [
+      [392, 0, 0.12],
+      [392, 0.14, 0.12],
+      [392, 0.28, 0.12],
+      [523, 0.42, 0.55],
+    ];
+    for (const [f, at, len] of fanfare) {
+      this.tone('sfx', f, len, 'square', 0.035, at);
+      this.tone('sfx', f * 2, len, 'triangle', 0.06, at);
+    }
+    // Held C major chord with a low root underneath.
+    for (const f of [262, 523, 659, 784, 1046]) this.tone('sfx', f, 1.4, 'triangle', f < 300 ? 0.08 : 0.055, 0.9);
+    this.tone('sfx', 131, 1.2, 'sine', 0.09, 0.9);
+    // Sparkles rising over the chord.
+    [1568, 2093, 1760, 2637, 2349, 3136].forEach((f, i) => this.tone('sfx', f, 0.22, 'sine', 0.035, 1.0 + i * 0.11));
+    this.click('sfx', 0.25);
   }
 
   lose(): void {
@@ -90,9 +118,158 @@ export class SoundService {
   }
 
   /** Short preview so the player hears the new volume while dragging a slider. */
-  preview(channel: 'sfx' | 'ui'): void {
+  preview(channel: 'sfx' | 'ui' | 'music'): void {
     if (channel === 'ui') this.ui();
-    else this.join();
+    else if (channel === 'sfx') this.join();
+    // music: it is already playing at the new level
+  }
+
+  // ------------------------------------------------------------ music (generated, no audio files)
+
+  private track: MusicTrack | null = null;
+  private wantedTrack: MusicTrack | null = null;
+  private musicBus?: GainNode;
+  private musicTimer?: ReturnType<typeof setInterval>;
+  private step = 0;
+  private nextStepAt = 0;
+  private unlocked = false;
+
+  /** Chooses the background music (null = silence). Starts once the browser allows audio. */
+  music(track: MusicTrack | null): void {
+    this.wantedTrack = track;
+    if (this.unlocked) this.startTrack(track);
+  }
+
+  /** Browsers only allow audio after a click/tap: call this from the first one. */
+  unlock(): void {
+    if (this.unlocked) return;
+    this.unlocked = true;
+    this.startTrack(this.wantedTrack);
+  }
+
+  private musicLevel(p: AudioPrefs): number {
+    if (p.muted) return 0;
+    const v = (p.masterVolume / 100) * (p.musicVolume / 100);
+    return v * v * 0.55;
+  }
+
+  private applyMusicLevel(p: AudioPrefs): void {
+    if (this.musicBus && this.ctx) this.musicBus.gain.setTargetAtTime(this.musicLevel(p), this.ctx.currentTime, 0.15);
+  }
+
+  private startTrack(track: MusicTrack | null): void {
+    if (track === this.track) return;
+    this.track = track;
+    clearInterval(this.musicTimer);
+    if (!track) {
+      this.fadeOutBus();
+      return;
+    }
+    if (!this.ctx) {
+      try {
+        this.ctx = new AudioContext();
+      } catch {
+        return;
+      }
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    this.fadeOutBus();
+    const bus = this.ctx.createGain();
+    bus.gain.value = 0;
+    bus.connect(this.ctx.destination);
+    bus.gain.setTargetAtTime(this.musicLevel(this.prefs()), this.ctx.currentTime, 0.8);
+    this.musicBus = bus;
+    this.step = 0;
+    this.nextStepAt = this.ctx.currentTime + 0.1;
+    // Look-ahead scheduler: queue notes a little ahead of the clock.
+    this.musicTimer = setInterval(() => this.schedule(), 60);
+  }
+
+  private fadeOutBus(): void {
+    const old = this.musicBus;
+    if (!old || !this.ctx) return;
+    old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3);
+    setTimeout(() => old.disconnect(), 1500);
+    this.musicBus = undefined;
+  }
+
+  private schedule(): void {
+    const ctx = this.ctx;
+    const track = this.track;
+    if (!ctx || !track || !this.musicBus) return;
+    if (this.musicLevel(this.prefs()) <= 0) {
+      this.nextStepAt = ctx.currentTime + 0.1;
+      return;
+    }
+    const song = SONGS[track];
+    const stepDur = 60 / song.bpm / 4;
+    while (this.nextStepAt < ctx.currentTime + 0.25) {
+      this.playStep(song, this.step, this.nextStepAt, stepDur);
+      this.step++;
+      this.nextStepAt += stepDur;
+    }
+  }
+
+  private playStep(song: Song, step: number, t: number, stepDur: number): void {
+    const bar = Math.floor(step / 16) % song.chords.length;
+    const s = step % 16;
+    const chord = song.chords[bar];
+    if (s === 0) for (const n of chord) this.note(n, t, stepDur * 16, 'triangle', 0.05, 0.5);
+    if (song.arp[s] !== null) {
+      const idx = song.arp[s]!;
+      const n = chord[idx % chord.length] + 12 * (1 + Math.floor(idx / chord.length));
+      this.note(n, t, stepDur * 1.8, 'sine', 0.075, 0.005);
+    }
+    if (song.bass[s]) this.note(chord[0] - 12 * song.bass[s]!, t, stepDur * 3, 'sine', 0.16, 0.01);
+    if (song.kick[s]) this.kick(t);
+    if (song.hat[s]) this.hat(t, song.hat[s]!);
+  }
+
+  private note(midi: number, t: number, dur: number, type: OscillatorType, vol: number, attack: number): void {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(this.musicBus!);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
+  private kick(t: number): void {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.frequency.setValueAtTime(130, t);
+    osc.frequency.exponentialRampToValueAtTime(45, t + 0.14);
+    g.gain.setValueAtTime(0.32, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    osc.connect(g).connect(this.musicBus!);
+    osc.start(t);
+    osc.stop(t + 0.22);
+  }
+
+  private hatBuffer?: AudioBuffer;
+  private hat(t: number, vol: number): void {
+    const ctx = this.ctx!;
+    if (!this.hatBuffer) {
+      const len = Math.floor(ctx.sampleRate * 0.05);
+      this.hatBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = this.hatBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 4;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = this.hatBuffer;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 7000;
+    const g = ctx.createGain();
+    g.gain.value = 0.05 * vol;
+    src.connect(hp).connect(g).connect(this.musicBus!);
+    src.start(t);
   }
 
   // ------------------------------------------------------------ engine
@@ -159,3 +336,50 @@ function readPrefs(): AudioPrefs {
     return DEFAULTS;
   }
 }
+
+// ------------------------------------------------------------ songs
+
+interface Song {
+  bpm: number;
+  /** One chord (MIDI notes) per bar. */
+  chords: number[][];
+  /** Per 16th step: index into the chord (above the pad), or null. */
+  arp: (number | null)[];
+  /** Per step: bass octaves below the root (1 or 2), or null. */
+  bass: (number | null)[];
+  kick: (boolean | null)[];
+  /** Per step: hi-hat loudness (0..1), or null. */
+  hat: (number | null)[];
+}
+
+const _ = null;
+const SONGS: Record<MusicTrack, Song> = {
+  // Calm, warm loop for the menus: C – Am – F – G.
+  menu: {
+    bpm: 88,
+    chords: [
+      [60, 64, 67],
+      [57, 60, 64],
+      [53, 57, 60],
+      [55, 59, 62],
+    ],
+    arp: [0, _, 1, _, 2, _, 3, _, 2, _, 1, _, 2, _, 4, _],
+    bass: [2, _, _, _, _, _, _, _, 2, _, _, _, _, _, 1, _],
+    kick: [_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _],
+    hat: [_, _, 0.5, _, _, _, 0.5, _, _, _, 0.5, _, _, _, 0.5, _],
+  },
+  // Driving loop for matches: Am – F – C – G.
+  match: {
+    bpm: 116,
+    chords: [
+      [57, 60, 64],
+      [53, 57, 60],
+      [60, 64, 67],
+      [55, 59, 62],
+    ],
+    arp: [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 4, 3, 2, 1, 2, 3],
+    bass: [2, _, _, 2, _, _, 2, _, 2, _, _, 2, _, _, 1, _],
+    kick: [true, _, _, _, true, _, _, _, true, _, _, _, true, _, _, _],
+    hat: [_, _, 0.8, _, _, _, 0.8, 0.4, _, _, 0.8, _, _, _, 0.8, 0.4],
+  },
+};

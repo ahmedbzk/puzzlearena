@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { GAMES, START_RATING, UNRANKED_REQUIRED, levelInfo, tierFor } from './progression';
+import { energyView } from './energy';
 
 @Injectable()
 export class UsersService {
@@ -74,6 +75,7 @@ export class UsersService {
       table: table ? { id: table.id, value: table.value } : null,
       coins: user.coins,
       gems: user.gems,
+      energy: energyView({ energy: user.energy, at: user.energyAt, day: user.energyDay }, new Date()),
       ...levelInfo(user.xp),
       games,
       steamLinked: !!user.steamId,

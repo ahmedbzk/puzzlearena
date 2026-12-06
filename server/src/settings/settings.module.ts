@@ -9,11 +9,12 @@ export class UpdateSettingsDto {
   @IsOptional() @IsInt() @Min(0) @Max(100) masterVolume?: number;
   @IsOptional() @IsInt() @Min(0) @Max(100) sfxVolume?: number;
   @IsOptional() @IsInt() @Min(0) @Max(100) uiVolume?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(100) musicVolume?: number;
   @IsOptional() @IsBoolean() muted?: boolean;
   @IsOptional() @IsIn(LANGUAGES) language?: string;
 }
 
-const DEFAULTS = { masterVolume: 80, sfxVolume: 80, uiVolume: 60, muted: false, language: 'tr' };
+const DEFAULTS = { masterVolume: 80, sfxVolume: 80, uiVolume: 60, musicVolume: 45, muted: false, language: 'tr' };
 
 /** Player preferences stored on the server so they follow the account. */
 @Injectable()
@@ -36,7 +37,7 @@ export class SettingsService {
 }
 
 function pick(s: typeof DEFAULTS) {
-  return { masterVolume: s.masterVolume, sfxVolume: s.sfxVolume, uiVolume: s.uiVolume, muted: s.muted, language: s.language };
+  return { masterVolume: s.masterVolume, sfxVolume: s.sfxVolume, uiVolume: s.uiVolume, musicVolume: s.musicVolume, muted: s.muted, language: s.language };
 }
 
 @Controller('settings')

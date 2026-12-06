@@ -36,6 +36,7 @@ SELECT
   u.xp,
   u.coins                                                     AS altin,
   u.gems                                                      AS elmas,
+  u.energy                                                    AS enerji,
   IFNULL((SELECT r.rating FROM user_ratings r WHERE r.user_id = u.id AND r.game_type = 'jigsaw'), 1000) AS puzzle_lig,
   IFNULL((SELECT r.rating FROM user_ratings r WHERE r.user_id = u.id AND r.game_type = 'sudoku'), 1000) AS sudoku_lig,
   IFNULL((SELECT r.rating FROM user_ratings r WHERE r.user_id = u.id AND r.game_type = 'memory'), 1000) AS hafiza_lig,
@@ -100,6 +101,8 @@ SELECT
     WHEN 'season_reward' THEN 'Sezon bileti ödülü'
     WHEN 'season_end' THEN 'Sezon sonu lig ödülü'
     WHEN 'gem_exchange' THEN 'Elmasla altın alma'
+    WHEN 'energy_purchase' THEN 'Enerji satın alma'
+    WHEN 'daily_challenge' THEN 'Günün Oyunu ödülü'
     ELSE t.reason END                                         AS islem,
   t.amount                                                    AS miktar,
   t.balance_after                                             AS bakiye,
@@ -118,7 +121,9 @@ SELECT
     WHEN 'gem_purchase' THEN 'Elmas satın alma'
     WHEN 'item_purchase' THEN 'Marketten eşya'
     WHEN 'gold_exchange' THEN 'Elmasla altın alma'
+    WHEN 'energy_purchase' THEN 'Enerji satın alma'
     WHEN 'admin' THEN 'Yönetici'
+    WHEN 'daily_challenge' THEN 'Günün Oyunu ödülü'
     ELSE t.reason END                                         AS islem,
   t.amount                                                    AS miktar,
   t.balance_after                                             AS bakiye,
@@ -206,3 +211,24 @@ SELECT
 FROM rush_results r
 JOIN users u ON u.id = r.user_id
 ORDER BY r.score DESC, r.pieces DESC;
+-- ;;
+CREATE OR REPLACE VIEW v_gunun_oyunu AS
+SELECT
+  r.day                                                       AS gun,
+  CASE r.game_type WHEN 'jigsaw' THEN 'Puzzle' WHEN 'sudoku' THEN 'Sudoku' WHEN 'memory' THEN 'Hafıza Kartları' ELSE r.game_type END AS oyun,
+  u.username                                                  AS kullanici_adi,
+  CASE WHEN r.time_ms IS NULL THEN NULL
+    ELSE (SELECT COUNT(*) + 1 FROM daily_challenge_runs b
+          WHERE b.day = r.day AND b.time_ms IS NOT NULL AND b.time_ms < r.time_ms) END AS sira,
+  CASE WHEN r.time_ms IS NULL THEN 'Bitirmedi'
+    ELSE CONCAT(FLOOR(r.time_ms / 60000), ':', LPAD(FLOOR(MOD(r.time_ms, 60000) / 1000), 2, '0'), '.', FLOOR(MOD(r.time_ms, 1000) / 100)) END AS sure,
+  r.mistakes                                                  AS hata,
+  r.finish_coins                                              AS bitirme_altini,
+  r.reward_coins                                              AS sira_odulu_altin,
+  r.reward_gems                                               AS sira_odulu_elmas,
+  CASE WHEN r.claimed_at IS NULL THEN 'Hayır' ELSE 'Evet' END AS odul_alindi,
+  DATE_FORMAT(CONVERT_TZ(r.started_at, '+00:00', '+03:00'), '%d.%m.%Y %H:%i:%s') AS baslangic_tr,
+  DATE_FORMAT(CONVERT_TZ(r.finished_at, '+00:00', '+03:00'), '%d.%m.%Y %H:%i:%s') AS bitis_tr
+FROM daily_challenge_runs r
+JOIN users u ON u.id = r.user_id
+ORDER BY r.day DESC, r.time_ms IS NULL, r.time_ms;

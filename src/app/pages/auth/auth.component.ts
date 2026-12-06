@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { errorMessage } from '../../core/api/api.service';
 import { AuthService } from '../../core/services/auth.service';
-import { TranslatePipe } from '../../core/i18n/i18n.service';
+import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 
 @Component({
   selector: 'app-auth',
@@ -41,8 +41,19 @@ export class AuthComponent {
     this.error.set(null);
   }
 
-  submitLogin(): void {
-    this.run(this.auth.login(this.login.login, this.login.password));
+  /**
+   * Reads the boxes directly too: a browser-autofilled username/password is in the input
+   * but not yet in the form model until the user interacts with the page.
+   */
+  submitLogin(loginValue = '', passwordValue = ''): void {
+    const login = (this.login.login || loginValue).trim();
+    const password = this.login.password || passwordValue;
+    if (!login || !password) {
+      this.error.set(translate('auth.fillBoth'));
+      return;
+    }
+    this.login = { login, password };
+    this.run(this.auth.login(login, password));
   }
 
   submitRegister(): void {

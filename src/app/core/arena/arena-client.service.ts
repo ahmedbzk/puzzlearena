@@ -112,6 +112,8 @@ export interface PlayerOutcome {
   tierChanged: { from: string; to: string } | null;
   levelUp: number | null;
   personalBest: boolean;
+  /** No energy left: counted, but no XP or gold. */
+  practice?: boolean;
 }
 
 export interface MatchEnd {

@@ -29,6 +29,11 @@
           <strong>{{ m.name }}</strong>
           <span class="t-chip" [class.off]="!m.online"><i></i>{{ m.online ? 'Online' : 'Çevrimdışı' }}</span>
           <small>{{ m.text }}</small>
+          <span class="t-tags">
+            @for (t of m.tags; track t) {
+              <span class="t-tag">{{ t }}</span>
+            }
+          </span>
           @if (m.id === 'ranked' && rankedLocked()) {
             <span class="t-lock">
               🔒 {{ rankedPlayed() }}/{{ rankedRequired() }} maç
@@ -65,10 +70,10 @@
 } @else {
   <!-- ============================================================ step 2: local lobby (bots, daily, rush) -->
   <div class="party-screen">
-    <app-party-bg [accent]="card().color" />
-    <button class="pc-back" (click)="backToModes()" title="Oyun türleri (Esc)">‹</button>
+    <app-party-bg [accent]="card().color" theme="jigsaw" />
 
-    <div class="party-card" [style.--c]="card().color" [style.--g]="card().gradient">
+    <div class="party-card compact" [style.--c]="card().color" [style.--g]="card().gradient">
+        <button class="pc-back" (click)="backToModes()" title="Oyun türleri (Esc)">‹</button>
       <!-- Game type: tabs along the top of the card (online ones turn the lobby into a room) -->
       <nav class="mode-tabs">
         @for (m of tabModes; track m.id; let i = $index) {
@@ -107,64 +112,55 @@
         </div>
       </header>
 
-      <!-- Players -->
-      <section class="pc-seats">
-        @for (s of seats(); track s.key; let i = $index) {
-          @switch (s.kind) {
-            @case ('me') {
-              <div class="seat filled me" style="--c: #7c5cff">
-                <span class="seat-ready">✓</span>
-                <span class="seat-avatar"><app-face [value]="auth.user()?.avatar" /></span>
-                <span class="seat-name">{{ auth.user()?.username }}</span>
-                <span class="seat-sub">👑 Sen · Seviye {{ auth.user()?.level }}</span>
-              </div>
-            }
-            @case ('bot') {
-              <div class="seat filled" [style.--c]="s.color" [style.animation-delay.ms]="i * 60">
-                @if (players() > 2) {
-                  <button class="seat-kick" (click)="stepPlayers(-1)" title="Botu çıkar">✕</button>
-                }
-                <span class="seat-ready">✓</span>
-                <span class="seat-avatar"><app-face [value]="s.avatar" /></span>
-                <span class="seat-name">{{ s.name }}</span>
-                <button class="lvl-chip click" [style.--lc]="level().color" (click)="cycleLevel()" title="Zorluğu değiştir">🤖 {{ level().icon }} {{ level().name }}</button>
-              </div>
-            }
-            @default {
-              <div class="seat empty" [style.animation-delay.ms]="i * 60">
-                <div class="seat-add">
-                  <button (click)="stepPlayers(1)">＋🤖 {{ level().name }} bot</button>
-                  <button class="blue" (click)="switchMode('private')">＋👤 Arkadaş</button>
+      <!-- Players | Match settings -->
+      <div class="lb2">
+        <section class="lb2-panel">
+          <h3 class="lb2-title">👥 Oyuncular <small>{{ seatsFilled() }}/{{ playMode() === 'bots' ? 4 : 1 }}</small></h3>
+          @for (s of seats(); track s.key; let i = $index) {
+            @switch (s.kind) {
+              @case ('me') {
+                <div class="pl-row me" style="--c: #7c5cff">
+                  <app-avatar [emoji]="auth.user()?.avatar" [frame]="auth.user()?.frame?.value" [size]="46" />
+                  <span class="pl-info"><b>{{ auth.user()?.username }} (sen)</b><small>👑 Seviye {{ auth.user()?.level }}</small></span>
+                  <span class="pl-ready">✓ Hazır</span>
                 </div>
-              </div>
+              }
+              @case ('bot') {
+                <div class="pl-row" [style.--c]="s.color" [style.animation-delay.ms]="i * 50">
+                  <app-avatar [emoji]="s.avatar" [frame]="look(s.name).frame" [size]="46" />
+                  <span class="pl-info"><b>{{ s.name }}</b><small>🤖 Bot</small></span>
+                  <select class="lvl-select" [style.--lc]="levelInfo(levels()[i - 1]).color" [value]="levels()[i - 1]" (change)="setLevel(i - 1, $any($event.target).value)" title="Bot zorluğu">
+                    @for (l of botLevels; track l.id) {
+                      <option [value]="l.id" [selected]="l.id === (levels()[i - 1])">{{ l.icon }} {{ l.name }}</option>
+                    }
+                  </select>
+                  @if (players() > 2) {
+                    <button class="pl-kick" (click)="removeBot(i - 1)" title="Botu çıkar">✕</button>
+                  }
+                </div>
+              }
             }
           }
-        }
-      </section>
-      <p class="pc-note">{{ seatsNote() }}</p>
-
-      <!-- Match settings -->
-      <h3 class="pc-settings-title">⚙️ Maç ayarları</h3>
-      <section class="pc-settings">
-        @if (playerOptions().length) {
-          <div class="opt" style="--oc: #3b82f6">
-            <span class="opt-icon">👥</span>
-            <div class="opt-body">
-              <span class="opt-label">Oyuncu sayısı</span>
-              <div class="choices">
-                @for (n of playerOptions(); track n) {
-                  <button class="ch" [class.on]="players() === n" (click)="players.set(n)">{{ n }}</button>
+          @if (playMode() === 'bots' && players() < 4) {
+            <div class="pl-add">
+              <span class="pl-add-label">🤖 Bot ekle</span>
+              <select class="lvl-select" [style.--lc]="levelInfo(newBotLevel()).color" [value]="newBotLevel()" (change)="newBotLevel.set($any($event.target).value)" title="Eklenecek botun zorluğu">
+                @for (l of botLevels; track l.id) {
+                  <option [value]="l.id" [selected]="l.id === (newBotLevel())">{{ l.icon }} {{ l.name }}</option>
                 }
-              </div>
+              </select>
+              <button class="add-go" (click)="addBot()">＋ Ekle</button>
             </div>
-          </div>
-        }
+          }
+          <p class="lb2-note">{{ seatsNote() }}</p>
+        </section>
 
-        <div class="opt" style="--oc: #f59e0b" [class.wide]="!sizes().length && !playerOptions().length">
-          <span class="opt-icon">{{ playMode() === 'rush' ? '⏱️' : '🧩' }}</span>
-          <div class="opt-body">
-            @if (sizes().length) {
-              <span class="opt-label">Parça sayısı</span>
+        <section class="lb2-panel">
+          <h3 class="lb2-title">⚙️ Maç ayarları</h3>
+          @if (sizes().length) {
+            <div class="st-row" style="--oc: #f59e0b">
+              <span class="st-ico">🧩</span>
+              <span class="st-label">Parça sayısı</span>
               <div class="choices">
                 @for (m of sizes(); track m.pieces) {
                   <button class="ch" [class.on]="selectedMode().pieces === m.pieces" (click)="selectMode(m)" [title]="m.hint">
@@ -172,48 +168,34 @@
                   </button>
                 }
               </div>
-            } @else if (playMode() === 'daily') {
-              <span class="opt-label">Parça sayısı <small>herkese aynı</small></span>
-              <span class="fixed-val">🧩 {{ daily()?.pieceCount ?? '…' }} parça (bugünün bulmacası)</span>
-            } @else {
-              <span class="opt-label">Süre <small>bulmacalar giderek büyür</small></span>
-              <span class="fixed-val">⏱️ 3 dakika · 9 → 48 parça</span>
-            }
-          </div>
-        </div>
-
-        @if (playMode() === 'bots') {
-          <div class="opt" style="--oc: #10b981">
-            <span class="opt-icon">🤖</span>
-            <div class="opt-body">
-              <span class="opt-label">Bot zorluğu <small>tüm botlar</small></span>
-              <div class="choices">
-                @for (l of botLevels; track l.id) {
-                  <button class="ch" [class.on]="botLevel() === l.id" [style.--cc]="l.color" (click)="botLevel.set(l.id)">{{ l.icon }} {{ l.name }}</button>
-                }
-              </div>
             </div>
-          </div>
-        }
-
-        @if (showVariant()) {
-          <div class="opt" style="--oc: #8b5cf6">
-            <span class="opt-icon">📜</span>
-            <div class="opt-body">
-              <span class="opt-label">Kurallar</span>
+          } @else if (playMode() === 'daily') {
+            <div class="st-row" style="--oc: #f59e0b">
+              <span class="st-ico">🧩</span>
+              <span class="st-label">Parça sayısı <small>herkese aynı</small></span>
+              <span class="st-fixed">{{ daily()?.pieceCount ?? '…' }} parça · bugünün bulmacası</span>
+            </div>
+          } @else if (playMode() === 'rush') {
+            <div class="st-row" style="--oc: #fb923c">
+              <span class="st-ico">⏱️</span>
+              <span class="st-label">Süre</span>
+              <span class="st-fixed">3 dakika · 9 → 48 parça</span>
+            </div>
+          }
+          @if (showVariant()) {
+            <div class="st-row" style="--oc: #8b5cf6">
+              <span class="st-ico">📜</span>
+              <span class="st-label">Kurallar</span>
               <div class="choices">
                 <button class="ch" [class.on]="variant() === 'classic'" (click)="variant.set('classic')">🧩 Klasik</button>
                 <button class="ch" [class.on]="variant() === 'rotate'" (click)="variant.set('rotate')" title="Parçalar dönük gelir; sağ tık ya da R ile çevir">🔄 Dönen</button>
               </div>
             </div>
-          </div>
-        }
-
-        @if (showPictures()) {
-          <div class="opt wide" style="--oc: #ec4899">
-            <span class="opt-icon">🖼️</span>
-            <div class="opt-body">
-              <span class="opt-label">Resim <small>{{ pictureLabel() }}</small> <button class="mini-link" (click)="shufflePreviews()">🎲 yenile</button></span>
+          }
+          @if (showPictures()) {
+            <div class="st-row tall" style="--oc: #ec4899">
+              <span class="st-ico">🖼️</span>
+              <span class="st-label">Resim <small>{{ pictureLabel() }}</small> <button class="mini-link" (click)="shufflePreviews()">🎲 yenile</button></span>
               <div class="choices">
                 @for (t of themes(); track t.id) {
                   <button class="ch pic" [class.on]="selectedPicture() === t.id" (click)="pickPicture(t.id)" [title]="t.name">
@@ -229,51 +211,45 @@
                   }
                 </label>
               </div>
-              @if (fileError()) {
-                <p class="file-error">{{ fileError() }}</p>
-              }
             </div>
-          </div>
-        }
-
-        @switch (playMode()) {
-          @case ('daily') {
-            @if (daily(); as d) {
-              <div class="opt wide" style="--oc: #34d399">
-                <span class="opt-icon">📅</span>
-                <div class="opt-body board-card">
-                  <span class="opt-label">{{ d.day }} · {{ d.total }} oyuncu çözdü</span>
-                  <ol>
+            @if (fileError()) {
+              <p class="file-error">{{ fileError() }}</p>
+            }
+          }
+          @switch (playMode()) {
+            @case ('daily') {
+              @if (daily(); as d) {
+                <div class="st-row tall" style="--oc: #34d399">
+                  <span class="st-ico">📅</span>
+                  <span class="st-label">Bugün <small>{{ d.total }} oyuncu çözdü</small></span>
+                  <ol class="st-board">
                     @for (r of d.rows; track r.userId) {
-                      <li><span>{{ r.position }}.</span> <app-face [value]="r.avatar" /> {{ r.username }} <b>{{ format(r.timeMs) }}</b></li>
+                      <li><span>{{ r.position }}.</span> {{ r.username }} <b>{{ format(r.timeMs) }}</b></li>
                     } @empty {
-                      <li class="muted">Bugün henüz kimse çözmedi. İlk sen ol!</li>
+                      <li>Henüz kimse çözmedi. İlk sen ol!</li>
                     }
                   </ol>
                 </div>
-              </div>
+              }
             }
-          }
-          @case ('rush') {
-            @if (rush(); as r) {
-              <div class="opt wide" style="--oc: #fb923c">
-                <span class="opt-icon">🏅</span>
-                <div class="opt-body board-card">
-                  <span class="opt-label">{{ r.me ? 'Rekorun: ' + r.me.score + ' bulmaca' : 'Henüz rekorun yok' }}</span>
-                  <ol>
+            @case ('rush') {
+              @if (rush(); as r) {
+                <div class="st-row tall" style="--oc: #fb923c">
+                  <span class="st-ico">🏅</span>
+                  <span class="st-label">Rekorlar <small>{{ r.me ? 'Senin: ' + r.me.score : 'Henüz rekorun yok' }}</small></span>
+                  <ol class="st-board">
                     @for (row of r.rows; track row.userId) {
-                      <li><span>{{ row.position }}.</span> <app-face [value]="row.avatar" /> {{ row.username }} <b>{{ row.score }}</b></li>
+                      <li><span>{{ row.position }}.</span> {{ row.username }} <b>{{ row.score }}</b></li>
                     } @empty {
-                      <li class="muted">Henüz rekor yok.</li>
+                      <li>Henüz rekor yok.</li>
                     }
                   </ol>
                 </div>
-              </div>
+              }
             }
           }
-        }
-      </section>
-
+        </section>
+      </div>
       <footer class="pc-foot">
         <div class="count-box">
           <span class="ico">👥</span>

@@ -1,5 +1,7 @@
+import { MatchTutorialComponent, TUTORIALS, TutorialStep, dailyTutorial, markTutorialSeen, needsTutorial } from '../../shared/match-tutorial.component';
+import { EnergyService } from '../../core/services/energy.service';
 import { MatchPauseComponent } from '../../shared/match-pause.component';
-import { botLevel } from '../../core/play-modes';
+import { botSpeeds } from '../../core/play-modes';
 import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
 import { FaceComponent } from '../../shared/faces/face.component';
@@ -17,6 +19,8 @@ import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { randomSeed } from '../../games/jigsaw/core/rng';
 import { MemoryCard, createDeck, deckSize } from '../../games/memory/memory-deck';
 import { CurtainService } from '../../shared/curtain/curtain.service';
+import { DailyChallengeService, DailyRunner } from '../../core/services/daily-challenge.service';
+import { DailyResultComponent } from '../../shared/daily-result.component';
 
 type Phase = 'countdown' | 'playing' | 'finished';
 type SaveState =
@@ -31,11 +35,12 @@ const GAP = 10;
 @Component({
   selector: 'app-memory-play',
   standalone: true,
-  imports: [MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe],
+  imports: [MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent],
   templateUrl: './memory-play.component.html',
   styleUrls: ['../play/play.component.scss', './memory-play.component.scss'],
 })
 export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
+  private energy = inject(EnergyService);
   @ViewChild('board', { static: true }) boardRef!: ElementRef<HTMLDivElement>;
 
   private route = inject(ActivatedRoute);
@@ -44,6 +49,9 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly auth = inject(AuthService);
   readonly sound = inject(SoundService);
   private curtain = inject(CurtainService);
+  private dailyChallenge = inject(DailyChallengeService);
+  /** "Günün Oyunu" attempt: no bots, no pause, timed and ranked by the server. */
+  daily: DailyRunner | null = null;
   private destroyed = false;
 
   readonly phase = signal<Phase>('countdown');
@@ -93,8 +101,15 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit(): void {
     const q = this.route.snapshot.queryParamMap;
-    this.size.set(deckSize(Number(q.get('kart')) || 16));
-    this.seed = Number(q.get('seed')) || randomSeed();
+    if (q.get('gunluk')) {
+      this.daily = this.dailyChallenge.takeRunner('memory');
+      if (!this.daily) {
+        this.router.navigate(['/gunun-oyunu']);
+        return;
+      }
+    }
+    this.size.set(deckSize(this.daily?.challenge.size ?? (Number(q.get('kart')) || 16)));
+    this.seed = this.daily?.challenge.seed ?? (Number(q.get('seed')) || randomSeed());
     // Bot matches are always unranked; an old link with ranked=1 must not lose the result.
     this.ranked.set(false);
 
@@ -105,14 +120,17 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     this.deck.set(createDeck(this.seed, this.size().cards));
-    const speed = this.ranked() ? Math.min(1.2, Math.max(0.75, 1000 / (u?.games.memory.rating ?? 1000))) : botLevel(q.get('zorluk')).speed;
-    const rivals = Math.min(3, Math.max(1, Number(q.get('rakip')) || 3));
-    this.bots = new BotRace(this.seed, this.pairs(), rivals, speed);
+    const speed = this.ranked() ? Math.min(1.2, Math.max(0.75, 1000 / (u?.games.memory.rating ?? 1000))) : 1;
+    const rivals = this.daily ? 0 : Math.min(3, Math.max(1, Number(q.get('rakip')) || 3));
+    this.bots = new BotRace(this.seed, this.pairs(), rivals, speed, botSpeeds(q.get('zorluk')));
     this.refreshRacers(null);
     // Start counting only once the transition curtain is fully open, or "3" is spent behind it.
-    void this.curtain.whenRevealed().then(() => {
-      if (!this.destroyed) this.runCountdown();
-    });
+    void this.curtain
+      .whenRevealed()
+      .then(() => (this.destroyed ? undefined : this.firstTime('memory')))
+      .then(() => {
+        if (!this.destroyed) this.runCountdown();
+      });
   }
 
   ngAfterViewInit(): void {
@@ -143,7 +161,8 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Stops the clock and the bots; on resume the start time moves by the paused span. */
   togglePause(): void {
     if (!this.paused()) {
-      if (this.phase() !== 'playing') return;
+      // The server clock keeps running in Günün Oyunu, so there is no pause.
+      if (this.phase() !== 'playing' || this.daily) return;
       this.paused.set(true);
       this.pausedAt = performance.now();
       clearInterval(this.timer);
@@ -201,10 +220,15 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   // ------------------------------------------------------------ match flow
 
   home(): void {
-    this.router.navigate(['/oyun', 'memory']);
+    this.router.navigate(this.daily ? ['/gunun-oyunu'] : ['/oyun', 'memory']);
   }
 
-  playAgain(): void {
+  lobby(): void {
+    this.router.navigate(['/']);
+  }
+
+  async playAgain(): Promise<void> {
+    if (!(await this.energy.gate())) return;
     const params = this.route.snapshot.queryParams;
     this.router
       .navigateByUrl('/', { skipLocationChange: true })
@@ -216,6 +240,8 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private runCountdown(): void {
+    // The match music starts with the countdown (not behind the tutorial or loading).
+    this.sound.music('match');
     const steps = ['3', '2', '1', 'BAŞLA!'];
     steps.forEach((label, i) =>
       this.timeouts.push(
@@ -228,7 +254,23 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
+/** Energy is spent when the match starts (leaving early still costs it); the result uses this ticket. */
+  private ticket?: Promise<string | undefined>;
+  private takeTicket(): void {
+    this.ticket = new Promise((resolve) =>
+      this.api.startMatch('memory').subscribe({
+        next: (r) => {
+          this.auth.setUser(r.user);
+          resolve(r.ticketId);
+        },
+        error: () => resolve(undefined),
+      }),
+    );
+  }
+
   private begin(): void {
+    if (this.daily) this.daily.start();
+    else this.takeTicket();
     this.phase.set('playing');
     this.startAt = performance.now();
     this.startedAt = new Date();
@@ -236,6 +278,12 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private tick(): void {
+    // Today's attempt was refused by the server: stop the board, the result card explains why.
+    if (this.daily?.failed()) {
+      clearInterval(this.timer);
+      this.phase.set('finished');
+      return;
+    }
     const now = performance.now() - this.startAt;
     this.elapsed.set(now);
     this.bots?.update(now);
@@ -258,10 +306,11 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     const standings = this.refreshRacers(timeMs);
     const placement = standings.findIndex((r) => r.isPlayer) + 1;
     this.phase.set('finished');
-    this.submit(standings, timeMs);
+    if (this.daily) this.daily.finish(timeMs, 0, this.moves());
+    else this.submit(standings, timeMs);
     this.timeouts.push(
       setTimeout(() => {
-        if (placement === 1) this.sound.win();
+        if (placement === 1 || this.daily) this.sound.win();
         else this.sound.lose();
         this.result.set({ placement, timeMs, standings });
       }, 900),
@@ -269,8 +318,10 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private submit(standings: Racer[], timeMs: number): void {
-    this.api
+    void (this.ticket ?? Promise.resolve(undefined)).then((ticketId) =>
+      this.api
       .submitMatch({
+        ticketId,
         gameType: 'memory',
         ranked: this.ranked(),
         mode: this.size().cards,
@@ -293,7 +344,8 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
           this.auth.setUser(res.user);
         },
         error: (err) => this.save.set({ kind: 'error', message: errorMessage(err) }),
-      });
+      }),
+    );
   }
 
   private refreshRacers(playerFinishedAt: number | null): Racer[] {
@@ -321,5 +373,29 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private showToast(text: string): void {
     this.toast.set(text);
     this.timeouts.push(setTimeout(() => this.toast.set(null), 2600));
+  }
+
+  // ------------------------------------------------------------ first-match tutorial
+
+  readonly tutorialSteps = signal<TutorialStep[] | null>(null);
+  private tutorialEnd?: () => void;
+
+  /** Before a player's very first match of this game: a short how-to, then the countdown. */
+  private firstTime(game: 'jigsaw' | 'memory' | 'sudoku'): Promise<void> {
+    const uid = this.auth.user()?.id;
+    if (!needsTutorial(game, uid)) return Promise.resolve();
+    this.tutorialSteps.set(this.daily ? dailyTutorial(TUTORIALS[game]) : TUTORIALS[game]);
+    return new Promise((resolve) => {
+      this.tutorialEnd = () => {
+        markTutorialSeen(game, uid);
+        this.tutorialSteps.set(null);
+        resolve();
+      };
+    });
+  }
+
+  endTutorial(): void {
+    this.tutorialEnd?.();
+    this.tutorialEnd = undefined;
   }
 }
