@@ -8,10 +8,11 @@ import { EnergyService } from '../../core/services/energy.service';
 import { randomSeed } from '../../games/jigsaw/core/rng';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { PartyBgComponent } from '../../shared/party-bg';
+import { TranslatePipe } from '../../core/i18n/i18n.service';
 
 export interface LobbySize {
   value: number;
-  /** Big text on the choice ("16", "Kolay"). */
+  /** Big text on the choice ("16", "Easy"). */
   label: string;
   /** Small text under it. */
   hint: string;
@@ -32,63 +33,63 @@ export interface LobbyStart {
 @Component({
   selector: 'app-bot-lobby',
   standalone: true,
-  imports: [AvatarComponent, PartyBgComponent],
+  imports: [AvatarComponent, PartyBgComponent, TranslatePipe],
   template: `
     <div class="party-screen">
       <app-party-bg [accent]="color" [theme]="theme" />
 
       <div class="party-card compact" [style.--c]="color" [style.--g]="gradient">
-        <button class="pc-back" (click)="exit()" title="Oyunlara dön">‹</button>
+        <button class="pc-back" (click)="exit()" [title]="'hub.backToGames' | t">‹</button>
         <div class="mode-strip" style="border-radius: 26px 26px 0 0">
           <span class="ms-big">{{ icon }}</span>
-          <span><strong>{{ gameName }}</strong><span class="txt">🤖 Botlara karşı · derecesiz, XP ve altın kazandırır</span></span>
+          <span><strong>{{ gameName }}</strong><span class="txt">{{ 'hub.botsStrip' | t }}</span></span>
         </div>
 
         <header class="pc-head">
           <div class="pc-title">
-            <h2>{{ auth.user()?.username }} lobisi</h2>
-            <span class="code-pill local">📴 Çevrimdışı lobi</span>
+            <h2>{{ 'hub.lobbyOf' | t: { name: auth.user()?.username ?? '' } }}</h2>
+            <span class="code-pill local">{{ 'hub.offlineLobby' | t }}</span>
           </div>
         </header>
 
         <div class="lb2">
           <section class="lb2-panel">
-            <h3 class="lb2-title">👥 Oyuncular <small>{{ rivals() + 1 }}/4</small></h3>
+            <h3 class="lb2-title">{{ 'hub.players' | t }} <small>{{ rivals() + 1 }}/4</small></h3>
             <div class="pl-row me" style="--c: #7c5cff">
               <app-avatar [emoji]="auth.user()?.avatar" [frame]="auth.user()?.frame?.value" [size]="46" />
-              <span class="pl-info"><b>{{ auth.user()?.username }} (sen)</b><small>👑 Seviye {{ auth.user()?.level }}</small></span>
-              <span class="pl-ready">✓ Hazır</span>
+              <span class="pl-info"><b>{{ 'hub.you' | t: { name: auth.user()?.username ?? '' } }}</b><small>{{ 'hub.level' | t: { n: auth.user()?.level ?? '' } }}</small></span>
+              <span class="pl-ready">{{ 'hub.ready' | t }}</span>
             </div>
             @for (b of bots(); track b.id; let i = $index) {
               <div class="pl-row" [style.--c]="b.color" [style.animation-delay.ms]="(i + 1) * 50">
                 <app-avatar [emoji]="b.avatar" [frame]="look(b.name).frame" [size]="46" />
                 <span class="pl-info"><b>{{ b.name }}</b><small>🤖 Bot</small></span>
-                <select class="lvl-select" [style.--lc]="levelInfo(levels()[i]).color" [value]="levels()[i]" (change)="setLevel(i, $any($event.target).value)" title="Bot zorluğu">
+                <select class="lvl-select" [style.--lc]="levelInfo(levels()[i]).color" [value]="levels()[i]" (change)="setLevel(i, $any($event.target).value)" [title]="'hub.botLevel' | t">
                   @for (l of botLevels; track l.id) {
                     <option [value]="l.id" [selected]="l.id === (levels()[i])">{{ l.icon }} {{ l.name }}</option>
                   }
                 </select>
                 @if (rivals() > 1) {
-                  <button class="pl-kick" (click)="removeBot(i)" title="Botu çıkar">✕</button>
+                  <button class="pl-kick" (click)="removeBot(i)" [title]="'hub.removeBot' | t">✕</button>
                 }
               </div>
             }
             @if (rivals() < 3) {
               <div class="pl-add">
-                <span class="pl-add-label">🤖 Bot ekle</span>
-                <select class="lvl-select" [style.--lc]="levelInfo(newBotLevel()).color" [value]="newBotLevel()" (change)="newBotLevel.set($any($event.target).value)" title="Eklenecek botun zorluğu">
+                <span class="pl-add-label">{{ 'hub.addBot' | t }}</span>
+                <select class="lvl-select" [style.--lc]="levelInfo(newBotLevel()).color" [value]="newBotLevel()" (change)="newBotLevel.set($any($event.target).value)" [title]="'hub.newBotLevel' | t">
                   @for (l of botLevels; track l.id) {
                     <option [value]="l.id" [selected]="l.id === (newBotLevel())">{{ l.icon }} {{ l.name }}</option>
                   }
                 </select>
-                <button class="add-go" (click)="addBot()">＋ Ekle</button>
+                <button class="add-go" (click)="addBot()">{{ 'hub.add' | t }}</button>
               </div>
             }
             <p class="lb2-note">{{ rules }}</p>
           </section>
 
           <section class="lb2-panel">
-            <h3 class="lb2-title">⚙️ Maç ayarları</h3>
+            <h3 class="lb2-title">{{ 'hub.matchSettings' | t }}</h3>
             <div class="st-row" style="--oc: #f59e0b">
               <span class="st-ico">{{ sizeIcon }}</span>
               <span class="st-label">{{ sizeTitle }}</span>
@@ -102,8 +103,8 @@ export interface LobbyStart {
             </div>
             <div class="st-row" style="--oc: #10b981">
               <span class="st-ico">🎁</span>
-              <span class="st-label">Ödül</span>
-              <span class="st-fixed">Derecesiz · XP ve altın (1 ⚡ enerji)</span>
+              <span class="st-label">{{ 'quests.reward' | t }}</span>
+              <span class="st-fixed">{{ 'hub.rewardFixed' | t }}</span>
             </div>
           </section>
         </div>
@@ -111,10 +112,10 @@ export interface LobbyStart {
         <footer class="pc-foot">
           <div class="count-box">
             <span class="ico">👥</span>
-            <span><small>OYUNCULAR</small><strong><b>{{ rivals() + 1 }}</b> / 4</strong></span>
+            <span><small>{{ 'hub.playersCaps' | t }}</small><strong><b>{{ rivals() + 1 }}</b> / 4</strong></span>
           </div>
-          <button class="go" (click)="go()">▶ YARIŞI BAŞLAT</button>
-          <p class="foot-msg">Space ile maçı duraklatabilirsin.</p>
+          <button class="go" (click)="go()">{{ 'hub.startRace' | t }}</button>
+          <p class="foot-msg">{{ 'hub.pauseHint' | t }}</p>
         </footer>
       </div>
     </div>
@@ -132,7 +133,8 @@ export class BotLobbyComponent {
   @Input() gradient = 'linear-gradient(135deg, #7c3aed, #4338ca)';
   /** Floating things in the background. */
   @Input() theme: 'jigsaw' | 'sudoku' | 'memory' | 'mix' = 'mix';
-  @Input() sizeTitle = 'Boyut';
+  /** Already translated by the parent. */
+  @Input() sizeTitle = '';
   @Input() sizeIcon = '🧩';
   @Input() rules = '';
   @Input() set sizeOptions(list: LobbySize[]) {

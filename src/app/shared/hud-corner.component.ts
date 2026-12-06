@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { EnergyPillComponent } from './energy/energy-pill.component';
 import { SettingsModalComponent } from './modals/settings-modal.component';
+import { TranslatePipe } from '../core/i18n/i18n.service';
 
 /**
  * Top-right HUD for full-screen lobbies (arena room, matchmaking queue) that have no
@@ -9,11 +10,11 @@ import { SettingsModalComponent } from './modals/settings-modal.component';
 @Component({
   selector: 'app-hud-corner',
   standalone: true,
-  imports: [EnergyPillComponent, SettingsModalComponent],
+  imports: [EnergyPillComponent, SettingsModalComponent, TranslatePipe],
   template: `
     <div class="corner">
       <app-energy-pill [big]="true" />
-      <button class="gear" (click)="settings.set(true)" title="Ayarlar (müzik, ses, dil)">⚙️</button>
+      <button class="gear" (click)="settings.set(true)" [title]="'arena.settingsTitle' | t">⚙️</button>
     </div>
     @if (settings()) {
       <app-settings-modal (closed)="settings.set(false)" />

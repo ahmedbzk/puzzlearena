@@ -303,7 +303,7 @@ model UserSettings {
   uiVolume     Int      @default(60) @map("ui_volume")
   musicVolume  Int      @default(45) @map("music_volume")
   muted        Boolean  @default(false)
-  /// Interface language: 'tr' | 'en'
+  /// Interface language: 'tr' | 'en' | 'de' | 'es' | 'it' | 'ru'
   language     String   @default("tr") @db.VarChar(5)
   updatedAt    DateTime @updatedAt @map("updated_at")
 

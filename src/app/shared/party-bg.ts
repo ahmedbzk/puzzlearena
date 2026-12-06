@@ -73,11 +73,16 @@ export const BG_PIECES: BgPiece[] = Array.from({ length: 16 }, (_, i) => ({
         pointer-events: none;
         z-index: 0;
       }
+      /* The colour wash pans by moving a wide layer (transform runs on the GPU);
+         animating background-position repainted the whole screen on every frame. */
       .sky {
         position: absolute;
-        inset: -20%;
-        background: linear-gradient(125deg, #0b1336, #1e3a8a, #312e81, #0e7490, #1e1b4b, #0b1336);
-        background-size: 300% 300%;
+        top: -20%;
+        left: -20%;
+        width: 420%;
+        height: 140%;
+        background: linear-gradient(125deg, #0b1336, #1e3a8a, #312e81, #0e7490, #1e1b4b, #0b1336) 50% 50% / 100% 300%;
+        will-change: transform;
         animation: sky 26s ease-in-out infinite;
       }
       .blob {
@@ -124,8 +129,8 @@ export const BG_PIECES: BgPiece[] = Array.from({ length: 16 }, (_, i) => ({
         mask-image: radial-gradient(ellipse at center, transparent 30%, #000 90%);
       }
       @keyframes sky {
-        0%, 100% { background-position: 0% 50%; }
-        50% { background-position: 100% 50%; }
+        0%, 100% { transform: translateX(0); }
+        50% { transform: translateX(-66.667%); }
       }
       @keyframes drift1 {
         0%, 100% { transform: translate(0, 0) scale(1); }

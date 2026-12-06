@@ -1,30 +1,31 @@
 import { Component, inject, signal } from '@angular/core';
 import { FriendsService } from '../../core/services/friends.service';
 import { AvatarComponent } from '../avatar.component';
+import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { MODAL_STYLES } from '../modals/modal.styles';
 
 /** Friends window: list (online first), requests, and adding by username. */
 @Component({
   selector: 'app-friends-modal',
   standalone: true,
-  imports: [AvatarComponent],
+  imports: [AvatarComponent, TranslatePipe],
   template: `
     @if (fs.open()) {
       <div class="backdrop" (click)="fs.open.set(false)">
         <div class="panel-box" style="--w: 520px" (click)="$event.stopPropagation()">
           <button class="close" (click)="fs.open.set(false)">✕</button>
-          <h2 class="title">👥 Arkadaşlar</h2>
-          <p class="subtitle">Çevrimiçi arkadaşlarını lobine davet et, birlikte rakip arayın.</p>
+          <h2 class="title">👥 {{ 'social.friends' | t }}</h2>
+          <p class="subtitle">{{ 'social.subtitle' | t }}</p>
 
           <div class="tabs">
-            <button [class.on]="tab() === 'list'" (click)="tab.set('list')">Arkadaşlar <small>{{ fs.list()?.friends?.length ?? 0 }}</small></button>
+            <button [class.on]="tab() === 'list'" (click)="tab.set('list')">{{ 'social.friends' | t }} <small>{{ fs.list()?.friends?.length ?? 0 }}</small></button>
             <button [class.on]="tab() === 'requests'" (click)="tab.set('requests')">
-              İstekler
+              {{ 'social.tabRequests' | t }}
               @if (fs.incoming()) {
                 <small class="hot">{{ fs.incoming() }}</small>
               }
             </button>
-            <button [class.on]="tab() === 'add'" (click)="tab.set('add')">＋ Ekle</button>
+            <button [class.on]="tab() === 'add'" (click)="tab.set('add')">{{ 'social.tabAdd' | t }}</button>
           </div>
 
           @switch (tab()) {
@@ -35,48 +36,48 @@ import { MODAL_STYLES } from '../modals/modal.styles';
                     <app-avatar [emoji]="f.avatar" [frame]="f.frame" [size]="44" />
                     <span class="who">
                       <b>{{ f.username }}</b>
-                      <small><i class="dot" [class.on]="f.online"></i>{{ f.online ? 'Çevrimiçi' : seen(f.lastSeenAt) }} · Seviye {{ f.level }}</small>
+                      <small><i class="dot" [class.on]="f.online"></i>{{ f.online ? ('social.online' | t) : seen(f.lastSeenAt) }} · {{ 'nav.level' | t }} {{ f.level }}</small>
                     </span>
-                    <button class="mini danger" (click)="fs.remove(f.requestId)" title="Arkadaşlıktan çıkar">✕</button>
+                    <button class="mini danger" (click)="fs.remove(f.requestId)" [title]="'social.removeFriend' | t">✕</button>
                   </li>
                 } @empty {
-                  <li class="empty">Henüz arkadaşın yok. <a (click)="tab.set('add')">Kullanıcı adıyla ekle</a></li>
+                  <li class="empty">{{ 'social.noFriends' | t }} <a (click)="tab.set('add')">{{ 'social.addByName' | t }}</a></li>
                 }
               </ul>
             }
             @case ('requests') {
-              <h4>Gelen</h4>
+              <h4>{{ 'social.incoming' | t }}</h4>
               <ul class="people">
                 @for (f of fs.list()?.incoming ?? []; track f.requestId) {
                   <li>
                     <app-avatar [emoji]="f.avatar" [frame]="f.frame" [size]="40" />
-                    <span class="who"><b>{{ f.username }}</b><small>Seviye {{ f.level }}</small></span>
-                    <button class="mini ok" (click)="fs.accept(f.requestId)">✓ Kabul</button>
+                    <span class="who"><b>{{ f.username }}</b><small>{{ 'nav.level' | t }} {{ f.level }}</small></span>
+                    <button class="mini ok" (click)="fs.accept(f.requestId)">{{ 'social.accept' | t }}</button>
                     <button class="mini danger" (click)="fs.remove(f.requestId)">✕</button>
                   </li>
                 } @empty {
-                  <li class="empty">Bekleyen istek yok.</li>
+                  <li class="empty">{{ 'social.noIncoming' | t }}</li>
                 }
               </ul>
-              <h4>Gönderilen</h4>
+              <h4>{{ 'social.outgoing' | t }}</h4>
               <ul class="people">
                 @for (f of fs.list()?.outgoing ?? []; track f.requestId) {
                   <li>
                     <app-avatar [emoji]="f.avatar" [frame]="f.frame" [size]="40" />
-                    <span class="who"><b>{{ f.username }}</b><small>Yanıt bekleniyor…</small></span>
-                    <button class="mini" (click)="fs.remove(f.requestId)">İptal</button>
+                    <span class="who"><b>{{ f.username }}</b><small>{{ 'social.awaiting' | t }}</small></span>
+                    <button class="mini" (click)="fs.remove(f.requestId)">{{ 'social.cancelRequest' | t }}</button>
                   </li>
                 } @empty {
-                  <li class="empty">Gönderilen istek yok.</li>
+                  <li class="empty">{{ 'social.noOutgoing' | t }}</li>
                 }
               </ul>
             }
             @case ('add') {
               <form class="add" (submit)="$event.preventDefault(); add()">
-                <input [value]="name()" (input)="name.set($any($event.target).value)" placeholder="Kullanıcı adı" maxlength="24" autocomplete="off" />
-                <button class="chunky green" [disabled]="name().trim().length < 3 || fs.busy()">İstek gönder</button>
+                <input [value]="name()" (input)="name.set($any($event.target).value)" [placeholder]="'social.username' | t" maxlength="24" autocomplete="off" />
+                <button class="chunky green" [disabled]="name().trim().length < 3 || fs.busy()">{{ 'social.sendRequest' | t }}</button>
               </form>
-              <p class="hint">Arkadaşının kullanıcı adını tam olarak yaz. O da seni eklemişse doğrudan arkadaş olursunuz.</p>
+              <p class="hint">{{ 'social.addHint' | t }}</p>
             }
           }
           @if (fs.error(); as e) {
@@ -127,10 +128,10 @@ export class FriendsModalComponent {
   }
 
   seen(at: number | null): string {
-    if (!at) return 'Çevrimdışı';
+    if (!at) return translate('social.offline');
     const min = Math.round((Date.now() - at) / 60000);
-    if (min < 60) return `${min} dk önce`;
+    if (min < 60) return translate('social.minAgo', { n: min });
     const h = Math.round(min / 60);
-    return h < 24 ? `${h} sa önce` : `${Math.round(h / 24)} gün önce`;
+    return h < 24 ? translate('social.hoursAgo', { n: h }) : translate('social.daysAgo', { n: Math.round(h / 24) });
   }
 }

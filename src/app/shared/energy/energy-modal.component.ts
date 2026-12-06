@@ -2,11 +2,13 @@ import { Component, inject } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
 import { EnergyService, clock } from '../../core/services/energy.service';
 import { MODAL_STYLES } from '../modals/modal.styles';
+import { TranslatePipe } from '../../core/i18n/i18n.service';
 
 /** Energy window: how it works, buy more, or (before a match) play as practice. */
 @Component({
   selector: 'app-energy-modal',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
     @if (energy.modal(); as mode) {
       @if (energy.view(); as v) {
@@ -18,20 +20,20 @@ import { MODAL_STYLES } from '../modals/modal.styles';
               <div class="count"><b>{{ v.current }}</b>/{{ v.max }}</div>
             </div>
             @if (mode === 'gate') {
-              <h2 class="title">Enerjin bitti</h2>
-              <p class="subtitle">Ödüllü maç için 1 enerji gerekir. Enerji alabilir ya da <b>antrenman</b> olarak oynayabilirsin (XP ve altın kazanılmaz).</p>
+              <h2 class="title">{{ 'energy.emptyTitle' | t }}</h2>
+              <p class="subtitle" [innerHTML]="'energy.emptyText' | t"></p>
             } @else {
-              <h2 class="title">Enerji</h2>
-              <p class="subtitle">Her ödüllü maç 1 enerji harcar. Enerjin bitse de oynayabilirsin ama maç XP ve altın vermez.</p>
+              <h2 class="title">{{ 'energy.title' | t }}</h2>
+              <p class="subtitle">{{ 'energy.text' | t }}</p>
             }
 
             <div class="facts">
-              <div class="fact">⏱️ <span>Her <b>2 saatte +1</b> enerji (en fazla {{ v.max }})</span>
+              <div class="fact">⏱️ <span [innerHTML]="'energy.regen' | t: { max: v.max }"></span>
                 @if (energy.nextIn(); as ms) {
-                  <em>sıradaki: {{ clock(ms) }}</em>
+                  <em>{{ 'energy.next' | t: { t: clock(ms) } }}</em>
                 }
               </div>
-              <div class="fact">🌙 <span>Her gece yarısı <b>{{ v.max }}'e tamamlanır</b></span><em>{{ clock(energy.resetIn()) }}</em></div>
+              <div class="fact">🌙 <span [innerHTML]="'energy.refill' | t: { max: v.max }"></span><em>{{ clock(energy.resetIn()) }}</em></div>
             </div>
 
             <div class="offers">
@@ -52,9 +54,9 @@ import { MODAL_STYLES } from '../modals/modal.styles';
               <p class="error">{{ e }}</p>
             }
             @if (mode === 'gate') {
-              <button class="practice" (click)="energy.practice()">🎯 Antrenman olarak oyna (ödülsüz)</button>
+              <button class="practice" (click)="energy.practice()">{{ 'energy.practice' | t }}</button>
             }
-            <p class="fine">Altınla enerji, bir maçın verebileceğinden pahalıdır: altın, oynayarak ve görevlerden kazanılır.</p>
+            <p class="fine">{{ 'energy.fine' | t }}</p>
           </div>
         </div>
       }

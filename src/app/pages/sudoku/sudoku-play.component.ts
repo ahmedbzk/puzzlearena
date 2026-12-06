@@ -224,7 +224,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
       this.penalty += PENALTY_MS;
       this.wrong.set({ cell: i, digit: d });
       this.sound.board();
-      this.showToast(`❌ ${d} buraya olmaz · +10 sn ceza`);
+      this.showToast(translate('play.sudokuWrong', { d }));
       this.timeouts.push(setTimeout(() => this.wrong.set(null), 700));
     }
   }

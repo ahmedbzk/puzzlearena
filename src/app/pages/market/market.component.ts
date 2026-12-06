@@ -18,7 +18,7 @@ import {
 import { AuthService } from '../../core/services/auth.service';
 import { RARITY_LABEL, formatDateTime } from '../../core/tiers';
 import { AvatarComponent } from '../../shared/avatar.component';
-import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
+import { TranslatePipe, currentLocale, translate, translateOr } from '../../core/i18n/i18n.service';
 
 type SortMode = 'rarity' | 'cheap' | 'expensive' | 'name';
 
@@ -57,23 +57,24 @@ export class MarketComponent implements OnInit {
 
 
   // ---- categories, sorting, details
-  /** One simple row of categories; each has its own colour. */
+  /** One simple row of categories; each has its own colour. label = i18n key. */
   readonly cats: { id: ItemType | 'gems' | 'coins'; label: string; icon: string; color: string }[] = [
-    { id: 'avatar', label: 'Avatarlar', icon: '😎', color: '#a855f7' },
-    { id: 'frame', label: 'Çerçeveler', icon: '⭕', color: '#22d3ee' },
-    { id: 'table', label: 'Masalar', icon: '🟩', color: '#22c55e' },
-    { id: 'emote', label: 'Emojiler', icon: '😂', color: '#f97316' },
-    { id: 'gems', label: 'Elmas', icon: '💎', color: '#38bdf8' },
-    { id: 'coins', label: 'Altın', icon: '🪙', color: '#facc15' },
+    { id: 'avatar', label: 'market.tab.avatar', icon: '😎', color: '#a855f7' },
+    { id: 'frame', label: 'market.tab.frame', icon: '⭕', color: '#22d3ee' },
+    { id: 'table', label: 'market.cat.table', icon: '🟩', color: '#22c55e' },
+    { id: 'emote', label: 'market.tab.emote', icon: '😂', color: '#f97316' },
+    { id: 'gems', label: 'market.cat.gems', icon: '💎', color: '#38bdf8' },
+    { id: 'coins', label: 'market.tab.coins', icon: '🪙', color: '#facc15' },
   ];
   readonly cat = computed(() => this.cats.find((c) => c.id === this.tab()) ?? this.cats[0]);
   readonly show = signal<'all' | 'buy' | 'owned'>('all');
   readonly sort = signal<SortMode>('rarity');
+  /** label = i18n key. */
   readonly sorts: { id: SortMode; label: string }[] = [
-    { id: 'rarity', label: 'Nadirliğe göre' },
-    { id: 'cheap', label: 'Ucuzdan pahalıya' },
-    { id: 'expensive', label: 'Pahalıdan ucuza' },
-    { id: 'name', label: 'İsme göre (A-Z)' },
+    { id: 'rarity', label: 'market.sort.rarity' },
+    { id: 'cheap', label: 'market.sort.cheap' },
+    { id: 'expensive', label: 'market.sort.expensive' },
+    { id: 'name', label: 'market.sort.name' },
   ];
   /** Item opened in the big preview. */
   readonly detail = signal<ShopItem | null>(null);
@@ -99,7 +100,7 @@ export class MarketComponent implements OnInit {
       case 'expensive':
         return [...list].sort((x, y) => byWorth(y, x));
       case 'name':
-        return [...list].sort((x, y) => x.name.localeCompare(y.name, 'tr'));
+        return [...list].sort((x, y) => this.itemName(x).localeCompare(this.itemName(y), currentLocale()));
       default:
         return [...list].sort((x, y) => this.rarityOrder.indexOf(x.rarity) - this.rarityOrder.indexOf(y.rarity) || byWorth(x, y));
     }
@@ -114,7 +115,22 @@ export class MarketComponent implements OnInit {
   isAnimated(i: ShopItem): boolean {
     return i.value.startsWith('svg:') || i.value.startsWith('anim:') || i.value.startsWith('fx:');
   }
-  readonly typeName: Record<string, string> = { avatar: 'Avatar', frame: 'Çerçeve', table: 'Masa teması', emote: 'Emoji' };
+  typeName(type: string): string {
+    return translate('market.type.' + type);
+  }
+  /** Server-sent names/descriptions: Turkish from the server, translated by id in other languages. */
+  itemName(i: { id: string; name: string }): string {
+    return translateOr('item.' + i.id + '.name', i.name);
+  }
+  itemDesc(i: { id: string; description: string }): string {
+    return translateOr('item.' + i.id + '.desc', i.description);
+  }
+  packName(p: { id: string; name: string }): string {
+    return translateOr('pack.' + p.id + '.name', p.name);
+  }
+  packBadge(p: { id: string; badge?: string }): string {
+    return translateOr('pack.' + p.id + '.badge', p.badge ?? '');
+  }
   readonly rarity = RARITY_LABEL;
   readonly tableCss = tableCss;
   private toastTimer?: ReturnType<typeof setTimeout>;
@@ -154,7 +170,7 @@ export class MarketComponent implements OnInit {
         this.auth.setUser(res.user);
         this.confirming.set(null);
         this.busy.set(null);
-        this.showToast(gems ? `💎 +${res.gemsAdded} elmas hesabına eklendi!` : translate('market.coinsAdded', { n: res.coinsAdded ?? 0 }), false);
+        this.showToast(gems ? translate('market.gemsAdded', { n: res.gemsAdded ?? 0 }) : translate('market.coinsAdded', { n: res.coinsAdded ?? 0 }), false);
         this.loadOrders();
       },
       error: (err) => {
@@ -166,7 +182,7 @@ export class MarketComponent implements OnInit {
   }
 
   buy(item: ShopItem, currency: 'coins' | 'gems' = 'coins'): void {
-    this.run(item, this.api.buy(item.id, currency), translate('market.bought', { name: item.name }));
+    this.run(item, this.api.buy(item.id, currency), translate('market.bought', { name: this.itemName(item) }));
   }
 
   confirmGold(): void {
@@ -178,7 +194,7 @@ export class MarketComponent implements OnInit {
         this.auth.setUser(res.user);
         this.confirmingGold.set(null);
         this.busy.set(null);
-        this.showToast(`🪙 +${res.coinsAdded} altın hesabına eklendi!`, false);
+        this.showToast(translate('market.coinsAdded', { n: res.coinsAdded }), false);
       },
       error: (err) => {
         this.confirmingGold.set(null);
@@ -193,13 +209,13 @@ export class MarketComponent implements OnInit {
   }
 
   equip(item: ShopItem): void {
-    this.run(item, this.api.equip(item.id), translate('market.equippedToast', { name: item.name }));
+    this.run(item, this.api.equip(item.id), translate('market.equippedToast', { name: this.itemName(item) }));
   }
 
   unequip(item: ShopItem): void {
     // Only frames and table themes can be taken off (avatars are swapped, emotes are never equipped).
     if (item.type !== 'frame' && item.type !== 'table') return;
-    this.run(item, this.api.unequip(item.type), translate('market.unequippedToast', { name: item.name }));
+    this.run(item, this.api.unequip(item.type), translate('market.unequippedToast', { name: this.itemName(item) }));
   }
 
   canAfford(item: ShopItem): boolean {

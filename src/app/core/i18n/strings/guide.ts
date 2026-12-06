@@ -28,6 +28,7 @@ export const GUIDE: Bundle = {
     'guide.th.ranked': 'Dereceli',
     'guide.rankedYes': '✅ Var',
     'guide.rankedNo': '— Sadece derecesiz',
+    'guide.minutes': '~{n} dk',
     // jigsaw: goal
     'guide.jigsaw.goal': "🎯 Puzzle Yarışı'nın amacı",
     'guide.jigsaw.lead': 'Rakiplerinle <strong>aynı anda</strong> ve <strong>aynı bulmacayı</strong> çözersin. Herkesin önünde aynı resim, aynı kesim ve aynı başlangıç dağılımı vardır. Dağınık parçaları birleştirip resmi herkesten önce tamamlayan kazanır.',
@@ -205,6 +206,7 @@ export const GUIDE: Bundle = {
     'guide.th.ranked': 'Ranked',
     'guide.rankedYes': '✅ Yes',
     'guide.rankedNo': '— Unranked only',
+    'guide.minutes': '~{n} min',
     'guide.jigsaw.goal': '🎯 The goal of Puzzle Race',
     'guide.jigsaw.lead': 'You solve <strong>the same puzzle</strong> as your rivals, <strong>at the same time</strong>. Everyone gets the same picture, the same cut and the same starting scatter. Whoever joins the scattered pieces and completes the picture first wins.',
     'guide.jigsaw.card1.title': 'Start together',

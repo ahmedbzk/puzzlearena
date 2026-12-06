@@ -1,5 +1,8 @@
 /** Shared look for the lobby pop-ups (game-style panel over a dimmed backdrop). */
 export const MODAL_STYLES = `
+  /* The host is dropped into the page's grid (e.g. the lobby): it must not take a cell or a gap,
+     or the whole page shifts while the pop-up is open. */
+  :host { display: contents; }
   .backdrop {
     position: fixed;
     inset: 0;
@@ -7,8 +10,9 @@ export const MODAL_STYLES = `
     display: grid;
     place-items: center;
     padding: 16px;
-    background: rgba(3, 5, 15, 0.7);
-    backdrop-filter: blur(5px);
+    /* No backdrop-filter: blurring the animated lobby behind it had to be redone every frame,
+       which made the pop-up stutter as it opened. A darker veil reads the same. */
+    background: rgba(3, 5, 15, 0.8);
     animation: fade 0.2s ease-out;
   }
   .panel-box {
@@ -22,6 +26,8 @@ export const MODAL_STYLES = `
     border: 2px solid rgba(255, 255, 255, 0.12);
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
     animation: pop 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
+    /* own GPU layer: the pop animation scales it without repainting */
+    will-change: transform, opacity;
   }
   .title {
     margin: 0 0 4px;

@@ -139,13 +139,21 @@ kbd {
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
 }
 
-// Rankings tab: columns wrap (puzzle has five boards), each scrolls on its own.
+// Rankings tab: the boards fill the whole area. Top row: the league ladder (wider)
+// and, for puzzle, the record boards; bottom row: the stats strip across the full width.
 .ranks {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  grid-auto-rows: minmax(260px, 46vh);
+  grid-template-columns: minmax(340px, 1.4fr) repeat(3, minmax(240px, 1fr));
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--gap);
   overflow: auto;
+  &.single { grid-template-columns: 1fr; }
+  .stats { grid-column: 1 / -1; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; }
+}
+// Narrow screens: boards stack and keep a usable height each.
+@media (max-width: 1100px) {
+  .ranks { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(300px, auto); }
 }
 .col { display: flex; flex-direction: column; }
 table { width: 100%; border-collapse: separate; border-spacing: 0 4px; font-size: 14px; }
@@ -158,7 +166,8 @@ td {
 }
 tr.me td { background: rgba(124, 92, 255, 0.22); }
 td.pos { width: 40px; text-align: center; font-weight: 800; }
-td .av { font-size: 18px; margin-right: 4px; }
+td .av { font-size: 18px; margin-right: 8px; display: inline-flex; vertical-align: middle; }
+td.player, td.tier { white-space: nowrap; }
 .num { font-variant-numeric: tabular-nums; font-weight: 700; }
 .mode-chips {
   display: flex;
@@ -177,7 +186,7 @@ td .av { font-size: 18px; margin-right: 4px; }
 }
 .tiles {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 8px;
   div { padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
   small { display: block; font-size: 11px; color: var(--text-dim); text-transform: uppercase; }

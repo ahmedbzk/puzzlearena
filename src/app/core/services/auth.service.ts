@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, Injector, computed, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { Observable, catchError, tap, throwError } from 'rxjs';
 import { ApiService, AuthResponse, GameId, UserProfile, readToken, writeToken } from '../api/api.service';
@@ -87,7 +87,8 @@ export class AuthService {
           // Only drop the session when the token is really invalid, not when the server is down.
           if (err.status === 401 || err.status === 404) this.logout();
           // Server unreachable: forget this failed attempt so the next navigation tries again.
-          else this.restore = undefined;
+          // (deferred: the error can arrive synchronously, before `restore` is even assigned)
+          else queueMicrotask(() => (this.restore = undefined));
           this.restoring.set(false);
           resolve(false);
         },
@@ -118,11 +119,16 @@ export class AuthService {
  * end the session and send the player to the login page instead of failing every request.
  */
 export const sessionExpiredInterceptor: HttpInterceptorFn = (req, next) => {
-  const auth = inject(AuthService);
-  const router = inject(Router);
+  // AuthService is looked up only when a request fails: its own startup request (/auth/me)
+  // runs while it is still being created, and injecting it here eagerly is a circular
+  // dependency that failed that request, so a page reload always landed on the login page.
+  const injector = inject(Injector);
   return next(req).pipe(
     catchError((err: unknown) => {
-      if (err instanceof HttpErrorResponse && err.status === 401 && req.headers.has('Authorization') && auth.loggedIn()) {
+      if (err instanceof HttpErrorResponse && err.status === 401 && req.headers.has('Authorization')) {
+        const auth = injector.get(AuthService);
+        const router = injector.get(Router);
+        if (!auth.loggedIn()) return throwError(() => err);
         const returnTo = router.url;
         auth.logout();
         void router.navigate(['/giris'], { queryParams: { r: returnTo } });

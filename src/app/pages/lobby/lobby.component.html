@@ -2,23 +2,23 @@
   <!-- ============================================================ TOP HUD -->
   <header class="top">
     <div class="social">
-      <button class="chip friends" (click)="friends.show()" title="Arkadaşlar">
-        <span class="c-icon">👥</span> Arkadaşlar
+      <button class="chip friends" (click)="friends.show()" [title]="'social.friends' | t">
+        <span class="c-icon emoji-icon">👥</span> {{ 'social.friends' | t }}
         @if (friends.incoming()) {
           <span class="badge">{{ friends.incoming() }}</span>
         } @else if (friends.onlineCount()) {
-          <span class="online">{{ friends.onlineCount() }} çevrimiçi</span>
+          <span class="online">{{ 'social.onlineCount' | t: { n: friends.onlineCount() } }}</span>
         }
       </button>
     </div>
     <div class="brand"><app-logo [size]="40" /></div>
     <div class="currencies">
       <app-energy-pill [big]="true" />
-      <button class="chip gems" (click)="go('/market', { tab: 'gems' })" title="Elmas al">
-        <span class="c-icon">💎</span> {{ u.gems }} <span class="plus">+</span>
+      <button class="chip gems" (click)="go('/market', { tab: 'gems' })" [title]="'social.buyGems' | t">
+        <span class="c-icon emoji-icon">💎</span> {{ u.gems }} <span class="plus">+</span>
       </button>
       <button class="chip coins" (click)="go('/market', { tab: 'coins' })" [title]="'lobby.buyCoins' | t">
-        <span class="c-icon">🪙</span> {{ u.coins }} <span class="plus">+</span>
+        <span class="c-icon emoji-icon">🪙</span> {{ u.coins }} <span class="plus">+</span>
       </button>
       <div class="menu-wrap">
         <button class="hud-btn" (click)="menuOpen.set(!menuOpen())" [title]="'lobby.menu' | t">☰</button>
@@ -81,7 +81,7 @@
 
   <!-- ============================================================ RIGHT SIDE: leagues -->
   <aside class="right">
-    <h3 class="side-title">🏆 {{ 'lobby.leagues' | t }}</h3>
+    <h3 class="side-title"><span class="emoji-icon">🏆</span> {{ 'lobby.leagues' | t }}</h3>
     @for (g of games; track g.id) {
       @if (u.games[g.id]; as r) {
         <button class="league" [style.--c]="tier(r.tier).color" (click)="go('/siralama/' + g.id)" [title]="('game.' + g.id + '.name') | t">
@@ -105,26 +105,26 @@
   <footer class="bottom">
     <div class="rewards">
       <button class="reward daily" (click)="open('daily')">
-        <span class="r-icon">🎁</span>
+        <span class="r-icon emoji-icon">🎁</span>
         <span class="r-text"><strong>{{ 'lobby.daily' | t }}</strong><small>{{ (summary()?.dailyAvailable ? 'lobby.dailyReady' : 'lobby.dailyTomorrow') | t }}</small></span>
         @if (summary()?.dailyAvailable) {
           <span class="badge">!</span>
         }
       </button>
       <button class="reward quests" (click)="open('quests')">
-        <span class="r-icon">📜</span>
+        <span class="r-icon emoji-icon">📜</span>
         <span class="r-text"><strong>{{ 'lobby.quests' | t }}</strong><small>{{ 'lobby.questsHint' | t }}</small></span>
         @if (summary()?.questsReady) {
           <span class="badge">{{ summary()?.questsReady }}</span>
         }
       </button>
       <button class="reward season" (click)="open('season')">
-        <span class="r-icon">🎟️</span>
+        <span class="r-icon emoji-icon">🎟️</span>
         <span class="r-text"><strong>{{ 'lobby.season' | t }}</strong><small>{{ 'lobby.seasonHint' | t }}</small></span>
       </button>
     </div>
     <button class="daily-game" (click)="go('/gunun-oyunu')" [style.--g]="dailyGame()?.gradient">
-      <span class="dg-icon">{{ dailyGame()?.icon ?? '📅' }}</span>
+      <span class="dg-icon emoji-icon">{{ dailyGame()?.icon ?? '📅' }}</span>
       <span class="dg-text">
         <strong>{{ 'lobby.dailyGame' | t }}</strong>
         <small>{{ dailyHint() }}</small>

@@ -1,3 +1,4 @@
+import { localized, localizedRecord, translate } from './i18n/i18n.service';
 import { GAME_MODES, GameMode } from './services/game-setup.service';
 
 /**
@@ -22,7 +23,8 @@ export interface ModeCard {
   tags: string[];
 }
 
-export const PLAY_MODES: ModeCard[] = [
+export const PLAY_MODES: ModeCard[] = (
+  [
   {
     id: 'bots', icon: '🤖', name: 'Botlara Karşı', text: 'Botlara karşı pratik. Çevrimdışı, istediğin resimle.', online: false,
     color: '#4ade80', gradient: 'linear-gradient(135deg, #16a34a, #0d9488)', tags: ['🖼️ Kendi resmin', '🎯 Pratik'],
@@ -55,7 +57,10 @@ export const PLAY_MODES: ModeCard[] = [
     id: 'rush', icon: '⏱️', name: 'Hız Modu', text: '3 dakikada art arda olabildiğince çok bulmaca çöz.', online: true,
     color: '#fb923c', gradient: 'linear-gradient(135deg, #ea580c, #be123c)', tags: ['⏱️ 3 dakika', '🔥 Rekor'],
   },
-];
+  ] as ModeCard[]
+).map((m) =>
+  localized(m, { name: `playMode.${m.id}.name`, text: `playMode.${m.id}.text`, tags: [`playMode.${m.id}.tag1`, `playMode.${m.id}.tag2`] }),
+);
 
 export function modeCard(id: PlayMode): ModeCard {
   return PLAY_MODES.find((m) => m.id === id)!;
@@ -94,15 +99,17 @@ export function pieceOptions(mode: PlayMode): GameMode[] {
   const allowed = PIECES[mode];
   if (allowed === 'all') return GAME_MODES;
   if (mode === 'royale') return ROYALE_LENGTHS;
-  return allowed.map((n) => GAME_MODES.find((g) => g.pieces === n) ?? { pieces: n, name: 'Uzun', hint: '~20 dk', tier: 'normal', rankedAllowed: false });
+  return allowed.map((n) => GAME_MODES.find((g) => g.pieces === n) ?? { pieces: n, name: translate('mode.long.name'), hint: translate('mode.long.hint'), tier: 'normal', rankedAllowed: false });
 }
 
 /** Royale: the piece choice is the size of the last of its 6 rounds. */
-const ROYALE_LENGTHS: GameMode[] = [
+const ROYALE_LENGTHS: GameMode[] = (
+  [
   { pieces: 48, name: 'Kısa', hint: '16 → 48', tier: 'easy', rankedAllowed: false },
   { pieces: 80, name: 'Normal', hint: '16 → 80', tier: 'normal', rankedAllowed: false },
   { pieces: 150, name: 'Uzun', hint: '16 → 150', tier: 'hard', rankedAllowed: false },
-];
+  ] as GameMode[]
+).map((m) => localized(m, { name: `royale.${m.pieces}.name` }));
 
 /** Bot difficulty (server: BOT_LEVELS). */
 export type BotLevel = 'easy' | 'normal' | 'hard' | 'expert';
@@ -114,12 +121,14 @@ export interface BotLevelInfo {
   /** Local bot races: BotRace time multiplier per step (higher = slower bots). */
   speed: number;
 }
-export const BOT_LEVELS: BotLevelInfo[] = [
+export const BOT_LEVELS: BotLevelInfo[] = (
+  [
   { id: 'easy', icon: '🐢', name: 'Kolay', color: '#4ade80', speed: 1.4 },
   { id: 'normal', icon: '🙂', name: 'Orta', color: '#38bdf8', speed: 1 },
   { id: 'hard', icon: '🔥', name: 'Zor', color: '#fb923c', speed: 0.8 },
   { id: 'expert', icon: '💀', name: 'Usta', color: '#f43f5e', speed: 0.62 },
-];
+  ] as BotLevelInfo[]
+).map((l) => localized(l, { name: `botLevel.${l.id}` }));
 /** Lobby difficulty per bot from a query param like "easy,hard,normal". */
 export function botSpeeds(param: string | null | undefined): number[] {
   return (param ?? '').split(',').filter(Boolean).map((id) => botLevel(id).speed);
@@ -130,13 +139,4 @@ export function botLevel(id: string | null | undefined): BotLevelInfo {
 }
 
 /** What the seats area says under the players. */
-export const SEATS_NOTE: Record<PlayMode, string> = {
-  bots: 'Botlar seviyene göre ayarlanır. ✕ ile bot çıkar, ＋ ile ekle.',
-  quick: 'Boş yerler rakip aranırken dolar; kimse gelmezse botlar katılır.',
-  ranked: 'Sadece gerçek oyuncular; maç en az 2 kişiyle başlar.',
-  duel: 'Bire bir. Rakip bulunamazsa karşına bir bot çıkar.',
-  royale: 'Boş yerlere botlar katılır. Her turda en yavaşlar elenir.',
-  private: 'Sadece davet ettiklerin ve eklediğin botlar oynar.',
-  daily: 'Tek başına çözersin; süren günün sıralamasına girer.',
-  rush: 'Tek başına 3 dakika; çözdüğün bulmaca sayısı rekor tablosuna girer.',
-};
+export const SEATS_NOTE = localizedRecord('seats.', ['bots', 'quick', 'ranked', 'duel', 'royale', 'private', 'daily', 'rush']) as Record<PlayMode, string>;

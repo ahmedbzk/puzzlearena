@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService, FriendsList, LobbyInvite, errorMessage } from '../api/api.service';
 import { AuthService } from './auth.service';
@@ -26,18 +26,25 @@ export class FriendsService {
 
   constructor() {
     // Heartbeat only while signed in.
-    effect(() => {
-      const signedIn = this.auth.loggedIn();
-      clearInterval(this.timer);
-      if (!signedIn) {
-        this.list.set(null);
-        this.invites.set([]);
-        return;
-      }
-      this.ping();
-      this.load();
-      this.timer = setInterval(() => this.ping(), PING_MS);
-    });
+    // Reacts only to sign-in / sign-out; the work inside writes signals (list, busy...),
+    // which Angular 17 refuses inside an effect unless allowed.
+    effect(
+      () => {
+        const signedIn = this.auth.loggedIn();
+        untracked(() => {
+          clearInterval(this.timer);
+          if (!signedIn) {
+            this.list.set(null);
+            this.invites.set([]);
+            return;
+          }
+          this.ping();
+          this.load();
+          this.timer = setInterval(() => this.ping(), PING_MS);
+        });
+      },
+      { allowSignalWrites: true },
+    );
   }
 
   show(): void {

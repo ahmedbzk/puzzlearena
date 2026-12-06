@@ -9,6 +9,8 @@
  *   f-flame (fire)   f-twinkle (sparkles)   f-flap (flippers)
  */
 
+import { localized } from '../../core/i18n/i18n.service';
+
 export const FACE_PREFIX = 'svg:';
 
 const INK = '#1e1b2e';
@@ -396,6 +398,8 @@ const FACES: FaceDef[] = [
       <path d="M50 30 l3.5 7 l7.5 1 l-5.5 5 l1.5 7.5 l-7 -4 l-7 4 l1.5 -7.5 l-5.5 -5 l7.5 -1 Z" fill="#fef3c7"/></g>`,
   },
 ];
+
+for (const f of FACES) localized(f, { name: `arena.face.${f.id}` });
 
 const BY_ID = new Map(FACES.map((f) => [f.id, f]));
 

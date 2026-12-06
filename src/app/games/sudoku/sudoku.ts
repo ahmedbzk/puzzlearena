@@ -1,3 +1,4 @@
+import { localized } from '../../core/i18n/i18n.service';
 import { Rng, subSeed } from '../jigsaw/core/rng';
 
 /**
@@ -20,11 +21,13 @@ export interface SudokuLevel {
 }
 
 /** Few modes on purpose: three difficulties. */
-export const SUDOKU_LEVELS: SudokuLevel[] = [
+export const SUDOKU_LEVELS: SudokuLevel[] = (
+  [
   { empty: 35, name: 'Kolay', hint: '~4 dk', botPace: 1 },
   { empty: 45, name: 'Orta', hint: '~8 dk', botPace: 1.45 },
   { empty: 52, name: 'Zor', hint: '~12 dk', botPace: 1.9 },
-];
+  ] as SudokuLevel[]
+).map((l) => localized(l, { name: `sudokuLevel.${l.empty}.name`, hint: `sudokuLevel.${l.empty}.hint` }));
 
 export function sudokuLevel(empty: number): SudokuLevel {
   return SUDOKU_LEVELS.find((l) => l.empty === empty) ?? SUDOKU_LEVELS[0];

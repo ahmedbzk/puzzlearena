@@ -73,7 +73,7 @@ export const GAMES: GameInfo[] = (
 
 /** "48 parça" for puzzle, "16 kart" for memory, "Kolay" etc. later for sudoku. */
 export function sizeLabel(gameType: string | null | undefined, size: number): string {
-  if (gameType === 'sudoku') return ({ 35: 'Kolay', 45: 'Orta', 52: 'Zor' } as Record<number, string>)[size] ?? `${size}`;
+  if (gameType === 'sudoku') return [35, 45, 52].includes(size) ? translate(`sudokuLevel.${size}.name`) : `${size}`;
   return translate(gameType === 'memory' ? 'size.cards' : 'size.pieces', { n: size });
 }
 

@@ -3,6 +3,7 @@ import { JigsawLayout, createJigsawLayout } from '../../games/jigsaw/core/jigsaw
 import { JigsawAction, parseActionItem } from '../../games/jigsaw/core/replay';
 import { Rng } from '../../games/jigsaw/core/rng';
 import { JigsawEngine } from '../../games/jigsaw/render/jigsaw-engine';
+import { localized } from '../../core/i18n/i18n.service';
 
 /** The puzzle a watched player is on (server RoundSpec). */
 export interface SpecPuzzle {
@@ -144,6 +145,7 @@ export const BOT_STYLES: BotStyle[] = [
   { id: 'bottom-up', label: 'Çerçeve, sonra aşağıdan yukarı' },
   { id: 'diagonal', label: 'Köşeden çapraz ilerliyor' },
 ];
+for (const s of BOT_STYLES) localized(s, { label: `arena.botStyle.${s.id}` });
 
 /** Stable number for a string (FNV-1a). */
 function hashKey(key: string): number {

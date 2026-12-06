@@ -3,7 +3,7 @@ import { IsBoolean, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
-export const LANGUAGES = ['tr', 'en'];
+export const LANGUAGES = ['tr', 'en', 'de', 'es', 'it', 'ru'];
 
 export class UpdateSettingsDto {
   @IsOptional() @IsInt() @Min(0) @Max(100) masterVolume?: number;

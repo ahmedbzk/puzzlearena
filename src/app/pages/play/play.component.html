@@ -16,19 +16,19 @@
       @if (watched(); as w) {
         <app-avatar class="spec-av" [emoji]="w.avatar" [frame]="watchLook().frame" [size]="44" />
         <div class="spec-title">
-          <strong>👁 {{ w.name }} izleniyor</strong>
+          <strong>{{ 'play.watching' | t: { name: w.name } }}</strong>
           <small>
             <span class="live-dot"></span>
-            {{ botStyle() }} ·
+            {{ botStyle() ?? ('play.botBoard' | t) }} ·
             @if (w.finishedAt !== null) {
               ✓ {{ format(w.finishedAt) }}
             } @else {
-              %{{ (w.progress * 100).toFixed(0) }}
+              {{ 'hub.percent' | t: { n: (w.progress * 100).toFixed(0) } }}
             }
           </small>
         </div>
       }
-      <button class="spec-back" (click)="stopWatching()" title="Kendi tahtana dön (Esc)">‹ Kendi tahtana dön</button>
+      <button class="spec-back" (click)="stopWatching()" [title]="('play.backToBoard' | t) + ' (Esc)'">‹ {{ 'play.backToBoard' | t }}</button>
     </div>
     <div #specStage class="spec-stage"></div>
     @if (watchLoading()) {
@@ -43,11 +43,11 @@
       <div class="timer" [class.running]="phase() === 'playing'">{{ timeText() }}</div>
       <div class="my-progress">
         <div class="bar"><div class="fill" [style.width.%]="progress() * 100"></div></div>
-        <span>%{{ (progress() * 100).toFixed(0) }}</span>
+        <span>{{ 'hub.percent' | t: { n: (progress() * 100).toFixed(0) } }}</span>
       </div>
       <div class="match-chips">
         <span class="chip">🧩 {{ pieceCount() }} · {{ modeName() }}</span>
-        <span class="chip" [class.ranked]="ranked()">{{ daily ? '📅 Günün Oyunu' : ((ranked() ? 'play.ranked' : 'play.unranked') | t) }}</span>
+        <span class="chip" [class.ranked]="ranked()">{{ daily ? '📅 ' + ('lobby.dailyGame' | t) : ((ranked() ? 'play.ranked' : 'play.unranked') | t) }}</span>
         @if (variant() === 'rotate') {
           <span class="chip">🔄</span>
         }
@@ -61,7 +61,7 @@
   @if (!daily) {
   <aside class="rivals">
     <h3>{{ 'play.live' | t }}</h3>
-    <small class="rivals-hint">{{ watchId() ? '↩ Kendi adına tıkla, tahtana dön' : '👁 İzlemek için bota tıkla' }}</small>
+    <small class="rivals-hint">{{ (watchId() ? 'play.watchBackHint' : 'play.watchHint') | t }}</small>
     @for (r of racers(); track r.id; let i = $index) {
       <div
         class="racer"
@@ -69,7 +69,7 @@
         [class.watchable]="!r.isPlayer || !!watchId()"
         [class.watching]="watchId() === r.id"
         [style.--c]="r.color"
-        [attr.title]="r.isPlayer ? (watchId() ? 'Kendi tahtana dön' : null) : 'Tahtasını izle'"
+        [attr.title]="r.isPlayer ? (watchId() ? ('play.backToBoard' | t) : null) : ('play.watchBoard' | t)"
         (click)="watch(r)"
       >
         <span class="place">{{ i + 1 }}</span>
@@ -85,7 +85,7 @@
             @if (r.finishedAt !== null) {
               <span class="done">✓ {{ format(r.finishedAt) }}</span>
             } @else {
-              <span class="pct">%{{ (r.progress * 100).toFixed(0) }}</span>
+              <span class="pct">{{ 'hub.percent' | t: { n: (r.progress * 100).toFixed(0) } }}</span>
             }
           </div>
           <div class="bar"><div class="fill" [style.width.%]="r.progress * 100"></div></div>
@@ -155,7 +155,7 @@
         <div class="save">
           @if (savedResult(); as r) {
             @if (r.practice) {
-              <span class="muted">🎯 Antrenman maçı: enerjin yoktu, XP ve altın verilmedi.</span>
+              <span class="muted">{{ 'play.practice' | t }}</span>
             } @else {
               <span class="xp">+{{ r.xpGained }} XP</span>
               <span class="coin">+{{ r.coinsGained }} 🪙</span>
@@ -193,7 +193,7 @@
               <span>{{ medal(i + 1) }}</span>
               <span class="avatar"><app-face [value]="r.avatar" /></span>
               <span class="name">{{ r.name }}</span>
-              <span class="val">{{ r.finishedAt !== null ? format(r.finishedAt) : '%' + (r.progress * 100).toFixed(0) }}</span>
+              <span class="val">{{ r.finishedAt !== null ? format(r.finishedAt) : ('hub.percent' | t: { n: (r.progress * 100).toFixed(0) }) }}</span>
             </li>
           }
         </ol>

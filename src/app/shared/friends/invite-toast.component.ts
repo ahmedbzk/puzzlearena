@@ -1,20 +1,21 @@
 import { Component, inject } from '@angular/core';
 import { FriendsService } from '../../core/services/friends.service';
 import { FaceComponent } from '../faces/face.component';
+import { TranslatePipe } from '../../core/i18n/i18n.service';
 
 /** "X invites you to their lobby" cards, bottom-right, on every screen. */
 @Component({
   selector: 'app-invite-toast',
   standalone: true,
-  imports: [FaceComponent],
+  imports: [FaceComponent, TranslatePipe],
   template: `
     <div class="stack">
       @for (inv of fs.invites(); track inv.fromId) {
         <div class="toast">
           <span class="av"><app-face [value]="inv.fromAvatar" /></span>
-          <div class="txt"><b>{{ inv.fromName }}</b> seni lobisine çağırıyor<small>🔑 {{ inv.code }}</small></div>
-          <button class="join" (click)="fs.join(inv)">Katıl</button>
-          <button class="no" (click)="fs.dismiss(inv)" title="Yoksay">✕</button>
+          <div class="txt"><b>{{ inv.fromName }}</b> {{ 'social.inviteText' | t }}<small>🔑 {{ inv.code }}</small></div>
+          <button class="join" (click)="fs.join(inv)">{{ 'social.join' | t }}</button>
+          <button class="no" (click)="fs.dismiss(inv)" [title]="'social.dismiss' | t">✕</button>
         </div>
       }
     </div>

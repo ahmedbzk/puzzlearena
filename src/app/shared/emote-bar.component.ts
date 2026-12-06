@@ -22,12 +22,12 @@ const COOLDOWN_MS = 2500;
             <button (click)="send(e)" [disabled]="cooling()" [title]="(cooling() ? 'emote.wait' : 'emote.send') | t"><app-face [value]="e" /></button>
           }
         </div>
-        <small>Markette yeni ifadeler var 🛒</small>
+        <small>{{ 'arena.emoteShop' | t }}</small>
       </div>
     }
-    <button class="card" [class.open]="open()" [class.cooling]="cooling()" (click)="open.set(!open())" title="İfade gönder">
+    <button class="card" [class.open]="open()" [class.cooling]="cooling()" (click)="open.set(!open())" [title]="'arena.sendEmote' | t">
       <span class="face"><app-face [value]="last()" /></span>
-      <span class="label">İfade</span>
+      <span class="label">{{ 'arena.emote' | t }}</span>
       @if (cooling()) {
         <span class="ring"></span>
       }

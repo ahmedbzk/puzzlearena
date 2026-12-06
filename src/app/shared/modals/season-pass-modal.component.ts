@@ -4,7 +4,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { SeasonReward, SeasonService, SeasonTier, SeasonTrack, SeasonView } from '../../core/services/season.service';
 import { SoundService } from '../../core/services/sound.service';
 import { MODAL_STYLES } from './modal.styles';
-import { TranslatePipe, currentLocale, translate } from '../../core/i18n/i18n.service';
+import { TranslatePipe, currentLocale, translate, translateOr } from '../../core/i18n/i18n.service';
 import { tierName } from '../../core/tiers';
 
 const GAME_IDS = ['jigsaw', 'sudoku', 'memory'];
@@ -21,7 +21,7 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
       <div class="panel-box" style="--w: 880px" (click)="$event.stopPropagation()">
         <button class="close" (click)="closed.emit()">✕</button>
         @if (season(); as s) {
-          <h2 class="title">🎖️ {{ s.name }}</h2>
+          <h2 class="title">🎖️ {{ seasonName(s.key, s.name) }}</h2>
           <p class="subtitle">{{ 'season.endsIn' | t }} <b>{{ remaining() }}</b> · {{ 'season.xpCounts' | t }}</p>
 
           <div class="head">
@@ -64,14 +64,14 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
                         [class.premium]="tr === 'premium'"
                         [class.ready]="canClaim(t, tr)"
                         [class.claimed]="claimed(t, tr)"
-                        [title]="r.name + ' · ' + typeName(r)"
+                        [title]="rewardName(r) + ' · ' + typeName(r)"
                       >
                         @if (isSwatch(r)) {
                           <span class="swatch" [class.ring]="r.type === 'frame'" [style.background]="r.value"></span>
                         } @else {
                           <span class="icon">{{ r.value }}</span>
                         }
-                        <span class="r-name">{{ r.kind === 'coins' ? r.amount : r.name }}</span>
+                        <span class="r-name">{{ r.kind === 'coins' ? r.amount : rewardName(r) }}</span>
                         <small>{{ typeName(r) }}</small>
                         @if (claimed(t, tr)) {
                           <span class="state">{{ 'quests.claimed' | t }}</span>
@@ -92,7 +92,7 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
 
           @if (s.lastSeason; as last) {
             <div class="last">
-              <strong>🏆 {{ 'season.lastResults' | t: { name: last.name } }}</strong>
+              <strong>🏆 {{ 'season.lastResults' | t: { name: seasonName(last.key, last.name) } }}</strong>
               <div class="results">
                 @for (r of last.results; track r.gameType) {
                   <div class="res">
@@ -360,11 +360,24 @@ export class SeasonPassModalComponent implements OnInit, OnDestroy, AfterViewChe
     return r.type === 'frame' || r.type === 'table';
   }
 
+  /** Reward name from the server (Turkish), translated by item id in other languages. */
+  rewardName(r: SeasonReward): string {
+    return r.kind === 'coins' ? translateOr('market.coinsN', r.name, { n: r.amount ?? 0 }) : translateOr('item.' + r.itemId + '.name', r.name);
+  }
+
   typeName(r: SeasonReward): string {
     return TYPE_IDS.includes(r.type) ? translate('season.type.' + r.type) : r.type;
   }
 
   readonly tierName = tierName;
+
+  /** The server names seasons in Turkish ("Sezon Aralık 2026"); other languages rebuild it from the key "2026-12". */
+  seasonName(key: string, serverName: string): string {
+    const [year, month] = key.split('-').map(Number);
+    if (!year || !month) return serverName;
+    const monthName = new Date(year, month - 1, 1).toLocaleString(currentLocale(), { month: 'long' });
+    return translateOr('season.name', serverName, { month: monthName, year });
+  }
 
   gameName(id: string): string {
     return GAME_IDS.includes(id) ? translate('game.' + id + '.name') : id;
@@ -378,7 +391,7 @@ export class SeasonPassModalComponent implements OnInit, OnDestroy, AfterViewChe
         this.auth.setUser(res.user);
         this.season.set(res.season);
         const r = res.reward;
-        this.flash.set(r.kind === 'coins' ? `+${r.amount} 🪙` : translate('season.newItem', { type: this.typeName(r).toLocaleLowerCase(currentLocale()), name: r.name }));
+        this.flash.set(r.kind === 'coins' ? `+${r.amount} 🪙` : translate('season.newItem', { type: this.typeName(r).toLocaleLowerCase(currentLocale()), name: this.rewardName(r) }));
         this.sound.board();
         this.busy.set(null);
         this.changed.emit();

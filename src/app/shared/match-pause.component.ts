@@ -1,4 +1,5 @@
 import { Component, EventEmitter, HostListener, Input, Output } from '@angular/core';
+import { TranslatePipe } from '../core/i18n/i18n.service';
 
 /**
  * Pause for matches against bots: a button next to the exit button and a full-screen
@@ -8,9 +9,10 @@ import { Component, EventEmitter, HostListener, Input, Output } from '@angular/c
 @Component({
   selector: 'app-match-pause',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
     @if (enabled) {
-      <button class="pause-btn" (click)="toggle.emit()" [title]="paused ? 'Devam et (Space)' : 'Duraklat (Space)'">
+      <button class="pause-btn" (click)="toggle.emit()" [title]="(paused ? 'arena.resumeTitle' : 'arena.pauseTitle') | t">
         {{ paused ? '▶' : '⏸' }}
       </button>
     }
@@ -18,11 +20,11 @@ import { Component, EventEmitter, HostListener, Input, Output } from '@angular/c
       <div class="veil">
         <div class="card">
           <div class="icon">⏸</div>
-          <h2>Duraklatıldı</h2>
-          <p>Süre ve botlar bekliyor. Hazır olunca kaldığın yerden devam et.</p>
-          <button class="resume" (click)="toggle.emit()">▶ DEVAM ET</button>
-          <button class="leave" (click)="exit.emit()">Maçtan çık</button>
-          <small>Space ile de devam edebilirsin</small>
+          <h2>{{ 'arena.paused' | t }}</h2>
+          <p>{{ 'arena.pausedText' | t }}</p>
+          <button class="resume" (click)="toggle.emit()">{{ 'arena.resumeCaps' | t }}</button>
+          <button class="leave" (click)="exit.emit()">{{ 'arena.leaveMatch' | t }}</button>
+          <small>{{ 'arena.spaceResume' | t }}</small>
         </div>
       </div>
     }

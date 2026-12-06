@@ -14,6 +14,18 @@
   --gap: 16px;
   --nav-h: 58px;
   --font: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --emoji-font: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+}
+
+/* An emoji used as an icon beside text. Windows' emoji font draws the glyph low in its
+   line box, so the icon looked lower than its label: use the emoji font's own box
+   and lift it to the text's optical middle. 'translate' leaves 'transform' free for animations. */
+.emoji-icon {
+  display: inline-grid;
+  place-items: center;
+  line-height: 1;
+  font-family: var(--emoji-font);
+  translate: 0 -0.12em;
 }
 
 * {

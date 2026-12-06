@@ -4,15 +4,15 @@
     <span class="m-logo">🛒</span>
     <h1>{{ 'lobby.market' | t }}</h1>
   </div>
-  <span class="m-sub">Karakterini, çerçeveni, masanı ve emojilerini seç. Altın ya da elmasla al.</span>
+  <span class="m-sub">{{ 'market.subtitle' | t }}</span>
 </header>
 
-<p class="cats-hint">👇 Ne almak istiyorsun? Bir kategori seç</p>
+<p class="cats-hint">{{ 'market.catsHint' | t }}</p>
 <nav class="cats">
   @for (c of cats; track c.id) {
     <button class="cat" [class.on]="tab() === c.id" [style.--c]="c.color" (click)="tab.set(c.id)">
       <span class="cat-ico">{{ c.icon }}</span>
-      <span class="cat-label">{{ c.label }}</span>
+      <span class="cat-label">{{ c.label | t }}</span>
       @if (c.id !== 'gems' && c.id !== 'coins') {
         <span class="cat-count">{{ count(c.id) }}</span>
       }
@@ -30,54 +30,54 @@
           🧪 <strong>{{ 'market.testMode' | t }}</strong> {{ 'market.devNote' | t }}
         </div>
       }
-      <h3 class="section-title">💎 Elmas paketleri <small>Premium eşyalar ve altın için</small></h3>
+      <h3 class="section-title">💎 {{ 'market.gemPacks' | t }} <small>{{ 'market.gemPacksHint' | t }}</small></h3>
       <div class="packages">
         @for (p of store.gemPackages; track p.id; let i = $index) {
           <article class="package gem" [class.featured]="!!p.badge" [style.--i]="i">
             @if (p.badge) {
-              <span class="badge">{{ p.badge }}</span>
+              <span class="badge">{{ packBadge(p) }}</span>
             }
             <div class="pile">
               @for (c of piles[i < 4 ? i : 3]; track c) {
                 <span>💎</span>
               }
             </div>
-            <strong class="p-name">{{ p.name }}</strong>
+            <strong class="p-name">{{ packName(p) }}</strong>
             <span class="p-coins">{{ p.gems + p.bonus }}</span>
             <small class="p-sub">
-              {{ p.gems }} elmas
+              {{ 'market.gemsN' | t: { n: p.gems } }}
               @if (p.bonus) {
-                <b>+{{ p.bonus }} hediye</b>
+                <b>{{ 'market.gift' | t: { n: p.bonus } }}</b>
               }
             </small>
             <button (click)="confirming.set(p)" [disabled]="busy() !== null">{{ price(p.priceCents) }}</button>
           </article>
         }
       </div>
-      <p class="fine">Elmaslarla premium (💎) eşyaları alabilir, bazı eşyaları altın yerine elmasla ödeyebilir ya da elmasını altına çevirebilirsin.</p>
+      <p class="fine">{{ 'market.gemFine' | t }}</p>
     }
   } @else if (tab() === 'coins') {
     @if (coinStore(); as store) {
-      <h3 class="section-title">💎 Elmasla altın al <small>Bakiyen: 💎 {{ auth.user()?.gems ?? 0 }}</small></h3>
+      <h3 class="section-title">💎 {{ 'market.goldForGems' | t }} <small>{{ 'market.gemBalance' | t: { n: auth.user()?.gems ?? 0 } }}</small></h3>
       <div class="packages">
         @for (o of store.goldOffers; track o.id; let i = $index) {
           <article class="package" [class.featured]="!!o.badge" [style.--i]="i">
             @if (o.badge) {
-              <span class="badge">{{ o.badge }}</span>
+              <span class="badge">{{ packBadge(o) }}</span>
             }
             <div class="pile">
               @for (c of piles[i < 4 ? i : 3]; track c) {
                 <span>🪙</span>
               }
             </div>
-            <strong class="p-name">{{ o.name }}</strong>
+            <strong class="p-name">{{ packName(o) }}</strong>
             <span class="p-coins">{{ o.coins }}</span>
-            <small class="p-sub">altın</small>
-            <button class="gem-btn" (click)="confirmingGold.set(o)" [disabled]="busy() !== null || !canAffordGems(o.gems)" [title]="canAffordGems(o.gems) ? '' : 'Yeterli elmasın yok'">💎 {{ o.gems }}</button>
+            <small class="p-sub">{{ 'market.coinsWord' | t }}</small>
+            <button class="gem-btn" (click)="confirmingGold.set(o)" [disabled]="busy() !== null || !canAffordGems(o.gems)" [title]="canAffordGems(o.gems) ? '' : ('market.notEnoughGems' | t)">💎 {{ o.gems }}</button>
           </article>
         }
       </div>
-      <h3 class="section-title">💵 Altın paketleri</h3>
+      <h3 class="section-title">💵 {{ 'market.coinPacks' | t }}</h3>
       @if (store.devPurchases) {
         <div class="dev-note">
           🧪 <strong>{{ 'market.testMode' | t }}</strong> {{ 'market.devNote' | t }}
@@ -87,14 +87,14 @@
         @for (p of store.packages; track p.id; let i = $index) {
           <article class="package" [class.featured]="!!p.badge" [style.--i]="i">
             @if (p.badge) {
-              <span class="badge">{{ p.badge }}</span>
+              <span class="badge">{{ packBadge(p) }}</span>
             }
             <div class="pile">
               @for (c of piles[i < 4 ? i : 3]; track c) {
                 <span>🪙</span>
               }
             </div>
-            <strong class="p-name">{{ p.name }}</strong>
+            <strong class="p-name">{{ packName(p) }}</strong>
             <span class="p-coins">{{ p.coins + p.bonus }}</span>
             <small class="p-sub">
               {{ 'market.coinsN' | t: { n: p.coins } }}
@@ -130,22 +130,22 @@
     <!-- One simple toolbar: what to show, and the order -->
     <div class="toolbar">
       <div class="seg">
-        <button [class.on]="show() === 'all'" (click)="show.set('all')">Tümü <small>{{ tabItems().length }}</small></button>
-        <button [class.on]="show() === 'buy'" (click)="show.set('buy')">🛒 Satın alınabilir</button>
-        <button [class.on]="show() === 'owned'" (click)="show.set('owned')">✓ Sende olanlar <small>{{ count(tab(), true) }}</small></button>
+        <button [class.on]="show() === 'all'" (click)="show.set('all')">{{ 'market.show.all' | t }} <small>{{ tabItems().length }}</small></button>
+        <button [class.on]="show() === 'buy'" (click)="show.set('buy')">{{ 'market.show.buy' | t }}</button>
+        <button [class.on]="show() === 'owned'" (click)="show.set('owned')">{{ 'market.show.owned' | t }} <small>{{ count(tab(), true) }}</small></button>
       </div>
       <label class="sort">
-        <span>Sırala</span>
+        <span>{{ 'market.sortBy' | t }}</span>
         <select [value]="sort()" (change)="sort.set($any($event.target).value)">
           @for (o of sorts; track o.id) {
-            <option [value]="o.id">{{ o.label }}</option>
+            <option [value]="o.id">{{ o.label | t }}</option>
           }
         </select>
       </label>
     </div>
 
     @if (!visible().length) {
-      <p class="empty-note">{{ show() === 'owned' ? 'Bu kategoride henüz bir şeyin yok.' : 'Hepsi sende! 🎉' }}</p>
+      <p class="empty-note">{{ (show() === 'owned' ? 'market.emptyOwned' : 'market.allOwned') | t }}</p>
     }
 
     @for (g of groups(); track g.rarity) {
@@ -153,7 +153,7 @@
         <h3 class="group-title" [style.--r]="rarity[r].color">
           <span class="g-ico">{{ rarityIcon[r] }}</span> {{ rarity[r].label }} <small>{{ g.items.length }}</small>
           @if (r === 'legendary') {
-            <em class="g-note">💎 Sadece elmasla</em>
+            <em class="g-note">{{ 'market.gemsOnly' | t }}</em>
           }
         </h3>
       }
@@ -187,36 +187,36 @@
                 <span class="tag-rarity">{{ rarity[item.rarity].label }}</span>
               }
               @if (item.premium) {
-                <span class="tag-premium">💎 Premium</span>
+                <span class="tag-premium">{{ 'market.premium' | t }}</span>
               } @else if (isAnimated(item)) {
-                <span class="tag-anim">✨ Hareketli</span>
+                <span class="tag-anim">{{ 'market.animated' | t }}</span>
               }
               @if (item.equipped) {
-                <span class="tag-on">✓ Kullanılıyor</span>
+                <span class="tag-on">{{ 'market.inUse' | t }}</span>
               }
             </div>
 
             <div class="card-body">
-              <strong class="name">{{ item.name }}</strong>
+              <strong class="name">{{ itemName(item) }}</strong>
               <div class="buy-row" (click)="$event.stopPropagation()">
                 @if (item.type === 'emote' && item.owned) {
-                  <span class="have">✓ Sende</span>
+                  <span class="have">{{ 'market.owned' | t }}</span>
                 } @else if (item.equipped) {
                   @if (item.type !== 'avatar') {
-                    <button class="btn ghost" (click)="unequip(item)" [disabled]="busy() === item.id">Çıkar</button>
+                    <button class="btn ghost" (click)="unequip(item)" [disabled]="busy() === item.id">{{ 'market.unequip' | t }}</button>
                   } @else {
-                    <span class="have">✓ Kullanılıyor</span>
+                    <span class="have">{{ 'market.inUse' | t }}</span>
                   }
                 } @else if (item.owned) {
-                  <button class="btn equip" (click)="equip(item)" [disabled]="busy() === item.id">Kullan</button>
+                  <button class="btn equip" (click)="equip(item)" [disabled]="busy() === item.id">{{ 'market.use' | t }}</button>
                 } @else {
                   @if (item.price > 0) {
-                    <button class="btn gold" (click)="buy(item)" [disabled]="busy() === item.id || !canAfford(item)" [title]="canAfford(item) ? 'Altınla al' : ('market.notEnough' | t)">
+                    <button class="btn gold" (click)="buy(item)" [disabled]="busy() === item.id || !canAfford(item)" [title]="(canAfford(item) ? 'market.buyGold' : 'market.notEnough') | t">
                       🪙 {{ item.price }}
                     </button>
                   }
                   @if (item.gemPrice !== null) {
-                    <button class="btn gem" (click)="buy(item, 'gems')" [disabled]="busy() === item.id || !canAffordGems(item.gemPrice)" [title]="canAffordGems(item.gemPrice) ? 'Elmasla al' : 'Yeterli elmasın yok'">
+                    <button class="btn gem" (click)="buy(item, 'gems')" [disabled]="busy() === item.id || !canAffordGems(item.gemPrice)" [title]="(canAffordGems(item.gemPrice) ? 'market.buyGems' : 'market.notEnoughGems') | t">
                       💎 {{ item.gemPrice }}
                     </button>
                   }
@@ -252,30 +252,30 @@
         }
       </div>
       <div class="d-info">
-        <span class="d-kind">{{ rarityIcon[item.rarity] }} {{ rarity[item.rarity].label }} · {{ typeName[item.type] }}{{ isAnimated(item) ? ' · ✨ Hareketli' : '' }}</span>
-        <h2>{{ item.name }}</h2>
-        <p>{{ item.description }}</p>
+        <span class="d-kind">{{ rarityIcon[item.rarity] }} {{ rarity[item.rarity].label }} · {{ typeName(item.type) }}{{ isAnimated(item) ? ' · ' + ('market.animated' | t) : '' }}</span>
+        <h2>{{ itemName(item) }}</h2>
+        <p>{{ itemDesc(item) }}</p>
         <div class="d-actions">
           @if (item.type === 'emote' && item.owned) {
-            <span class="have big">✓ Bu emoji sende; maçta kullanabilirsin</span>
+            <span class="have big">{{ 'market.emoteOwned' | t }}</span>
           } @else if (item.equipped) {
-            <span class="have big">✓ Şu an kullanıyorsun</span>
+            <span class="have big">{{ 'market.usingNow' | t }}</span>
             @if (item.type !== 'avatar') {
-              <button class="btn ghost" (click)="unequip(item); detail.set(null)">Çıkar</button>
+              <button class="btn ghost" (click)="unequip(item); detail.set(null)">{{ 'market.unequip' | t }}</button>
             }
           } @else if (item.owned) {
-            <button class="btn equip big" (click)="equip(item); detail.set(null)">Kullan</button>
+            <button class="btn equip big" (click)="equip(item); detail.set(null)">{{ 'market.use' | t }}</button>
           } @else {
             @if (item.price > 0) {
-              <button class="btn gold big" (click)="buy(item); detail.set(null)" [disabled]="!canAfford(item)">🪙 {{ item.price }} altınla al</button>
+              <button class="btn gold big" (click)="buy(item); detail.set(null)" [disabled]="!canAfford(item)">{{ 'market.buyWithCoins' | t: { n: item.price } }}</button>
             }
             @if (item.gemPrice !== null) {
-              <button class="btn gem big" (click)="buy(item, 'gems'); detail.set(null)" [disabled]="!canAffordGems(item.gemPrice)">💎 {{ item.gemPrice }} elmasla al</button>
+              <button class="btn gem big" (click)="buy(item, 'gems'); detail.set(null)" [disabled]="!canAffordGems(item.gemPrice)">{{ 'market.buyWithGems' | t: { n: item.gemPrice } }}</button>
             }
           }
         </div>
         @if (!item.owned && ((item.price > 0 && !canAfford(item)) && (item.gemPrice === null || !canAffordGems(item.gemPrice)))) {
-          <p class="d-hint">Yeterli bakiyen yok. <a (click)="detail.set(null); tab.set(item.gemPrice !== null ? 'gems' : 'coins')">{{ item.gemPrice !== null ? '💎 Elmas al' : '🪙 Altın al' }}</a></p>
+          <p class="d-hint">{{ 'market.noBalance' | t }} <a (click)="detail.set(null); tab.set(item.gemPrice !== null ? 'gems' : 'coins')">{{ (item.gemPrice !== null ? 'market.getGems' : 'market.getCoins') | t }}</a></p>
         }
       </div>
     </div>
@@ -291,8 +291,8 @@
   <div class="modal-backdrop" (click)="confirming.set(null)">
     <div class="modal" (click)="$event.stopPropagation()">
       <span class="m-icon">{{ isGemPack(p) ? '💎' : '🪙' }}</span>
-      <h3>{{ p.name }}</h3>
-      <p><strong>{{ isGemPack(p) ? amount(p) + ' elmas' : ('market.coinsN' | t: { n: amount(p) }) }}</strong> · {{ price(p.priceCents) }}</p>
+      <h3>{{ packName(p) }}</h3>
+      <p><strong>{{ (isGemPack(p) ? 'market.gemsN' : 'market.coinsN') | t: { n: amount(p) } }}</strong> · {{ price(p.priceCents) }}</p>
       @if (coinStore()?.devPurchases) {
         <p class="m-note">{{ 'market.testNote' | t }}</p>
       }
@@ -310,9 +310,9 @@
   <div class="modal-backdrop" (click)="confirmingGold.set(null)">
     <div class="modal" (click)="$event.stopPropagation()">
       <span class="m-icon">🪙</span>
-      <h3>{{ o.name }}</h3>
-      <p><strong>{{ o.coins }} altın</strong> · 💎 {{ o.gems }} elmas</p>
-      <p class="m-note">Elmasların altına çevrilir. Bakiyen: 💎 {{ auth.user()?.gems ?? 0 }}</p>
+      <h3>{{ packName(o) }}</h3>
+      <p><strong>{{ 'market.coinsN' | t: { n: o.coins } }}</strong> · 💎 {{ 'market.gemsN' | t: { n: o.gems } }}</p>
+      <p class="m-note">{{ 'market.exchangeNote' | t: { n: auth.user()?.gems ?? 0 } }}</p>
       <div class="m-actions">
         <button class="ghost" (click)="confirmingGold.set(null)">{{ 'market.cancel' | t }}</button>
         <button class="buy gem-btn" (click)="confirmGold()" [disabled]="busy() !== null">

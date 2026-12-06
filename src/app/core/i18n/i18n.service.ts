@@ -1,18 +1,40 @@
 import { Injectable, Pipe, PipeTransform, inject, signal } from '@angular/core';
 import { BUNDLES } from './strings';
 
-export type Lang = 'tr' | 'en';
+export type Lang = 'tr' | 'en' | 'de' | 'es' | 'it' | 'ru';
 
-export const LANGUAGES: { id: Lang; label: string; flag: string }[] = [
-  { id: 'tr', label: 'Türkçe', flag: '🇹🇷' },
-  { id: 'en', label: 'English', flag: '🇬🇧' },
+/** Source languages are bundled; the others are fetched on demand (see EXTRA_LOADERS). */
+type ExtraLang = Exclude<Lang, 'tr' | 'en'>;
+
+/** label: the language's own name; english: shown under it so anyone can find their way back. */
+export const LANGUAGES: { id: Lang; label: string; english: string; locale: string }[] = [
+  { id: 'tr', label: 'Türkçe', english: 'Turkish', locale: 'tr-TR' },
+  { id: 'en', label: 'English', english: 'English', locale: 'en-GB' },
+  { id: 'de', label: 'Deutsch', english: 'German', locale: 'de-DE' },
+  { id: 'es', label: 'Español', english: 'Spanish', locale: 'es-ES' },
+  { id: 'it', label: 'Italiano', english: 'Italian', locale: 'it-IT' },
+  { id: 'ru', label: 'Русский', english: 'Russian', locale: 'ru-RU' },
 ];
+
+const LANG_IDS = LANGUAGES.map((l) => l.id);
+export function isLang(v: unknown): v is Lang {
+  return typeof v === 'string' && (LANG_IDS as string[]).includes(v);
+}
+
+/** Each extra language is its own lazy chunk, so players only download the one they pick. */
+const EXTRA_LOADERS: Record<ExtraLang, () => Promise<Dict>> = {
+  de: () => import('./locales/de').then((m) => m.DE),
+  es: () => import('./locales/es').then((m) => m.ES),
+  it: () => import('./locales/it').then((m) => m.IT),
+  ru: () => import('./locales/ru').then((m) => m.RU),
+};
 
 type Dict = Record<string, string>;
 
 /**
- * Interface strings. Keys are grouped by screen. Turkish is the source language;
- * a missing English key falls back to Turkish so nothing ever shows a raw key.
+ * Interface strings. Keys are grouped by screen. Turkish and English are the source
+ * languages (kept in sync by the spec); German, Spanish, Italian and Russian live in
+ * ./locales and fall back to English, then Turkish, so nothing ever shows a raw key.
  */
 const TR: Dict = {
   // lobby
@@ -215,12 +237,40 @@ for (const bundle of BUNDLES) {
 }
 
 /** Exposed for the key-parity spec. */
-export const DICTIONARIES: Record<Lang, Readonly<Dict>> = { tr: TR, en: EN };
-const DICTS: Record<Lang, Dict> = { tr: TR, en: EN };
+export const DICTIONARIES: Record<'tr' | 'en', Readonly<Dict>> = { tr: TR, en: EN };
 const STORAGE_KEY = 'pa.lang';
 
-/** The active language. Module-level so plain functions and constants can translate too. */
+/** Extra languages that have been downloaded. A signal so screens re-render when one arrives. */
+const extraDicts = signal<Partial<Record<ExtraLang, Dict>>>({});
+const pending = new Map<ExtraLang, Promise<void>>();
+
+/**
+ * The active language. Module-level so plain functions and constants can translate too.
+ * While an extra language is still downloading the screen shows English.
+ */
 const currentLang = signal<Lang>(readLang());
+void ensureLoaded(currentLang());
+document.documentElement.lang = currentLang();
+
+function dictFor(lang: Lang): Dict | undefined {
+  if (lang === 'tr') return TR;
+  if (lang === 'en') return EN;
+  return extraDicts()[lang];
+}
+
+function ensureLoaded(lang: Lang): Promise<void> {
+  if (lang === 'tr' || lang === 'en' || extraDicts()[lang]) return Promise.resolve();
+  let p = pending.get(lang);
+  if (!p) {
+    p = EXTRA_LOADERS[lang]()
+      .then((d) => extraDicts.update((all) => ({ ...all, [lang]: d })))
+      .catch(() => {
+        pending.delete(lang);
+      });
+    pending.set(lang, p);
+  }
+  return p;
+}
 
 type Params = Record<string, string | number>;
 
@@ -229,14 +279,60 @@ type Params = Record<string, string | number>;
  * so templates, computed() and effects re-run when the language changes.
  */
 export function translate(key: string, params?: Params): string {
-  let text = DICTS[currentLang()][key] ?? TR[key] ?? key;
+  const lang = currentLang();
+  let text = dictFor(lang)?.[key] ?? (lang === 'tr' ? undefined : EN[key]) ?? TR[key] ?? key;
   if (params) for (const [k, v] of Object.entries(params)) text = text.split(`{${k}}`).join(String(v));
   return text;
 }
 
-/** The active locale for number/date formatting ('tr-TR' / 'en-GB'). */
+/**
+ * Translate a key that names server-sent content (a shop item, a quest...). The server's
+ * own text is Turkish, so it is used as-is in Turkish and whenever no translation exists.
+ */
+export function translateOr(key: string, fallback: string, params?: Params): string {
+  const lang = currentLang();
+  let text = lang === 'tr' ? fallback : (dictFor(lang)?.[key] ?? EN[key] ?? fallback);
+  if (params) for (const [k, v] of Object.entries(params)) text = text.split(`{${k}}`).join(String(v));
+  return text;
+}
+
+/** Server messages (strings/errors.ts): exact Turkish text -> key, plus patterns for {placeholders}. */
+let serverIndex: { exact: Map<string, string>; patterns: { re: RegExp; key: string; names: string[] }[] } | undefined;
+
+function buildServerIndex(): NonNullable<typeof serverIndex> {
+  const exact = new Map<string, string>();
+  const patterns: { re: RegExp; key: string; names: string[] }[] = [];
+  for (const [key, text] of Object.entries(TR)) {
+    if (!key.startsWith('srv.')) continue;
+    const names = [...text.matchAll(/{(w+)}/g)].map((m) => m[1]);
+    if (!names.length) exact.set(text, key);
+    else {
+      const body = text.split(/{w+}/).map((part) => part.replace(/[.*+?^${}()|[]\]/g, '\$&')).join('(.+?)');
+      patterns.push({ re: new RegExp(`^${body}$`), key, names });
+    }
+  }
+  return { exact, patterns };
+}
+
+/**
+ * Translate a message the server sent (it speaks Turkish). Unknown messages are shown as-is.
+ * Multiple validation messages may arrive joined; each is translated on its own.
+ */
+export function translateServer(message: string): string {
+  serverIndex ??= buildServerIndex();
+  const key = serverIndex.exact.get(message);
+  if (key) return translateOr(key, message);
+  for (const p of serverIndex.patterns) {
+    const m = p.re.exec(message);
+    if (m) return translateOr(p.key, message, Object.fromEntries(p.names.map((n, i) => [n, m[i + 1]])));
+  }
+  return message;
+}
+
+/** The active locale for number/date formatting ('tr-TR', 'en-GB', 'de-DE'...). */
 export function currentLocale(): string {
-  return currentLang() === 'en' ? 'en-GB' : 'tr-TR';
+  const lang = currentLang();
+  return LANGUAGES.find((l) => l.id === lang)?.locale ?? 'tr-TR';
 }
 
 /**
@@ -266,7 +362,9 @@ export function localizedRecord(prefix: string, ids: string[]): Record<string, s
 export class I18nService {
   readonly lang = currentLang;
 
-  set(lang: Lang): void {
+  set(lang: string): void {
+    if (!isLang(lang)) return;
+    void ensureLoaded(lang);
     currentLang.set(lang);
     document.documentElement.lang = lang;
     try {
@@ -287,6 +385,14 @@ export class I18nService {
   }
 }
 
+/** {{ 'quest.' + q.id + '.title' | tOr: q.title }} — server text, translated when a key exists. */
+@Pipe({ name: 'tOr', standalone: true, pure: false })
+export class TranslateOrPipe implements PipeTransform {
+  transform(key: string, fallback: string | null | undefined, params?: Record<string, string | number>): string {
+    return translateOr(key, fallback ?? '', params);
+  }
+}
+
 /** {{ 'lobby.play' | t }} — impure so it follows language changes (reads a signal). */
 @Pipe({ name: 't', standalone: true, pure: false })
 export class TranslatePipe implements PipeTransform {
@@ -299,7 +405,7 @@ export class TranslatePipe implements PipeTransform {
 function readLang(): Lang {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
-    return v === 'en' ? 'en' : 'tr';
+    return isLang(v) ? v : 'tr';
   } catch {
     return 'tr';
   }

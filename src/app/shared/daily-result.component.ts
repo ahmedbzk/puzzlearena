@@ -1,6 +1,7 @@
 import { Component, EventEmitter, Input, Output, computed, signal } from '@angular/core';
 import { formatTime } from '../core/format';
 import { DailyRunner } from '../core/services/daily-challenge.service';
+import { TranslatePipe } from '../core/i18n/i18n.service';
 
 /**
  * End of a "Günün Oyunu" attempt (or the refusal when today's attempt is used up):
@@ -9,40 +10,41 @@ import { DailyRunner } from '../core/services/daily-challenge.service';
 @Component({
   selector: 'app-daily-result',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
     <div class="overlay result">
       <div class="result-card daily-card">
         @switch (state().kind) {
           @case ('error') {
             <div class="medal">📅</div>
-            <h2>Günün Oyunu</h2>
+            <h2>{{ 'lobby.dailyGame' | t }}</h2>
             <p class="time">{{ errorText() }}</p>
           }
           @case ('saved') {
             <div class="medal">{{ medal() }}</div>
-            <h2>Tamamladın!</h2>
-            <p class="time">Süren <strong>{{ format(saved()!.run.timeMs ?? clientTimeMs) }}</strong>
-              @if (saved()!.run.mistakes) { · ❌ {{ saved()!.run.mistakes }} hata }
+            <h2>{{ 'dailyGame.complete' | t }}</h2>
+            <p class="time">{{ 'dailyGame.yourTime' | t }} <strong>{{ format(saved()!.run.timeMs ?? clientTimeMs) }}</strong>
+              @if (saved()!.run.mistakes) { · ❌ {{ 'dailyGame.mistakes' | t: { n: saved()!.run.mistakes } }} }
             </p>
             <div class="rank-box">
-              <span class="r-label">Bugünkü sıran</span>
+              <span class="r-label">{{ 'dailyGame.todayRank' | t }}</span>
               <strong class="r-value">#{{ saved()!.run.rank }}</strong>
-              <span class="r-of">{{ saved()!.run.total }} oyuncu bitirdi</span>
+              <span class="r-of">{{ 'dailyGame.finishers' | t: { n: saved()!.run.total ?? 0 } }}</span>
             </div>
             <div class="save">
-              <span class="coin">+{{ saved()!.coins }} 🪙 bitirme ödülü</span>
+              <span class="coin">{{ 'dailyGame.finishBonus' | t: { n: saved()!.coins } }}</span>
             </div>
-            <p class="hint">Sıralama gece yarısı kesinleşir. Yarın lobideki <b>Günün Oyunu</b> düğmesinden sıra ödülünü al.</p>
+            <p class="hint" [innerHTML]="'dailyGame.resultHint' | t"></p>
           }
           @default {
             <div class="medal">⏱️</div>
-            <h2>Kaydediliyor…</h2>
-            <p class="time">Süren <strong>{{ format(clientTimeMs) }}</strong></p>
+            <h2>{{ 'settings.saving' | t }}</h2>
+            <p class="time">{{ 'dailyGame.yourTime' | t }} <strong>{{ format(clientTimeMs) }}</strong></p>
           }
         }
         <div class="actions">
-          <button class="secondary" (click)="lobby.emit()">Lobiye dön</button>
-          <button class="primary" (click)="ranking.emit()">🏆 Sıralama</button>
+          <button class="secondary" (click)="lobby.emit()">{{ 'nav.backToLobby' | t }}</button>
+          <button class="primary" (click)="ranking.emit()">{{ 'dailyGame.leaderboard' | t }}</button>
         </div>
       </div>
     </div>

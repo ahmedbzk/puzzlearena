@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { translate, translateServer } from '../i18n/i18n.service';
 
 /** Local NestJS server (see /server). Will come from build config for the Steam build. */
 /**
@@ -353,7 +354,7 @@ export interface AudioSettings {
   sfxVolume: number;
   uiVolume: number;
   muted: boolean;
-  language: 'tr' | 'en';
+  language: string;
 }
 
 export interface RewardSummary {
@@ -467,15 +468,15 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   return next(req);
 };
 
-/** Turns a Nest error response into one readable Turkish sentence. */
+/** Turns a Nest error response into one readable sentence (server messages are Turkish). */
 export function errorMessage(err: unknown): string {
   if (err instanceof HttpErrorResponse) {
-    if (err.status === 0) return 'Sunucuya ulaşılamadı. Sunucu çalışıyor mu?';
+    if (err.status === 0) return translate('social.errNetwork');
     const msg = err.error?.message;
-    if (Array.isArray(msg)) return msg.join(' ');
-    if (typeof msg === 'string') return msg;
+    if (Array.isArray(msg)) return msg.map((m) => translateServer(String(m))).join(' ');
+    if (typeof msg === 'string') return translateServer(msg);
   }
-  return 'Beklenmeyen bir hata oluştu.';
+  return translate('social.errUnknown');
 }
 
 @Injectable({ providedIn: 'root' })

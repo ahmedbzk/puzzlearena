@@ -59,8 +59,8 @@
 
   <!-- ============================================================ RANKING (from the lobby) -->
   @if (view() === 'ranking') {
-    <div class="body ranks">
-      <section class="panel col">
+    <div class="body ranks" [class.single]="g.id !== 'jigsaw'">
+      <section class="panel col ladder">
         <h3 class="panel-title">{{ 'hub.ladder' | t: { game: g.short } }}</h3>
         <div class="scroll">
           @if (ladder(); as rows) {
@@ -73,8 +73,8 @@
                   @for (r of rows; track r.userId) {
                     <tr [class.me]="r.userId === auth.user()?.id">
                       <td class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</td>
-                      <td><span class="av"><app-face [value]="r.avatar" /></span> {{ r.username }}</td>
-                      <td [style.color]="tier(r.tier).color">{{ tier(r.tier).icon }} {{ tier(r.tier).name }}</td>
+                      <td class="player"><span class="av"><app-face [value]="r.avatar" /></span>{{ r.username }}</td>
+                      <td class="tier" [style.color]="tier(r.tier).color">{{ tier(r.tier).icon }} {{ tier(r.tier).name }}</td>
                       <td class="num">{{ r.rating }}</td>
                       <td class="num">{{ r.rankedPlayed }}</td>
                     </tr>
@@ -162,7 +162,7 @@
         </section>
       }
 
-      <section class="panel col">
+      <section class="panel col stats">
         <h3 class="panel-title">{{ 'hub.stats' | t: { game: g.short } }}</h3>
         @if (stats(); as s) {
           <div class="tiles">

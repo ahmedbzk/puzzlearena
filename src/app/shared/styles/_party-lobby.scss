@@ -501,29 +501,54 @@
 .opt-label .mini-link { margin-left: 8px; }
 
 // ============================================================ lobby body v2: players list | match settings (same in every lobby)
-/* Narrower card so the moving background shows around it; height follows the content. */
+/* The lobby card fills the screen (the moving background shows around it) and never
+   makes the page scroll: if a panel has more than fits, only that panel scrolls,
+   so the start bar always stays in view. */
 .party-card.compact {
-  width: min(1120px, 100%);
+  width: min(1440px, 100%);
   min-height: 0;
-  height: auto;
-  margin: auto;
+  height: 100%;
+  margin: 0 auto;
 }
-:host .party-screen > .party-card.compact { height: auto; max-height: 100%; }
-.party-screen:has(> .party-card.compact) { align-items: center; padding: clamp(12px, 2.5vh, 28px) clamp(12px, 2vw, 32px); }
+:host .party-screen > .party-card.compact { height: 100%; max-height: 100%; }
+.party-screen:has(> .party-card.compact) { align-items: stretch; overflow: hidden; padding: clamp(12px, 2.5vh, 28px) clamp(12px, 2vw, 32px); }
 
 .lb2 {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 16px;
   padding: 6px 22px 18px;
 }
 .lb2-panel {
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 14px;
   border-radius: 20px;
   background: rgba(0, 0, 0, 0.22);
+  /* rows keep their height; the panel scrolls instead of squashing them */
+  > * { flex-shrink: 0; }
+}
+/* Short screens (laptops): tighter rows so a full lobby still fits. */
+@media (max-height: 820px) {
+  .lb2 { padding-bottom: 12px; }
+  .lb2-panel { gap: 6px; padding: 10px 12px; }
+  .pl-row { min-height: 54px; padding-top: 4px; padding-bottom: 4px; }
+  .st-row { min-height: 50px; padding-top: 5px; padding-bottom: 5px; }
+  .pc-head { padding-top: 10px; padding-bottom: 4px; }
+  .pc-foot { padding-top: 10px; padding-bottom: 12px; }
+}
+/* Five or more seats: two columns of player rows, so a full lobby of eight fits without scrolling. */
+.lb2-panel.seats-many {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  > .lb2-title, > .lb2-note, > .pl-add { grid-column: 1 / -1; }
+  .pl-row { gap: 8px; }
 }
 .lb2-title {
   display: flex;

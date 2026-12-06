@@ -22,14 +22,14 @@ import { LogoComponent } from './logo.component';
 
       <div class="right">
         @if (auth.user(); as u) {
-          <button class="pill friends" (click)="friends.show()" title="Arkadaşlar">
+          <button class="pill friends" (click)="friends.show()" [title]="'social.friends' | t">
             👥
             @if (friends.incoming()) {
               <span class="badge">{{ friends.incoming() }}</span>
             }
           </button>
           <app-energy-pill />
-          <a class="pill coins gems" routerLink="/market" [queryParams]="{ tab: 'gems' }" title="Elmas al">
+          <a class="pill coins gems" routerLink="/market" [queryParams]="{ tab: 'gems' }" [title]="'social.buyGems' | t">
             💎 {{ u.gems }} <span class="plus">+</span>
           </a>
           <a class="pill coins" routerLink="/market" [queryParams]="{ tab: 'coins' }" [title]="'lobby.buyCoins' | t">
@@ -43,7 +43,7 @@ import { LogoComponent } from './logo.component';
             </span>
           </a>
         }
-        <button class="pill gear" (click)="settings.set(true)" title="Ayarlar (müzik, ses, dil)">⚙️</button>
+        <button class="pill gear" (click)="settings.set(true)" [title]="'social.settingsHint' | t">⚙️</button>
         <a class="home" routerLink="/">🏠 {{ 'nav.backToLobby' | t }}</a>
       </div>
     </nav>

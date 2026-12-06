@@ -1,95 +1,84 @@
 <div class="layout" [style.--a]="game.accent">
   <nav class="toc">
-    <h3>{{ game.icon }} {{ game.short }} Rehberi</h3>
+    <h3>{{ game.icon }} {{ 'guide.tocTitle' | t: { game: game.short } }}</h3>
     @for (s of sections; track s.id) {
-      <button [class.active]="active() === s.id" (click)="scrollTo(s.id)">{{ s.icon }} {{ s.title }}</button>
+      <button [class.active]="active() === s.id" (click)="scrollTo(s.id)">{{ s.icon }} {{ s.key | t }}</button>
     }
   </nav>
 
   <article class="content" #content (scroll)="onScroll()">
     @if (!game.available) {
-      <div class="callout warn">
-        <strong>🚧 {{ game.name }} henüz geliştiriliyor.</strong>
-        Aşağıdaki kurallar oyunun planlanan hâlidir; çıkışta küçük değişiklikler olabilir.
-      </div>
+      <div class="callout warn" [innerHTML]="'guide.wip' | t: { game: game.name }"></div>
     }
 
     <!-- ================================================================ JIGSAW -->
     @if (game.id === 'jigsaw') {
       <section id="g-amac">
-        <h1>🎯 Puzzle Yarışı'nın amacı</h1>
-        <p class="lead">
-          Rakiplerinle <strong>aynı anda</strong> ve <strong>aynı bulmacayı</strong> çözersin. Herkesin önünde aynı resim, aynı kesim ve aynı
-          başlangıç dağılımı vardır. Dağınık parçaları birleştirip resmi herkesten önce tamamlayan kazanır.
-        </p>
+        <h1>{{ 'guide.jigsaw.goal' | t }}</h1>
+        <p class="lead" [innerHTML]="'guide.jigsaw.lead' | t"></p>
         <div class="cards three">
-          <div class="card"><span>⏱️</span><strong>Aynı anda başla</strong><small>3-2-1 geri sayımıyla herkes aynı saniyede başlar.</small></div>
-          <div class="card"><span>📊</span><strong>Canlı takip et</strong><small>Rakiplerinin yüzde kaçta olduğunu anlık görürsün.</small></div>
-          <div class="card"><span>🏅</span><strong>Ödülünü al</strong><small>Sıralamana göre XP, altın ve Puzzle lig puanı kazanırsın.</small></div>
+          <div class="card"><span>⏱️</span><strong>{{ 'guide.jigsaw.card1.title' | t }}</strong><small>{{ 'guide.jigsaw.card1.text' | t }}</small></div>
+          <div class="card"><span>📊</span><strong>{{ 'guide.jigsaw.card2.title' | t }}</strong><small>{{ 'guide.jigsaw.card2.text' | t }}</small></div>
+          <div class="card"><span>🏅</span><strong>{{ 'guide.jigsaw.card3.title' | t }}</strong><small>{{ 'guide.jigsaw.card3.text' | t }}</small></div>
         </div>
       </section>
 
       <section id="g-nasil">
-        <h2>🧩 Adım adım oynanış</h2>
+        <h2>🧩 {{ 'guide.sec.nasil' | t }}</h2>
         <ol class="steps">
-          <li><span>1</span><div><strong>Maç tipini ve modu seç</strong><small>Rakip türünü (botlar ya da online), parça sayısını ve resmi seç; 24'ten 1000 parçaya kadar.</small></div></li>
-          <li><span>2</span><div><strong>Geri sayımı bekle</strong><small>Parçalar masaya dağılır; 3-2-1 sonra süre başlar.</small></div></li>
-          <li><span>3</span><div><strong>Parçaları birleştir</strong><small>Doğru komşuya yaklaştırdığın parça "tık" diye yapışır ve birlikte hareket eder.</small></div></li>
-          <li><span>4</span><div><strong>Tahtaya yerleştir</strong><small>Ortadaki çerçeve resmin gerçek yeridir. Doğru yere bırakılan parçalar kilitlenir.</small></div></li>
-          <li><span>5</span><div><strong>Bitir!</strong><small>Tüm parçalar birleştiğinde süren durur ve sıralaman belirlenir.</small></div></li>
+          @for (i of [1, 2, 3, 4, 5]; track i) {
+            <li><span>{{ i }}</span><div><strong>{{ 'guide.jigsaw.step' + i + '.title' | t }}</strong><small>{{ 'guide.jigsaw.step' + i + '.text' | t }}</small></div></li>
+          }
         </ol>
-        <div class="callout info">
-          <strong>İlerleme nasıl hesaplanır?</strong> Her başarılı birleşme ilerlemeni artırır. 100 parçalık bir puzzle'da 99 birleşme vardır;
-          tahtanın dışında grup kurmak da ilerleme sayılır.
-        </div>
+        <div class="callout info" [innerHTML]="'guide.jigsaw.progress' | t"></div>
       </section>
 
       <section id="g-kontroller">
-        <h2>🖱️ Kontroller</h2>
+        <h2>🖱️ {{ 'guide.sec.kontroller' | t }}</h2>
         <table class="keys">
           <tbody>
-            <tr><td><kbd>Sol tık</kbd> + sürükle</td><td>Parçayı veya grubu taşı</td></tr>
-            <tr><td>Boş alanda sürükle</td><td>Masayı kaydır</td></tr>
-            <tr><td><kbd>Fare tekerleği</kbd></td><td>Yakınlaş / uzaklaş (imlecin olduğu yere)</td></tr>
-            <tr><td><kbd>P</kbd></td><td>Önizleme resmini aç / kapat</td></tr>
-            <tr><td><kbd>G</kbd></td><td>Tahtada silik "hayalet" resim</td></tr>
-            <tr><td><kbd>E</kbd></td><td>Kenar parçalarını tahtanın üstüne topla</td></tr>
-            <tr><td><kbd>F</kbd></td><td>Kamerayı tüm masayı gösterecek şekilde sığdır</td></tr>
+            <tr><td><kbd>{{ 'guide.key.leftClick' | t }}</kbd> {{ 'guide.key.drag' | t }}</td><td>{{ 'guide.jigsaw.ctl.move' | t }}</td></tr>
+            <tr><td>{{ 'guide.jigsaw.ctl.panKey' | t }}</td><td>{{ 'guide.jigsaw.ctl.pan' | t }}</td></tr>
+            <tr><td><kbd>{{ 'guide.key.wheel' | t }}</kbd></td><td>{{ 'guide.jigsaw.ctl.zoom' | t }}</td></tr>
+            <tr><td><kbd>P</kbd></td><td>{{ 'guide.jigsaw.ctl.preview' | t }}</td></tr>
+            <tr><td><kbd>G</kbd></td><td>{{ 'guide.jigsaw.ctl.ghost' | t }}</td></tr>
+            <tr><td><kbd>E</kbd></td><td>{{ 'guide.jigsaw.ctl.edges' | t }}</td></tr>
+            <tr><td><kbd>F</kbd></td><td>{{ 'guide.jigsaw.ctl.fit' | t }}</td></tr>
           </tbody>
         </table>
       </section>
 
       <section id="g-yardimcilar">
-        <h2>🧰 Yardımcı araçlar</h2>
+        <h2>🧰 {{ 'guide.sec.yardimcilar' | t }}</h2>
         <div class="cards three">
-          <div class="card"><span>🖼️</span><strong>Önizleme</strong><small>Tamamlanmış resmin küçük bir kopyası.</small></div>
-          <div class="card"><span>👻</span><strong>Hayalet</strong><small>Tahtanın içinde resmin silik izi belirir.</small></div>
-          <div class="card"><span>🧱</span><strong>Kenarlar</strong><small>Düz kenarlı parçaları tek tıkla bir araya toplar.</small></div>
+          <div class="card"><span>🖼️</span><strong>{{ 'guide.jigsaw.help1.title' | t }}</strong><small>{{ 'guide.jigsaw.help1.text' | t }}</small></div>
+          <div class="card"><span>👻</span><strong>{{ 'guide.jigsaw.help2.title' | t }}</strong><small>{{ 'guide.jigsaw.help2.text' | t }}</small></div>
+          <div class="card"><span>🧱</span><strong>{{ 'guide.jigsaw.help3.title' | t }}</strong><small>{{ 'guide.jigsaw.help3.text' | t }}</small></div>
         </div>
-        <p class="note">Yardımcılar ceza getirmez, ama maç detayında hangilerini kullandığın kayıt altına alınır.</p>
+        <p class="note">{{ 'guide.jigsaw.helpNote' | t }}</p>
       </section>
 
       <section id="g-modlar">
-        <h2>📏 Modlar</h2>
+        <h2>📏 {{ 'guide.sec.modlar' | t }}</h2>
         <table class="data">
-          <thead><tr><th>Parça</th><th>Mod</th><th>Tahmini süre</th><th>Dereceli</th></tr></thead>
+          <thead><tr><th>{{ 'guide.jigsaw.th.pieces' | t }}</th><th>{{ 'guide.jigsaw.th.mode' | t }}</th><th>{{ 'guide.th.time' | t }}</th><th>{{ 'guide.th.ranked' | t }}</th></tr></thead>
           <tbody>
             @for (m of modes; track m.pieces) {
-              <tr><td><strong>{{ m.pieces }}</strong></td><td>{{ m.name }}</td><td>{{ m.hint }}</td><td>{{ m.rankedAllowed ? '✅ Var' : '— Sadece derecesiz' }}</td></tr>
+              <tr><td><strong>{{ m.pieces }}</strong></td><td>{{ m.name }}</td><td>{{ m.hint }}</td><td>{{ (m.rankedAllowed ? 'guide.rankedYes' : 'guide.rankedNo') | t }}</td></tr>
             }
           </tbody>
         </table>
-        <p class="note">Parça sayısı resmin oranına göre birkaç adet değişebilir (ör. 100 yerine 99).</p>
+        <p class="note">{{ 'guide.jigsaw.modesNote' | t }}</p>
       </section>
 
       <section id="g-ipuclari">
-        <h2>💡 İpuçları</h2>
+        <h2>💡 {{ 'guide.sec.ipuclari' | t }}</h2>
         <ol class="tips">
-          <li><strong>Önce kenarlar.</strong> <kbd>E</kbd> ile kenarları topla, çerçeveyi kur.</li>
-          <li><strong>Renge göre grupla.</strong> Gökyüzü, dağlar, binalar… benzer renkleri ayrı köşelerde topla.</li>
-          <li><strong>Belirgin detaylardan başla.</strong> Güneş, ay, tabela gibi ayırt edici yerler en kolay eşleşir.</li>
-          <li><strong>Grupları taşı.</strong> Dışarıda kurduğun gruplar da ilerleme sayılır; sonra tek hamlede yerine bırak.</li>
-          <li><strong>Yakınlaş.</strong> Büyük modlarda tekerlekle yakınlaş, <kbd>F</kbd> ile genel görünüme dön.</li>
+          <li><span [innerHTML]="'guide.jigsaw.tip1' | t"></span> <kbd>E</kbd> {{ 'guide.jigsaw.tip1b' | t }}</li>
+          <li [innerHTML]="'guide.jigsaw.tip2' | t"></li>
+          <li [innerHTML]="'guide.jigsaw.tip3' | t"></li>
+          <li [innerHTML]="'guide.jigsaw.tip4' | t"></li>
+          <li><span [innerHTML]="'guide.jigsaw.tip5' | t"></span> <kbd>F</kbd> {{ 'guide.jigsaw.tip5b' | t }}</li>
         </ol>
       </section>
     }
@@ -97,15 +86,12 @@
     <!-- ================================================================ SUDOKU -->
     @if (game.id === 'sudoku') {
       <section id="g-amac">
-        <h1>🎯 Sudoku Düellosu'nun amacı</h1>
-        <p class="lead">
-          Rakiplerinle <strong>aynı sudoku tahtasını</strong> aynı anda çözersin. Tahtayı hatasız ve en hızlı dolduran kazanır.
-          Hız önemli ama dikkat daha önemli: her yanlış rakam süreni uzatır.
-        </p>
+        <h1>{{ 'guide.sudoku.goal' | t }}</h1>
+        <p class="lead" [innerHTML]="'guide.sudoku.lead' | t"></p>
       </section>
 
       <section id="g-kurallar">
-        <h2>📐 Sudoku kuralları</h2>
+        <h2>📐 {{ 'guide.sec.sudokuRules' | t }}</h2>
         <div class="sudoku-demo">
           @for (row of [[5,3,0,0,7,0,0,0,0],[6,0,0,1,9,5,0,0,0],[0,9,8,0,0,0,0,6,0]]; track $index) {
             @for (n of row; track $index) {
@@ -114,51 +100,48 @@
           }
         </div>
         <ul class="plain">
-          <li>Tahta 9×9 hücreden ve 9 adet 3×3 kutudan oluşur.</li>
-          <li>Her <strong>satırda</strong>, her <strong>sütunda</strong> ve her <strong>3×3 kutuda</strong> 1'den 9'a kadar rakamlar birer kez yer almalıdır.</li>
-          <li>Başlangıçta verilen rakamlar değiştirilemez.</li>
-          <li>Her bulmacanın tek bir doğru çözümü vardır; tahmin etmeden, mantıkla çözülebilir.</li>
+          @for (i of [1, 2, 3, 4]; track i) {
+            <li [innerHTML]="'guide.sudoku.rule' + i | t"></li>
+          }
         </ul>
       </section>
 
       <section id="g-duello">
-        <h2>⚔️ Düello nasıl işler?</h2>
+        <h2>⚔️ {{ 'guide.sec.sudokuDuel' | t }}</h2>
         <ol class="steps">
-          <li><span>1</span><div><strong>Aynı tahta</strong><small>Herkes aynı seed'den üretilen aynı bulmacayı alır.</small></div></li>
-          <li><span>2</span><div><strong>Canlı ilerleme</strong><small>Rakiplerinin doldurduğu doğru hücre yüzdesini görürsün (rakamları değil!).</small></div></li>
-          <li><span>3</span><div><strong>Hata cezası</strong><small>Yanlış rakam girersen +10 saniye ceza eklenir ve hücre kırmızı yanar.</small></div></li>
-          <li><span>4</span><div><strong>Bitiş</strong><small>İlk tamamen doğru çözen kazanır; diğerleri doğru hücre oranına göre sıralanır.</small></div></li>
+          @for (i of [1, 2, 3, 4]; track i) {
+            <li><span>{{ i }}</span><div><strong>{{ 'guide.sudoku.step' + i + '.title' | t }}</strong><small>{{ 'guide.sudoku.step' + i + '.text' | t }}</small></div></li>
+          }
         </ol>
         <table class="keys">
           <tbody>
-            <tr><td><kbd>1</kbd> – <kbd>9</kbd></td><td>Seçili hücreye rakam yaz</td></tr>
-            <tr><td><kbd>N</kbd></td><td>Not modu (küçük aday rakamlar)</td></tr>
-            <tr><td><kbd>Ok tuşları</kbd></td><td>Hücreler arasında gezin</td></tr>
-            <tr><td><kbd>Del</kbd></td><td>Hücreyi temizle</td></tr>
+            <tr><td><kbd>1</kbd> – <kbd>9</kbd></td><td>{{ 'guide.sudoku.ctl.digit' | t }}</td></tr>
+            <tr><td><kbd>N</kbd></td><td>{{ 'guide.sudoku.ctl.notes' | t }}</td></tr>
+            <tr><td><kbd>{{ 'guide.key.arrows' | t }}</kbd></td><td>{{ 'guide.sudoku.ctl.move' | t }}</td></tr>
+            <tr><td><kbd>Del</kbd></td><td>{{ 'guide.sudoku.ctl.clear' | t }}</td></tr>
           </tbody>
         </table>
       </section>
 
       <section id="g-zorluk">
-        <h2>📏 Zorluk seviyeleri</h2>
+        <h2>📏 {{ 'guide.sec.levels' | t }}</h2>
         <table class="data">
-          <thead><tr><th>Seviye</th><th>Verilen rakam</th><th>Tahmini süre</th><th>Dereceli</th></tr></thead>
+          <thead><tr><th>{{ 'guide.sudoku.th.level' | t }}</th><th>{{ 'guide.sudoku.th.given' | t }}</th><th>{{ 'guide.th.time' | t }}</th><th>{{ 'guide.th.ranked' | t }}</th></tr></thead>
           <tbody>
-            <tr><td><strong>Kolay</strong></td><td>36 – 40</td><td>~5 dk</td><td>✅ Var</td></tr>
-            <tr><td><strong>Orta</strong></td><td>30 – 35</td><td>~10 dk</td><td>✅ Var</td></tr>
-            <tr><td><strong>Zor</strong></td><td>26 – 29</td><td>~20 dk</td><td>✅ Var</td></tr>
-            <tr><td><strong>Uzman</strong></td><td>22 – 25</td><td>~35 dk</td><td>— Sadece derecesiz</td></tr>
+            <tr><td><strong>{{ 'guide.sudoku.level.easy' | t }}</strong></td><td>36 – 40</td><td>{{ 'guide.minutes' | t: { n: 5 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
+            <tr><td><strong>{{ 'guide.sudoku.level.medium' | t }}</strong></td><td>30 – 35</td><td>{{ 'guide.minutes' | t: { n: 10 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
+            <tr><td><strong>{{ 'guide.sudoku.level.hard' | t }}</strong></td><td>26 – 29</td><td>{{ 'guide.minutes' | t: { n: 20 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
+            <tr><td><strong>{{ 'guide.sudoku.level.expert' | t }}</strong></td><td>22 – 25</td><td>{{ 'guide.minutes' | t: { n: 35 } }}</td><td>{{ 'guide.rankedNo' | t }}</td></tr>
           </tbody>
         </table>
       </section>
 
       <section id="g-ipuclari">
-        <h2>💡 İpuçları</h2>
+        <h2>💡 {{ 'guide.sec.ipuclari' | t }}</h2>
         <ol class="tips">
-          <li><strong>Tek aday.</strong> Bir hücreye sadece tek rakam sığıyorsa hemen yaz.</li>
-          <li><strong>Gizli tekli.</strong> Bir rakam bir satır/sütun/kutuda sadece tek yere gidebiliyorsa oradır.</li>
-          <li><strong>Notları kullan.</strong> Zor tahtalarda adayları not modunda işaretle.</li>
-          <li><strong>Tahmin etme.</strong> Yanlış rakam +10 saniye; emin olmadığın yere yazma.</li>
+          @for (i of [1, 2, 3, 4]; track i) {
+            <li [innerHTML]="'guide.sudoku.tip' + i | t"></li>
+          }
         </ol>
       </section>
     }
@@ -166,113 +149,100 @@
     <!-- ================================================================ MEMORY -->
     @if (game.id === 'memory') {
       <section id="g-amac">
-        <h1>🎯 Hafıza Kartları'nın amacı</h1>
-        <p class="lead">
-          Kapalı kartların arasından <strong>aynı resmi taşıyan eşleri</strong> bul. Herkesin destesi aynı sırayla karıştırılır;
-          tüm eşleri ilk bulan kazanır.
-        </p>
+        <h1>{{ 'guide.memory.goal' | t }}</h1>
+        <p class="lead" [innerHTML]="'guide.memory.lead' | t"></p>
       </section>
 
       <section id="g-kurallar">
-        <h2>🃏 Kurallar</h2>
+        <h2>🃏 {{ 'guide.sec.rules' | t }}</h2>
         <div class="memory-demo">
           @for (c of ['🦊', '❔', '❔', '🐼', '❔', '🦊', '❔', '❔']; track $index) {
             <span [class.open]="c !== '❔'">{{ c }}</span>
           }
         </div>
         <ul class="plain">
-          <li>Her turda iki kart açarsın.</li>
-          <li>İki kart aynıysa <strong>açık kalır</strong> ve eşleşme sayılır.</li>
-          <li>Farklıysa kısa süre sonra <strong>tekrar kapanır</strong>; yerlerini aklında tutmalısın.</li>
-          <li>Tüm eşleri bulduğunda süren durur.</li>
+          @for (i of [1, 2, 3, 4]; track i) {
+            <li [innerHTML]="'guide.memory.rule' + i | t"></li>
+          }
         </ul>
       </section>
 
       <section id="g-duello">
-        <h2>⚔️ Yarış nasıl işler?</h2>
+        <h2>⚔️ {{ 'guide.sec.memoryRace' | t }}</h2>
         <ol class="steps">
-          <li><span>1</span><div><strong>Aynı deste</strong><small>Herkes aynı seed ile karıştırılmış aynı desteyi oynar.</small></div></li>
-          <li><span>2</span><div><strong>Canlı ilerleme</strong><small>Rakiplerinin kaç eş bulduğunu anlık görürsün.</small></div></li>
-          <li><span>3</span><div><strong>Bitiş</strong><small>Tüm eşleri ilk bulan kazanır; bitiremeyenler bulduğu eş sayısına göre sıralanır.</small></div></li>
+          @for (i of [1, 2, 3]; track i) {
+            <li><span>{{ i }}</span><div><strong>{{ 'guide.memory.step' + i + '.title' | t }}</strong><small>{{ 'guide.memory.step' + i + '.text' | t }}</small></div></li>
+          }
         </ol>
       </section>
 
       <section id="g-zorluk">
-        <h2>📏 Deste boyutları</h2>
+        <h2>📏 {{ 'guide.sec.deckSizes' | t }}</h2>
         <table class="data">
-          <thead><tr><th>Kart</th><th>Eş</th><th>Tahmini süre</th><th>Dereceli</th></tr></thead>
+          <thead><tr><th>{{ 'guide.memory.th.cards' | t }}</th><th>{{ 'guide.memory.th.pairs' | t }}</th><th>{{ 'guide.th.time' | t }}</th><th>{{ 'guide.th.ranked' | t }}</th></tr></thead>
           <tbody>
-            <tr><td><strong>16</strong></td><td>8</td><td>~1 dk</td><td>✅ Var</td></tr>
-            <tr><td><strong>24</strong></td><td>12</td><td>~2 dk</td><td>✅ Var</td></tr>
-            <tr><td><strong>36</strong></td><td>18</td><td>~4 dk</td><td>✅ Var</td></tr>
-            <tr><td><strong>64</strong></td><td>32</td><td>~8 dk</td><td>— Sadece derecesiz</td></tr>
+            <tr><td><strong>16</strong></td><td>8</td><td>{{ 'guide.minutes' | t: { n: 1 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
+            <tr><td><strong>24</strong></td><td>12</td><td>{{ 'guide.minutes' | t: { n: 2 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
+            <tr><td><strong>36</strong></td><td>18</td><td>{{ 'guide.minutes' | t: { n: 4 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
+            <tr><td><strong>64</strong></td><td>32</td><td>{{ 'guide.minutes' | t: { n: 8 } }}</td><td>{{ 'guide.rankedNo' | t }}</td></tr>
           </tbody>
         </table>
       </section>
 
       <section id="g-ipuclari">
-        <h2>💡 İpuçları</h2>
+        <h2>💡 {{ 'guide.sec.ipuclari' | t }}</h2>
         <ol class="tips">
-          <li><strong>Sistemli aç.</strong> Kartları satır satır aç, rastgele değil.</li>
-          <li><strong>Bölgelere ayır.</strong> Masayı köşeler, kenarlar ve orta olarak aklında grupla.</li>
-          <li><strong>İlk kartı bilinenle eşle.</strong> Açtığın kartın eşini daha önce gördüysen hemen onu aç.</li>
+          @for (i of [1, 2, 3]; track i) {
+            <li [innerHTML]="'guide.memory.tip' + i | t"></li>
+          }
         </ol>
       </section>
     }
 
     <!-- ================================================================ COMMON -->
     <section id="g-dereceli">
-      <h2>🏆 Dereceli & Derecesiz</h2>
+      <h2>🏆 {{ 'guide.sec.dereceli' | t }}</h2>
       <div class="compare">
         <div class="col">
-          <h3>🤖 Botlara karşı · Derecesiz</h3>
+          <h3>{{ 'guide.ranked.botsTitle' | t }}</h3>
           <ul>
-            <li>{{ game.short }} lig puanın <strong>değişmez</strong></li>
-            <li>XP ve altın kazanırsın</li>
-            <li>Tüm modlar açık</li>
+            <li [innerHTML]="'guide.ranked.bots1' | t: { game: game.short }"></li>
+            <li>{{ 'guide.ranked.bots2' | t }}</li>
+            <li>{{ 'guide.ranked.bots3' | t }}</li>
           </ul>
         </div>
         <div class="col ranked">
-          <h3>🌐 Online · Dereceli</h3>
+          <h3>{{ 'guide.ranked.onlineTitle' | t }}</h3>
           <ul>
-            <li>Sadece <strong>gerçek oyunculara</strong> karşı oynanır</li>
-            <li>{{ game.short }} lig puanını <strong>kazanır ya da kaybedersin</strong></li>
-            <li>+%25 XP ve +%50 altın bonusu</li>
-            <li>Uzun modlar derecelide yoktur</li>
+            <li [innerHTML]="'guide.ranked.online1' | t"></li>
+            <li [innerHTML]="'guide.ranked.online2' | t: { game: game.short }"></li>
+            <li>{{ 'guide.ranked.online3' | t }}</li>
+            <li>{{ 'guide.ranked.online4' | t }}</li>
           </ul>
         </div>
       </div>
-      <div class="callout info">
-        <strong>🤖 Botlara karşı dereceli yoktur.</strong> Bot maçları her zaman derecesizdir; lig puanı yalnızca online maçlarda değişir.
-        Online eşleşme yakında geliyor.
-      </div>
-      <div class="callout warn">
-        <strong>🔒 Yeni oyuncu kuralı:</strong> Her oyunda dereceli açılmadan önce <strong>o oyunda 3 derecesiz maç</strong> oynaman gerekir.
-        Başka bir oyunda oynadığın maçlar sayılmaz.
-      </div>
-      <div class="callout info">
-        <strong>Her oyunun ligi ayrıdır.</strong> Puzzle'da Elmas olsan bile {{ game.short === 'Puzzle' ? 'Sudoku' : game.short }} ligine
-        1000 puanla, Bronz'dan başlarsın. Böylece her ligde gerçekten o oyunda iyi olanlar yükselir.
-      </div>
+      <div class="callout info" [innerHTML]="'guide.ranked.noBots' | t"></div>
+      <div class="callout warn" [innerHTML]="'guide.ranked.newPlayer' | t"></div>
+      <div class="callout info" [innerHTML]="'guide.ranked.separate' | t: { other: otherGame }"></div>
       <table class="data">
-        <thead><tr><th>Sıra (4 oyuncu)</th><th>XP / altın payı</th><th>Lig puanı</th></tr></thead>
+        <thead><tr><th>{{ 'guide.ranked.th.place' | t }}</th><th>{{ 'guide.ranked.th.share' | t }}</th><th>{{ 'guide.ranked.th.rating' | t }}</th></tr></thead>
         <tbody>
           @for (r of rewards; track r.place) {
             <tr><td>{{ r.place }}</td><td>{{ r.share }}</td><td [class.up]="r.rating.startsWith('+')" [class.down]="r.rating.startsWith('-')">{{ r.rating }}</td></tr>
           }
         </tbody>
       </table>
-      <p class="note">Uzun maçlarda puan değişimi biraz daha yüksektir. Lig puanı 0'ın altına düşmez.</p>
+      <p class="note">{{ 'guide.ranked.note' | t }}</p>
     </section>
 
     <section id="g-lig">
-      <h2>💎 Lig kademeleri</h2>
-      <p>Herkes her oyunda <strong>1000 puanla</strong> Bronz ligde başlar.</p>
+      <h2>💎 {{ 'guide.sec.lig' | t }}</h2>
+      <p [innerHTML]="'guide.leagues.intro' | t"></p>
       <div class="tier-row">
         @for (t of tiers; track t.name) {
           <div class="tier" [style.--c]="tier(t.name).color">
             <span>{{ tier(t.name).icon }}</span>
-            <strong>{{ t.name }}</strong>
+            <strong>{{ tier(t.name).name }}</strong>
             <small>{{ t.range }}</small>
           </div>
         }
@@ -280,22 +250,18 @@
     </section>
 
     <section id="g-odul">
-      <h2>🪙 XP, seviye ve altın</h2>
+      <h2>🪙 {{ 'guide.sec.odul' | t }}</h2>
       <div class="cards three">
-        <div class="card"><span>⭐</span><strong>XP</strong><small>Tüm oyunlardan kazanılır, hesap seviyeni yükseltir. Hiç azalmaz.</small></div>
-        <div class="card"><span>📈</span><strong>Seviye</strong><small>Seviye 2: 100 XP, seviye 3: 300 XP, seviye 4: 600 XP…</small></div>
-        <div class="card"><span>🪙</span><strong>Altın</strong><small>Maçlardan kazanılır ya da marketten satın alınır; kozmetik eşyalarda harcanır.</small></div>
+        <div class="card"><span>⭐</span><strong>XP</strong><small>{{ 'guide.rewards.xp' | t }}</small></div>
+        <div class="card"><span>📈</span><strong>{{ 'guide.rewards.levelTitle' | t }}</strong><small>{{ 'guide.rewards.level' | t }}</small></div>
+        <div class="card"><span>🪙</span><strong>{{ 'guide.rewards.coinsTitle' | t }}</strong><small>{{ 'guide.rewards.coins' | t }}</small></div>
       </div>
-      <p class="note"><a routerLink="/market">Markete git →</a></p>
+      <p class="note"><a routerLink="/market">{{ 'guide.rewards.toMarket' | t }}</a></p>
     </section>
 
     <section id="g-adil">
-      <h2>⚖️ Adil oyun</h2>
-      <p>
-        Her maçın bir <strong>seed</strong> numarası vardır; bu numara bulmacayı belirler ve maçtaki herkes aynı seed'i kullanır.
-        İnsan eliyle imkânsız derecede hızlı sonuçlar sunucu tarafından reddedilir. Marketteki eşyalar sadece görünüşü değiştirir;
-        oyunda avantaj satın alınamaz.
-      </p>
+      <h2>⚖️ {{ 'guide.sec.adil' | t }}</h2>
+      <p [innerHTML]="'guide.fair' | t"></p>
     </section>
   </article>
 </div>

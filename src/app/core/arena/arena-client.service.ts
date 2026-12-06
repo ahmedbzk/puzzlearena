@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { io, Socket } from 'socket.io-client';
 import { API_URL, GameId, MatchKind, UserProfile, Variant, readToken } from '../api/api.service';
-import { translate } from '../i18n/i18n.service';
+import { translate, translateServer } from '../i18n/i18n.service';
 
 /** Online ways to play (server: src/arena/arena.config.ts). */
 export type ArenaKind = Exclude<MatchKind, 'bots'>;
@@ -240,7 +240,7 @@ export class ArenaClient {
         }
       });
       socket.on('arena:error', (e: { message?: string }) => {
-        if (first) reject(new Error(e?.message ?? translate('arena.err.rejected')));
+        if (first) reject(new Error(e?.message ? translateServer(e.message) : translate('arena.err.rejected')));
       });
       socket.on('connect_error', () => {
         if (first) reject(new Error(translate('arena.err.unreachable')));
@@ -262,7 +262,8 @@ export class ArenaClient {
       const timer = setTimeout(() => resolve({ ok: false, error: translate('arena.err.timeout') }), 10_000);
       this.socket!.emit(event, body, (ack: Ack<T>) => {
         clearTimeout(timer);
-        resolve(ack ?? { ok: false, error: translate('arena.err.empty') });
+        if (ack && !ack.ok) resolve({ ok: false, error: translateServer(ack.error) });
+        else resolve(ack ?? { ok: false, error: translate('arena.err.empty') });
       });
     });
   }

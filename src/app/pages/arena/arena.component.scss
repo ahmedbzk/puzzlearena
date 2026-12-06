@@ -264,6 +264,6 @@
 
 // The energy + settings HUD sits in the top-right corner; on narrower windows the
 // lobby card would reach under it, so the card starts a little lower there.
-@media (max-width: 1500px) {
+@media (max-width: 1900px) {
   .party-screen:has(> .party-card.compact) { padding-top: 72px; }
 }

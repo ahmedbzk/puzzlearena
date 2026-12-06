@@ -17,8 +17,8 @@
       </div>
       <div class="match-chips">
         <span class="chip">🔢 Sudoku · {{ level().name }}</span>
-        <span class="chip">{{ daily ? '📅 Günün Oyunu' : ('play.unranked' | t) }}</span>
-        <span class="chip dim">❌ {{ mistakes() }} hata</span>
+        <span class="chip">{{ daily ? '📅 ' + ('lobby.dailyGame' | t) : ('play.unranked' | t) }}</span>
+        <span class="chip dim">❌ {{ 'play.sudokuMistakes' | t: { n: mistakes() } }}</span>
       </div>
     </div>
     <div class="right"></div>
@@ -42,7 +42,7 @@
             @if (r.finishedAt !== null) {
               <span class="done">✓ {{ format(r.finishedAt) }}</span>
             } @else {
-              <span class="pct">%{{ (r.progress * 100).toFixed(0) }}</span>
+              <span class="pct">{{ 'hub.percent' | t: { n: (r.progress * 100).toFixed(0) } }}</span>
             }
           </div>
           <div class="bar"><div class="fill" [style.width.%]="r.progress * 100"></div></div>
@@ -82,10 +82,10 @@
         }
       </div>
       <div class="pad-tools">
-        <button class="tool" [class.on]="noteMode()" (click)="noteMode.set(!noteMode())" title="Not modu (N)">✏️ Not {{ noteMode() ? 'açık' : 'kapalı' }}</button>
-        <button class="tool" (click)="erase()" title="Notları sil (Delete)">🧽 Sil</button>
+        <button class="tool" [class.on]="noteMode()" (click)="noteMode.set(!noteMode())" [title]="'play.notesTitle' | t">{{ (noteMode() ? 'play.notesOn' : 'play.notesOff') | t }}</button>
+        <button class="tool" (click)="erase()" [title]="'play.eraseTitle' | t">{{ 'play.erase' | t }}</button>
       </div>
-      <p class="pad-hint">Klavye: 1-9 · oklar · N not · Delete sil</p>
+      <p class="pad-hint">{{ 'play.sudokuKeys' | t }}</p>
     </div>
   </div>
 
@@ -113,11 +113,11 @@
       <div class="result-card">
         <div class="medal">{{ medal(res.placement) }}</div>
         <h2>{{ res.placement === 1 ? ('play.champion' | t) : ('play.placed' | t: { n: res.placement }) }}</h2>
-        <p class="time">{{ 'play.time' | t }} <strong>{{ format(res.timeMs) }}</strong> · ❌ {{ mistakes() }} hata</p>
+        <p class="time">{{ 'play.time' | t }} <strong>{{ format(res.timeMs) }}</strong> · ❌ {{ 'play.sudokuMistakes' | t: { n: mistakes() } }}</p>
         <div class="save">
           @if (savedResult(); as r) {
             @if (r.practice) {
-              <span class="muted">🎯 Antrenman maçı: enerjin yoktu, XP ve altın verilmedi.</span>
+              <span class="muted">{{ 'play.practice' | t }}</span>
             } @else {
               <span class="xp">+{{ r.xpGained }} XP</span>
               <span class="coin">+{{ r.coinsGained }} 🪙</span>
@@ -140,12 +140,12 @@
               <span>{{ medal(i + 1) }}</span>
               <span class="avatar"><app-face [value]="r.avatar" /></span>
               <span class="name">{{ r.name }}</span>
-              <span class="val">{{ r.finishedAt !== null ? format(r.finishedAt) : '%' + (r.progress * 100).toFixed(0) }}</span>
+              <span class="val">{{ r.finishedAt !== null ? format(r.finishedAt) : ('hub.percent' | t: { n: (r.progress * 100).toFixed(0) }) }}</span>
             </li>
           }
         </ol>
         <div class="actions">
-          <button class="secondary" (click)="home()">Sudoku lobisi</button>
+          <button class="secondary" (click)="home()">{{ 'play.sudokuHome' | t }}</button>
           @if (savedResult(); as r) {
             <button class="secondary" (click)="openMatch(r.matchId)">{{ 'play.details' | t }}</button>
           }

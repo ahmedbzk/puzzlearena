@@ -17,7 +17,7 @@
       </div>
       <div class="match-chips">
         <span class="chip">🃏 {{ 'memory.cardsMode' | t: { n: size().cards, mode: size().name } }}</span>
-        <span class="chip" [class.ranked]="ranked()">{{ daily ? '📅 Günün Oyunu' : ((ranked() ? 'play.ranked' : 'play.unranked') | t) }}</span>
+        <span class="chip" [class.ranked]="ranked()">{{ daily ? '📅 ' + ('lobby.dailyGame' | t) : ((ranked() ? 'play.ranked' : 'play.unranked') | t) }}</span>
         <span class="chip dim">{{ 'memory.moves' | t: { n: moves() } }}</span>
       </div>
     </div>
@@ -43,7 +43,7 @@
             @if (r.finishedAt !== null) {
               <span class="done">✓ {{ format(r.finishedAt) }}</span>
             } @else {
-              <span class="pct">%{{ (r.progress * 100).toFixed(0) }}</span>
+              <span class="pct">{{ 'hub.percent' | t: { n: (r.progress * 100).toFixed(0) } }}</span>
             }
           </div>
           <div class="bar"><div class="fill" [style.width.%]="r.progress * 100"></div></div>
@@ -102,7 +102,7 @@
         <div class="save">
           @if (savedResult(); as r) {
             @if (r.practice) {
-              <span class="muted">🎯 Antrenman maçı: enerjin yoktu, XP ve altın verilmedi.</span>
+              <span class="muted">{{ 'play.practice' | t }}</span>
             } @else {
               <span class="xp">+{{ r.xpGained }} XP</span>
               <span class="coin">+{{ r.coinsGained }} 🪙</span>
@@ -133,7 +133,7 @@
               <span>{{ medal(i + 1) }}</span>
               <span class="avatar"><app-face [value]="r.avatar" /></span>
               <span class="name">{{ r.name }}</span>
-              <span class="val">{{ r.finishedAt !== null ? format(r.finishedAt) : '%' + (r.progress * 100).toFixed(0) }}</span>
+              <span class="val">{{ r.finishedAt !== null ? format(r.finishedAt) : ('hub.percent' | t: { n: (r.progress * 100).toFixed(0) }) }}</span>
             </li>
           }
         </ol>

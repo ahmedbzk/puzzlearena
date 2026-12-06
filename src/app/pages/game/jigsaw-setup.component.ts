@@ -13,6 +13,7 @@ import { randomSeed } from '../../games/jigsaw/core/rng';
 import { BotRace } from '../../core/race/bot-race';
 import { BOT_LEVELS, BotLevel, PLAYER_OPTIONS, PLAY_MODES, PlayMode, SEATS_NOTE, botLevel, isPartyMode, modeCard, pieceOptions } from '../../core/play-modes';
 import { PartyBgComponent } from '../../shared/party-bg';
+import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 
 export { PLAY_MODES } from '../../core/play-modes';
 export type { PlayMode } from '../../core/play-modes';
@@ -45,7 +46,7 @@ const byId = (...ids: PlayMode[]) => ids.map(modeCard);
 @Component({
   selector: 'app-jigsaw-setup',
   standalone: true,
-  imports: [AvatarComponent, FaceComponent, PartyBgComponent],
+  imports: [AvatarComponent, FaceComponent, PartyBgComponent, TranslatePipe],
   templateUrl: './jigsaw-setup.component.html',
   styleUrls: ['./setup.styles.scss', './jigsaw-setup.component.scss'],
 })
@@ -100,6 +101,7 @@ export class JigsawSetupComponent implements OnInit {
   readonly joinOpen = signal(false);
   readonly daily = signal<DailyBoard | null>(null);
   readonly rush = signal<RushBoard | null>(null);
+  /** i18n key of the upload error, if any. */
   readonly fileError = signal<string | null>(null);
   readonly format = formatTime;
 
@@ -133,7 +135,7 @@ export class JigsawSetupComponent implements OnInit {
   readonly canStart = computed(() => (this.selectedPicture() === 'custom' && this.playMode() === 'bots' ? !!this.setup.customImage() : true));
   readonly pictureLabel = computed(() => {
     const id = this.selectedPicture();
-    return id === 'custom' ? 'Kendi resmin' : (ART_THEMES.find((t) => t.id === id)?.name ?? '');
+    return id === 'custom' ? translate('play.customPicture') : (ART_THEMES.find((t) => t.id === id)?.name ?? '');
   });
   readonly picturePreview = computed(() => {
     const id = this.selectedPicture();
@@ -142,11 +144,11 @@ export class JigsawSetupComponent implements OnInit {
   readonly startLabel = computed(() => {
     switch (this.playMode()) {
       case 'daily':
-        return '📅 BAŞLA';
+        return '📅 ' + translate('hub.start');
       case 'rush':
-        return '⏱️ BAŞLA';
+        return '⏱️ ' + translate('hub.start');
       default:
-        return '▶ YARIŞI BAŞLAT';
+        return translate('hub.startRace');
     }
   });
 
@@ -243,7 +245,7 @@ export class JigsawSetupComponent implements OnInit {
       this.selectedPicture.set('custom');
       this.pop.set(null);
     } catch {
-      this.fileError.set('Bu dosya açılamadı. Lütfen bir resim seç (JPG, PNG, WEBP).');
+      this.fileError.set('hub.fileError');
     }
   }
 

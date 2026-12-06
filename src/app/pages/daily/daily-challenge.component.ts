@@ -7,6 +7,7 @@ import { gameInfo, sizeLabel } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
 import { DailyChallengeService } from '../../core/services/daily-challenge.service';
 import { FaceComponent } from '../../shared/faces/face.component';
+import { TranslateOrPipe, TranslatePipe, translate } from '../../core/i18n/i18n.service';
 
 /**
  * "Günün Oyunu": today's randomly chosen game (same board for everyone), one attempt,
@@ -15,7 +16,7 @@ import { FaceComponent } from '../../shared/faces/face.component';
 @Component({
   selector: 'app-daily-challenge',
   standalone: true,
-  imports: [FaceComponent],
+  imports: [FaceComponent, TranslatePipe, TranslateOrPipe],
   templateUrl: './daily-challenge.component.html',
   styleUrls: ['../game/setup.styles.scss', './daily-challenge.component.scss'],
 })
@@ -41,7 +42,7 @@ export class DailyChallengeComponent implements OnInit, OnDestroy {
     if (!s) return '';
     const size = sizeLabel(s.game, s.size);
     if (s.game === 'jigsaw') return `${size} · ${ART_THEMES.find((t) => t.id === s.picture)?.name ?? ''}`;
-    if (s.game === 'sudoku') return `${size} · ${s.size} boş kare`;
+    if (s.game === 'sudoku') return `${size} · ${translate('dailyGame.sudokuBlanks', { n: s.size })}`;
     return size;
   });
   readonly resetIn = computed(() => formatTime(Math.max(0, (this.state()?.nextResetAt ?? 0) - this.now())));
@@ -76,7 +77,7 @@ export class DailyChallengeComponent implements OnInit, OnDestroy {
     this.loading.set(true);
     void this.daily.load().then((s) => {
       this.loading.set(false);
-      this.error.set(s ? null : 'Günün Oyunu yüklenemedi. Sunucu çalışıyor mu?');
+      this.error.set(s ? null : translate('dailyGame.loadFailed'));
     });
   }
 

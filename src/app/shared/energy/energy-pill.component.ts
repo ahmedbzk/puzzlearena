@@ -1,20 +1,22 @@
 import { Component, Input, inject } from '@angular/core';
 import { EnergyService, clock } from '../../core/services/energy.service';
+import { TranslatePipe } from '../../core/i18n/i18n.service';
 
 /** HUD counter: ⚡ 3/5 and the time to the next point. Click opens the energy window. */
 @Component({
   selector: 'app-energy-pill',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
     @if (energy.view(); as v) {
-      <button class="pill" [class.big]="big" [class.empty]="v.current === 0" (click)="energy.open()" title="Enerji: her ödüllü maç 1 harcar">
+      <button class="pill" [class.big]="big" [class.empty]="v.current === 0" (click)="energy.open()" [title]="'energy.pillTitle' | t">
         <span class="bolt">⚡</span>
         <span class="txt">
           <b>{{ v.current }}<small>/{{ v.max }}</small></b>
           @if (energy.nextIn(); as ms) {
             <em>+1 · {{ clock(ms) }}</em>
           } @else {
-            <em>dolu</em>
+            <em>{{ 'energy.full' | t }}</em>
           }
         </span>
         <span class="plus">+</span>

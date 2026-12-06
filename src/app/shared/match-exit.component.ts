@@ -1,4 +1,5 @@
 import { Component, EventEmitter, HostListener, Input, Output, signal } from '@angular/core';
+import { TranslatePipe } from '../core/i18n/i18n.service';
 
 /**
  * Leave button of a match screen: a chunky pill on the left edge.
@@ -7,21 +8,22 @@ import { Component, EventEmitter, HostListener, Input, Output, signal } from '@a
 @Component({
   selector: 'app-match-exit',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
-    <button class="exit" (click)="ask()" title="Maçtan çık">
+    <button class="exit" (click)="ask()" [title]="'arena.leaveMatch' | t">
       <span class="arrow">‹</span>
-      <span class="label">ÇIK</span>
+      <span class="label">{{ 'arena.exitCaps' | t }}</span>
     </button>
 
     @if (asking()) {
       <div class="veil" (click)="asking.set(false)">
         <div class="card" (click)="$event.stopPropagation()">
           <div class="icon">🚪</div>
-          <h3>Maçtan çıkılsın mı?</h3>
-          <p>{{ warning }}</p>
+          <h3>{{ 'arena.exitConfirm' | t }}</h3>
+          <p>{{ warning ?? ('arena.exitDefaultWarning' | t) }}</p>
           <div class="actions">
-            <button class="stay" (click)="asking.set(false)">Devam et</button>
-            <button class="go" (click)="leave()">Çık</button>
+            <button class="stay" (click)="asking.set(false)">{{ 'arena.keepPlaying' | t }}</button>
+            <button class="go" (click)="leave()">{{ 'arena.exit' | t }}</button>
           </div>
         </div>
       </div>
@@ -108,7 +110,8 @@ import { Component, EventEmitter, HostListener, Input, Output, signal } from '@a
 export class MatchExitComponent {
   /** Ask before leaving (the race is still on). */
   @Input() confirm = false;
-  @Input() warning = 'Yarış senin için biter; bu maçın sonucu kaydedilmez.';
+  /** Shown in the confirm card; defaults to 'arena.exitDefaultWarning'. */
+  @Input() warning: string | null = null;
   @Output() exit = new EventEmitter<void>();
 
   readonly asking = signal(false);

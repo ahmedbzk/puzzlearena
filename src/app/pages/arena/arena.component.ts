@@ -30,7 +30,7 @@ import { EmoteChannel } from '../../core/race/emote-channel';
 import { AuthService } from '../../core/services/auth.service';
 import { SoundService } from '../../core/services/sound.service';
 import { tierStyle } from '../../core/tiers';
-import { TranslatePipe, localized, translate } from '../../core/i18n/i18n.service';
+import { TranslatePipe, localized, translate, translateServer } from '../../core/i18n/i18n.service';
 import { createJigsawLayout } from '../../games/jigsaw/core/jigsaw-layout';
 import { JigsawAction, JigsawRecorder, actionItem, decodeReplay, encodeReplay } from '../../games/jigsaw/core/replay';
 import { Spectator } from './spectator';
@@ -80,6 +80,8 @@ const GO = 'GO';
   styleUrls: ['../play/play.component.scss', './arena.component.scss'],
 })
 export class ArenaComponent implements OnInit, OnDestroy {
+  /** Server-sent messages (Turkish) in the player's language. */
+  readonly srvText = translateServer;
   readonly friends = inject(FriendsService);
   readonly energyLeft = computed(() => this.energy.current());
   /** Friends already invited to this room (button shows "Davet edildi"). */
@@ -129,7 +131,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly watchLoading = signal(false);
   readonly watchLook = computed(() => ({ frame: this.watched()?.frame ?? null, table: this.watched()?.table ?? null }));
   spectatorStyle(): string {
-    return this.spectator?.style.label ?? 'Bot tahtası';
+    return this.spectator?.style.label ?? translate('arena.botBoard');
   }
 
   // ------------------------------------------------------------ room lobby
@@ -141,7 +143,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly roomName = computed(() => {
     const r = this.room();
     const host = r?.participants.find((p) => p.id === r.hostId);
-    return host ? `${host.name} lobisi` : 'Lobi';
+    return host ? translate('arena.lobbyOf', { name: host.name }) : translate('arena.lobby');
   });
   readonly playerChoices = computed(() => PLAYER_OPTIONS[this.room()?.settings.party ?? 'private']);
   /** The smallest match size that still fits everyone already in the room. */
@@ -153,8 +155,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly seatsNote = computed(() => SEATS_NOTE[this.room()?.settings.party ?? 'private']);
   readonly hostButton = computed(() => {
     const r = this.room();
-    if (!r || r.settings.party === 'private') return r && r.participants.length < 2 ? '🤖 BOTLA BAŞLAT' : '▶ BAŞLAT!';
-    return this.hasBots() ? '▶ BOTLARLA BAŞLAT' : '🌐 RAKİP ARA';
+    if (!r || r.settings.party === 'private') return translate(r && r.participants.length < 2 ? 'arena.startBotCaps' : 'arena.startCaps');
+    return translate(this.hasBots() ? 'arena.startBotsCaps' : 'arena.findRivalsCaps');
   });
   // ---- party lobby
   readonly partyTabs = PARTY_MODES.map(modeCard);
@@ -171,7 +173,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly lobbyNote = computed(() => {
     const r = this.room();
     if (!r) return '';
-    if (r.settings.party !== 'private' && this.hasBots()) return 'Lobide bot var: rakip aranmaz, maç sizinle ve botlarla hemen başlar.';
+    if (r.settings.party !== 'private' && this.hasBots()) return translate('arena.botsInLobby');
     return SEATS_NOTE[r.settings.party];
   });
   /** Matchmaking seats: who is waiting (you first), then free places. */
@@ -184,9 +186,9 @@ export class ArenaComponent implements OnInit, OnDestroy {
     return Array.from({ length: max }, (_, i) => list[i] ?? null);
   });
   /** Small previews for the room's picture picker (drawn once). */
-  private thumbs?: { id: string; name: string; src: string }[];
-  pictureThumbs(): { id: string; name: string; src: string }[] {
-    this.thumbs ??= ART_THEMES.map((t) => ({ id: t.id, name: t.name, src: createArtCanvas(200, 150, t.id, 7).toDataURL('image/jpeg', 0.8) }));
+  private thumbs?: { id: string; src: string }[];
+  pictureThumbs(): { id: string; src: string }[] {
+    this.thumbs ??= ART_THEMES.map((t) => ({ id: t.id, src: createArtCanvas(200, 150, t.id, 7).toDataURL('image/jpeg', 0.8) }));
     return this.thumbs;
   }
   pieceName(n: number): string {
@@ -411,7 +413,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
         this.onMatchEnd(e.data);
         break;
       case 'room:kicked':
-        this.fail('Oda sahibi seni odadan çıkardı.');
+        this.fail(translate('arena.kicked'));
         break;
       case 'spec:actions':
         if (e.data.id === this.watchId()) this.zone.runOutsideAngular(() => this.spectator?.push(e.data.items));
@@ -666,7 +668,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   copyInvite(): void {
     const code = this.room()?.code;
     if (!code) return;
-    const text = `PuzzleArena'da lobime gel! 🧩 Oyna → Puzzle → 🔑 Koda katıl → ${code}`;
+    const text = translate('arena.inviteText', { code });
     void navigator.clipboard?.writeText(text).then(() => this.flashCopied());
   }
 
@@ -703,7 +705,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   setPlayers(n: number): void {
     const r = this.room();
     if (!r || !this.isHost() || n === r.settings.maxPlayers) return;
-    if (n < r.participants.length) return this.showToast('Odada bundan fazla oyuncu var; önce birini çıkar.');
+    if (n < r.participants.length) return this.showToast(translate('arena.tooManyPlayers'));
     this.updateSettings({ maxPlayers: n });
   }
 

@@ -1,46 +1,48 @@
 import { Component, ElementRef, Input, OnChanges, ViewChild, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { GameInfo } from '../../core/games';
+import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { GAME_MODES } from '../../core/services/game-setup.service';
 import { TIER_TABLE, tierStyle } from '../../core/tiers';
 
 interface Section {
   id: string;
-  title: string;
+  /** i18n key of the table-of-contents label. */
+  key: string;
   icon: string;
 }
 
 const COMMON_TAIL: Section[] = [
-  { id: 'dereceli', title: 'Dereceli & Derecesiz', icon: '🏆' },
-  { id: 'lig', title: 'Lig kademeleri', icon: '💎' },
-  { id: 'odul', title: 'XP, seviye ve altın', icon: '🪙' },
-  { id: 'adil', title: 'Adil oyun', icon: '⚖️' },
+  { id: 'dereceli', key: 'guide.sec.dereceli', icon: '🏆' },
+  { id: 'lig', key: 'guide.sec.lig', icon: '💎' },
+  { id: 'odul', key: 'guide.sec.odul', icon: '🪙' },
+  { id: 'adil', key: 'guide.sec.adil', icon: '⚖️' },
 ];
 
 const SECTIONS: Record<string, Section[]> = {
   jigsaw: [
-    { id: 'amac', title: 'Oyunun amacı', icon: '🎯' },
-    { id: 'nasil', title: 'Adım adım oynanış', icon: '🧩' },
-    { id: 'kontroller', title: 'Kontroller', icon: '🖱️' },
-    { id: 'yardimcilar', title: 'Yardımcı araçlar', icon: '🧰' },
-    { id: 'modlar', title: 'Modlar', icon: '📏' },
-    { id: 'ipuclari', title: 'İpuçları', icon: '💡' },
+    { id: 'amac', key: 'guide.sec.amac', icon: '🎯' },
+    { id: 'nasil', key: 'guide.sec.nasil', icon: '🧩' },
+    { id: 'kontroller', key: 'guide.sec.kontroller', icon: '🖱️' },
+    { id: 'yardimcilar', key: 'guide.sec.yardimcilar', icon: '🧰' },
+    { id: 'modlar', key: 'guide.sec.modlar', icon: '📏' },
+    { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: '💡' },
     ...COMMON_TAIL,
   ],
   sudoku: [
-    { id: 'amac', title: 'Oyunun amacı', icon: '🎯' },
-    { id: 'kurallar', title: 'Sudoku kuralları', icon: '📐' },
-    { id: 'duello', title: 'Düello nasıl işler?', icon: '⚔️' },
-    { id: 'zorluk', title: 'Zorluk seviyeleri', icon: '📏' },
-    { id: 'ipuclari', title: 'İpuçları', icon: '💡' },
+    { id: 'amac', key: 'guide.sec.amac', icon: '🎯' },
+    { id: 'kurallar', key: 'guide.sec.sudokuRules', icon: '📐' },
+    { id: 'duello', key: 'guide.sec.sudokuDuel', icon: '⚔️' },
+    { id: 'zorluk', key: 'guide.sec.levels', icon: '📏' },
+    { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: '💡' },
     ...COMMON_TAIL,
   ],
   memory: [
-    { id: 'amac', title: 'Oyunun amacı', icon: '🎯' },
-    { id: 'kurallar', title: 'Kurallar', icon: '🃏' },
-    { id: 'duello', title: 'Yarış nasıl işler?', icon: '⚔️' },
-    { id: 'zorluk', title: 'Deste boyutları', icon: '📏' },
-    { id: 'ipuclari', title: 'İpuçları', icon: '💡' },
+    { id: 'amac', key: 'guide.sec.amac', icon: '🎯' },
+    { id: 'kurallar', key: 'guide.sec.rules', icon: '🃏' },
+    { id: 'duello', key: 'guide.sec.memoryRace', icon: '⚔️' },
+    { id: 'zorluk', key: 'guide.sec.deckSizes', icon: '📏' },
+    { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: '💡' },
     ...COMMON_TAIL,
   ],
 };
@@ -49,7 +51,7 @@ const SECTIONS: Record<string, Section[]> = {
 @Component({
   selector: 'app-game-guide',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   templateUrl: './game-guide.component.html',
   styleUrl: './game-guide.component.scss',
 })
@@ -69,6 +71,11 @@ export class GameGuideComponent implements OnChanges {
     { place: '🥉 3.', share: '50%', rating: '-3' },
     { place: '4.', share: '35%', rating: '-20' },
   ];
+
+  /** Another game's league, for the "every game has its own league" example. */
+  get otherGame(): string {
+    return this.game.id === 'jigsaw' ? translate('game.sudoku.short') : this.game.short;
+  }
 
   ngOnChanges(): void {
     this.sections = SECTIONS[this.game.id] ?? [];

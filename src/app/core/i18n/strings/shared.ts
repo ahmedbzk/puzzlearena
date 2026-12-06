@@ -3,6 +3,7 @@ import { Bundle } from './bundle';
 /** Shared widgets: season pass modal, emote bar. */
 export const SHARED: Bundle = {
   tr: {
+    'season.name': 'Sezon {month} {year}',
     'season.endsIn': 'Sezonun bitmesine',
     'season.xpCounts': 'Kazandığın her XP sezon biletine de sayılır',
     'season.tier': 'Kademe',
@@ -28,6 +29,7 @@ export const SHARED: Bundle = {
     'emote.send': 'Gönder',
   },
   en: {
+    'season.name': '{month} {year} Season',
     'season.endsIn': 'Season ends in',
     'season.xpCounts': 'Every XP you earn also counts toward the season pass',
     'season.tier': 'Tier',

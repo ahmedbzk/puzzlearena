@@ -1,4 +1,5 @@
 import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
+import { TranslatePipe, localized } from '../core/i18n/i18n.service';
 
 export interface TutorialStep {
   icon: string;
@@ -31,10 +32,11 @@ export function markTutorialSeen(game: string, userId: number | undefined): void
 @Component({
   selector: 'app-match-tutorial',
   standalone: true,
+  imports: [TranslatePipe],
   template: `
     <div class="veil">
       <div class="card">
-        <span class="badge">İlk maçın · {{ i() + 1 }}/{{ steps.length }}</span>
+        <span class="badge">{{ 'arena.tut.badge' | t: { i: i() + 1, n: steps.length } }}</span>
         @for (s of [steps[i()]]; track i()) {
           <div class="step">
             <div class="icon">{{ s.icon }}</div>
@@ -51,11 +53,11 @@ export function markTutorialSeen(game: string, userId: number | undefined): void
           }
         </div>
         <div class="actions">
-          <button class="skip" (click)="done.emit()">Geç</button>
+          <button class="skip" (click)="done.emit()">{{ 'arena.tut.skip' | t }}</button>
           @if (i() < steps.length - 1) {
-            <button class="next" (click)="i.set(i() + 1)">İleri ›</button>
+            <button class="next" (click)="i.set(i() + 1)">{{ 'arena.tut.next' | t }}</button>
           } @else {
-            <button class="next go" (click)="done.emit()">▶ Hadi başlayalım!</button>
+            <button class="next go" (click)="done.emit()">{{ 'arena.tut.start' | t }}</button>
           }
         </div>
       </div>
@@ -98,14 +100,11 @@ export class MatchTutorialComponent {
 export function dailyTutorial(steps: TutorialStep[]): TutorialStep[] {
   return [
     ...steps.slice(0, -1),
-    {
-      icon: '📅',
-      title: 'Günün Oyunu başlıyor!',
-      text: 'Rakip yok, duraklatma yok: süren sunucuda tutulur. Tek hakkın var; en hızlı bitirenler gün sonunda ödül kazanır.',
-    },
+    localized({ icon: '📅', title: '', text: '' } as TutorialStep, { title: 'arena.tut.daily.title', text: 'arena.tut.daily.text' }),
   ];
 }
 
+/** Steps as written below; titles, texts and worded key hints are swapped for live translations after. */
 export const TUTORIALS: Record<'jigsaw' | 'memory' | 'sudoku', TutorialStep[]> = {
   jigsaw: [
     { icon: '🧩', title: 'Parçaları sürükle', text: 'Bir parçayı tutup komşusunun yanına bırak. Birbirine uyan parçalar kendiliğinden birleşir.' },
@@ -125,3 +124,12 @@ export const TUTORIALS: Record<'jigsaw' | 'memory' | 'sudoku', TutorialStep[]> =
     { icon: '🏁', title: 'Yarış başlıyor!', text: 'Herkes aynı tahtayı çözüyor. Tahtayı ilk doğru tamamlayan kazanır.', key: 'Space = duraklat' },
   ],
 };
+
+for (const [game, steps] of Object.entries(TUTORIALS)) {
+  steps.forEach((step, i) => {
+    const keys: { title: string; text: string; key?: string } = { title: `arena.tut.${game}.${i}.title`, text: `arena.tut.${game}.${i}.text` };
+    if (step.key === 'Space = duraklat') keys.key = 'arena.tut.spacePause';
+    else if (step.key === '1-9 · oklar') keys.key = `arena.tut.${game}.${i}.key`;
+    localized(step, keys);
+  });
+}

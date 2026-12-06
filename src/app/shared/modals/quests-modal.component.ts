@@ -2,14 +2,15 @@ import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, computed, in
 import { ApiService, Quest, QuestBoard, QuestPeriod, errorMessage } from '../../core/api/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SoundService } from '../../core/services/sound.service';
-import { I18nService, TranslatePipe } from '../../core/i18n/i18n.service';
+import { I18nService, TranslateOrPipe, TranslatePipe } from '../../core/i18n/i18n.service';
+import { forkJoin } from 'rxjs';
 import { MODAL_STYLES } from './modal.styles';
 
 /** Daily / weekly / monthly quests in one panel; the tab decides which board is shown. */
 @Component({
   selector: 'app-quests-modal',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, TranslateOrPipe],
   template: `
     <div class="backdrop" (click)="closed.emit()">
       <div class="panel-box" style="--w: 640px" (click)="$event.stopPropagation()">
@@ -34,7 +35,7 @@ import { MODAL_STYLES } from './modal.styles';
               <div class="quest" [class.done]="q.claimed" [class.ready]="q.completed && !q.claimed">
                 <span class="q-icon">{{ q.icon }}</span>
                 <div class="q-body">
-                  <strong>{{ q.title }}</strong>
+                  <strong>{{ 'quest.' + q.id + '.title' | tOr: q.title : { n: q.target } }}</strong>
                   <div class="bar"><div [style.width.%]="(q.progress / q.target) * 100"></div></div>
                   <small>{{ q.progress }} / {{ q.target }} · {{ 'quests.reward' | t }}: 🪙 {{ q.coins }} · ⭐ {{ q.xp }} XP</small>
                 </div>
@@ -43,13 +44,19 @@ import { MODAL_STYLES } from './modal.styles';
                 } @else if (q.completed) {
                   <button class="chunky green" (click)="claim(q)" [disabled]="busy() === q.id">{{ 'quests.claim' | t }}</button>
                 } @else {
-                  <span class="state dim">%{{ ((q.progress / q.target) * 100).toFixed(0) }}</span>
+                  <span class="state dim">{{ 'social.percent' | t: { n: ((q.progress / q.target) * 100).toFixed(0) } }}</span>
                 }
               </div>
             }
           </div>
         } @else {
+          <!-- Same size as the loaded list, so the panel does not jump when the quests arrive. -->
           <p class="subtitle">{{ 'common.loading' | t }}</p>
+          <div class="list">
+            @for (i of skeletonRows; track i) {
+              <div class="quest skeleton"></div>
+            }
+          </div>
         }
         @if (flash(); as f) {
           <div class="flash">{{ f }}</div>
@@ -101,6 +108,8 @@ import { MODAL_STYLES } from './modal.styles';
       /* Fixed height for three quests: switching tabs never makes the panel jump. */
       .list { display: grid; gap: 10px; min-height: 318px; align-content: start; transition: opacity 0.15s; }
       .stale { opacity: 0.6; }
+      .skeleton { height: 76px; animation: pulse 1.2s ease-in-out infinite alternate; }
+      @keyframes pulse { to { background: rgba(255, 255, 255, 0.1); } }
       .quest {
         display: flex;
         align-items: center;
@@ -167,6 +176,7 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
   readonly flash = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly remaining = signal('');
+  readonly skeletonRows = [0, 1, 2, 3];
   private timer?: ReturnType<typeof setInterval>;
 
   tabInfo() {
@@ -174,7 +184,15 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    for (const t of this.tabs) this.load(t.id);
+    // All three boards in one update: three separate replies meant three re-renders
+    // landing in the middle of the opening animation.
+    forkJoin(this.tabs.map((t) => this.api.quests(t.id))).subscribe({
+      next: (boards) => {
+        this.boards.set(Object.fromEntries(this.tabs.map((t, i) => [t.id, boards[i]])));
+        this.tick();
+      },
+      error: (e) => this.error.set(errorMessage(e)),
+    });
     this.timer = setInterval(() => this.tick(), 30_000);
   }
 

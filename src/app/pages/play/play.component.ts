@@ -97,7 +97,8 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     const w = this.watched();
     return w ? botLook(w.name) : { frame: null, table: null };
   });
-  readonly botStyle = signal('Bot tahtası');
+  /** The watched bot's board style (null: generic "bot board" label). */
+  readonly botStyle = signal<string | null>(null);
   private spectator?: Spectator;
   /** What the spectator needs to rebuild this puzzle. */
   private specPuzzle?: { seed: number; mode: number; picture: string; variant: Variant; aspect: number; draw: (w: number, h: number) => HTMLCanvasElement };
