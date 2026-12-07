@@ -35,7 +35,7 @@
               <span class="l-game"><app-icon [name]="g.id" /></span>
               <div class="l-body">
                 <strong>{{ g.short }}</strong>
-                <small><span class="itx" [innerHTML]="r.rankedUnlocked ? ('profile.rankedPlayed' | t: { n: r.rankedPlayed }) : ('profile.rankedLocked' | t: { n: r.unrankedPlayed, total: r.unrankedRequired })  | icons"></span></small>
+                <small><span class="itx" [innerHTML]="!g.onlineRanked ? ('game.' + g.id + '.fact3' | t) : r.rankedUnlocked ? ('profile.rankedPlayed' | t: { n: r.rankedPlayed }) : ('profile.rankedLocked' | t: { n: r.unrankedPlayed, total: r.unrankedRequired })  | icons"></span></small>
               </div>
               <span class="l-tier">{{ tier(r.tier).icon }} {{ r.rating }}</span>
             </a>

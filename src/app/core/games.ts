@@ -15,6 +15,8 @@ export interface GameInfo {
   gradient: string;
   accent: string;
   available: boolean;
+  /** Has online ranked matches (the ranked unlock counter means something). */
+  onlineRanked?: boolean;
   /** Decorative glyphs floating on the card. */
   glyphs: string[];
   facts: string[];
@@ -24,6 +26,7 @@ export const GAMES: GameInfo[] = (
   [
   {
     id: 'jigsaw',
+    onlineRanked: true,
     name: 'Puzzle Yarışı',
     short: 'Puzzle',
     icon: '🧩',

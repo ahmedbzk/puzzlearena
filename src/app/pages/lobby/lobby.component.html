@@ -96,8 +96,10 @@
             <strong>{{ tier(r.tier).icon }} {{ tier(r.tier).name }} · {{ r.rating }}</strong>
             @if (r.rankedUnlocked) {
               <small class="l-rank">{{ 'lobby.rank' | t }} <b>#{{ r.rank }}</b></small>
-            } @else {
+            } @else if (g.onlineRanked) {
               <small>🔒 {{ 'lobby.rankedLocked' | t }} {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
+            } @else {
+              <small>{{ 'game.' + g.id + '.fact3' | t }}</small>
             }
           </span>
           <span class="l-go">›</span>

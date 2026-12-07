@@ -27,6 +27,8 @@
             <strong>{{ tier(r.tier).name }} · {{ r.rating }}</strong>
             @if (r.rankedUnlocked) {
               <small>{{ 'hub.yourRank' | t: { rank: r.rank ?? '–' } }}</small>
+            } @else if (!g.onlineRanked) {
+              <small>{{ 'game.' + g.id + '.fact3' | t }}</small>
             } @else {
               <small>{{ 'hub.rankedLocked' | t: { played: r.unrankedPlayed, required: r.unrankedRequired } }}</small>
             }

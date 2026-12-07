@@ -31,7 +31,7 @@ export class DailyChallengeComponent implements OnInit, OnDestroy {
 
   readonly state = this.daily.state;
   private setBgGame = useBackgroundGame();
-  private bgSync = effect(() => this.setBgGame(this.state()?.game));
+  private bgSync = effect(() => this.setBgGame(this.state()?.game), { allowSignalWrites: true });
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly confirming = signal(false);
