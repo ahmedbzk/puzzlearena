@@ -16,58 +16,73 @@ datasource db {
 }
 
 model User {
-  id           Int       @id @default(autoincrement())
-  username     String    @unique @db.VarChar(24)
-  email        String?   @unique @db.VarChar(191)
-  passwordHash String?   @map("password_hash") @db.VarChar(100)
+  id                 Int       @id @default(autoincrement())
+  username           String    @unique @db.VarChar(24)
+  email              String?   @unique @db.VarChar(191)
+  passwordHash       String?   @map("password_hash") @db.VarChar(100)
   /// Filled when the player signs in through Steam (Electron build).
-  steamId      String?   @unique @map("steam_id") @db.VarChar(32)
-  avatar       String    @default("😎") @db.VarChar(16)
+  steamId            String?   @unique @map("steam_id") @db.VarChar(32)
+  avatar             String    @default("😎") @db.VarChar(16)
   /// Equipped cosmetics (item ids from `items`).
-  frameItemId  String?   @map("frame_item_id") @db.VarChar(32)
-  tableItemId  String?   @map("table_item_id") @db.VarChar(32)
+  frameItemId        String?   @map("frame_item_id") @db.VarChar(32)
+  tableItemId        String?   @map("table_item_id") @db.VarChar(32)
   /// Account level comes from XP (shared by all games).
   /// League rating is per game, see UserRating.
-  xp           Int       @default(0)
+  xp                 Int       @default(0)
   /// In-game currency for the market.
-  coins        Int       @default(100)
+  coins              Int       @default(100)
   /// Premium currency: bought with real money (or earned rarely); buys premium items and gold.
-  gems         Int       @default(0)
-  createdAt    DateTime  @default(now()) @map("created_at")
-  lastLoginAt  DateTime? @map("last_login_at")
+  gems               Int       @default(0)
+  createdAt          DateTime  @default(now()) @map("created_at")
+  lastLoginAt        DateTime? @map("last_login_at")
   /// Heartbeat from the open app (friends list: online = seen in the last 2 minutes).
-  lastSeenAt   DateTime? @map("last_seen_at")
+  lastSeenAt         DateTime? @map("last_seen_at")
   /// Energy (oyun hakkı): rewarded matches cost 1. See src/users/energy.ts.
-  energy       Int       @default(5)
+  energy             Int       @default(5)
   /// Regeneration (+1 / 2 h) is counted from here.
-  energyAt     DateTime  @default(now()) @map("energy_at")
+  energyAt           DateTime  @default(now()) @map("energy_at")
   /// Turkey-time day of the last daily top-up (YYYY-MM-DD).
-  energyDay    String    @default("") @map("energy_day") @db.VarChar(10)
+  energyDay          String    @default("") @map("energy_day") @db.VarChar(10)
   /// player | admin (admin opens the management panel).
-  role         String    @default("player") @db.VarChar(12)
+  role               String    @default("player") @db.VarChar(12)
   /// Set = the account is banned (cannot sign in or play).
-  bannedAt     DateTime? @map("banned_at")
-  banReason    String?   @map("ban_reason") @db.VarChar(160)
+  bannedAt           DateTime? @map("banned_at")
+  banReason          String?   @map("ban_reason") @db.VarChar(160)
+  /// bcrypt hash of the one-time recovery code ("şifremi unuttum" without e-mail).
+  recoveryHash       String?   @map("recovery_hash") @db.VarChar(100)
+  /// Personal invite code (made on first use) and who invited this player.
+  inviteCode         String?   @unique @map("invite_code") @db.VarChar(12)
+  referredById       Int?      @map("referred_by_id")
+  /// When the inviter took the reward for this player (once).
+  referralRewardedAt DateTime? @map("referral_rewarded_at")
 
-  matches   MatchPlayer[]
-  items     UserItem[]
-  ratings      UserRating[]
-  purchases    Purchase[]
-  dailyClaims  DailyClaim[]
-  challengeRuns DailyChallengeRun[]
-  friendsOut   Friendship[] @relation("FriendFrom")
-  tickets      MatchTicket[]
-  friendsIn    Friendship[] @relation("FriendTo")
-  questClaims  QuestClaim[]
-  coinTxns     CoinTransaction[]
-  gemTxns      GemTransaction[]
-  settings     UserSettings?
-  replays         MatchReplay[]
-  dailyResults    DailyResult[]
-  rushResults     RushResult[]
-  seasonProgress  SeasonProgress[]
-  seasonClaims    SeasonClaim[]
-  seasonResults   SeasonResult[]
+  matches        MatchPlayer[]
+  items          UserItem[]
+  ratings        UserRating[]
+  purchases      Purchase[]
+  dailyClaims    DailyClaim[]
+  challengeRuns  DailyChallengeRun[]
+  friendsOut     Friendship[]        @relation("FriendFrom")
+  tickets        MatchTicket[]
+  friendsIn      Friendship[]        @relation("FriendTo")
+  questClaims    QuestClaim[]
+  coinTxns       CoinTransaction[]
+  gemTxns        GemTransaction[]
+  settings       UserSettings?
+  replays        MatchReplay[]
+  dailyResults   DailyResult[]
+  rushResults    RushResult[]
+  seasonProgress SeasonProgress[]
+  seasonClaims   SeasonClaim[]
+  seasonResults  SeasonResult[]
+  blocks         UserBlock[]         @relation("Blocker")
+  blockedBy      UserBlock[]         @relation("Blocked")
+  reportsMade    PlayerReport[]      @relation("Reporter")
+  reportsAgainst PlayerReport[]      @relation("ReportTarget")
+  inbox          InboxMessage[]
+  inboxStates    InboxState[]
+  achievements   AchievementClaim[]
+  activity       UserActivity[]
 
   @@map("users")
 }
@@ -224,9 +239,9 @@ model Purchase {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
   /// A store receipt (or a dev request id) can be credited only once.
   @@unique([provider, externalId])
+  @@index([userId])
   @@map("purchases")
 }
 
@@ -576,4 +591,111 @@ model AdminLog {
 
   @@index([createdAt])
   @@map("admin_logs")
+}
+
+/// "Engelle": the blocker no longer gets friend requests, invites or emotes from the blocked player.
+model UserBlock {
+  userId    Int      @map("user_id")
+  blockedId Int      @map("blocked_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User @relation("Blocker", fields: [userId], references: [id], onDelete: Cascade)
+  blocked User @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([userId, blockedId])
+  @@index([blockedId])
+  @@map("user_blocks")
+}
+
+/// "Şikâyet et": reviewed in the panel (Şikâyetler).
+model PlayerReport {
+  id         Int       @id @default(autoincrement())
+  reporterId Int       @map("reporter_id")
+  targetId   Int       @map("target_id")
+  /// cheat | abuse | name | other
+  reason     String    @db.VarChar(16)
+  note       String?   @db.VarChar(300)
+  /// Where it happened: "match:123", "room:ABCD", "friends" …
+  context    String?   @db.VarChar(64)
+  /// open | closed
+  status     String    @default("open") @db.VarChar(12)
+  handledBy  String?   @map("handled_by") @db.VarChar(32)
+  handledAt  DateTime? @map("handled_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  reporter User @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  target   User @relation("ReportTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([targetId])
+  @@map("player_reports")
+}
+
+/// In-game mail (Posta kutusu). userId null = sent to every player who existed when it was sent.
+model InboxMessage {
+  id        Int       @id @default(autoincrement())
+  userId    Int?      @map("user_id")
+  /// admin | referral | system
+  kind      String    @default("admin") @db.VarChar(16)
+  /// LocalText JSON ({"tr": "...", "en": "..."}).
+  title     String    @db.Text
+  body      String    @db.Text
+  /// Attachment, taken with "Al".
+  coins     Int       @default(0)
+  gems      Int       @default(0)
+  energy    Int       @default(0)
+  itemId    String?   @map("item_id") @db.VarChar(32)
+  sentBy    String?   @map("sent_by") @db.VarChar(32)
+  createdAt DateTime  @default(now()) @map("created_at")
+  expiresAt DateTime? @map("expires_at")
+
+  user   User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  states InboxState[]
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("inbox_messages")
+}
+
+/// Per player: read / taken / deleted, for both personal and broadcast mail.
+model InboxState {
+  messageId Int       @map("message_id")
+  userId    Int       @map("user_id")
+  readAt    DateTime? @map("read_at")
+  claimedAt DateTime? @map("claimed_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  message InboxMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId])
+  @@map("inbox_states")
+}
+
+/// A taken achievement tier (progress itself is counted from existing records).
+model AchievementClaim {
+  userId    Int      @map("user_id")
+  achId     String   @map("ach_id") @db.VarChar(32)
+  tier      Int
+  coins     Int      @default(0)
+  gems      Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, achId, tier])
+  @@map("achievement_claims")
+}
+
+/// Days a player was active (Turkey time). Feeds the panel's retention numbers.
+model UserActivity {
+  userId Int    @map("user_id")
+  day    String @db.VarChar(10)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([day])
+  @@map("user_activity")
 }

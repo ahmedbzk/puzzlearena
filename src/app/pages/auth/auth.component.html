@@ -23,6 +23,9 @@
 
     @if (tab() === 'login') {
       <form (ngSubmit)="submitLogin(loginInput.value, passwordInput.value)" #f="ngForm">
+        @if (auth.bannedNotice()) {
+          <p class="error banned">⛔ {{ 'srv.banned' | t }}</p>
+        }
         <label>
           <span>{{ 'auth.loginField' | t }}</span>
           <input #loginInput name="login" [(ngModel)]="login.login" required autocomplete="username" autofocus />
@@ -38,9 +41,35 @@
         <button class="primary" type="submit" [disabled]="busy()">
           {{ (busy() ? 'auth.loggingIn' : 'auth.login') | t }}
         </button>
+        <button type="button" class="link" (click)="switchTab('forgot')">{{ 'comm.forgot' | t }}</button>
+      </form>
+    } @else if (tab() === 'forgot') {
+      <form (ngSubmit)="submitRecover()">
+        <p class="note">{{ 'comm.forgotText' | t }}</p>
+        <label>
+          <span>{{ 'auth.loginField' | t }}</span>
+          <input name="rlogin" [(ngModel)]="recover.login" required autocomplete="username" />
+        </label>
+        <label>
+          <span>{{ 'comm.recoveryField' | t }}</span>
+          <input name="rcode" [(ngModel)]="recover.code" required autocomplete="off" placeholder="XXXX-XXXX-XXXX" class="mono" />
+        </label>
+        <label>
+          <span>{{ 'comm.newPassword' | t }} <em>{{ 'auth.passwordHint' | t }}</em></span>
+          <input name="rpassword" type="password" [(ngModel)]="recover.password" required minlength="6" autocomplete="new-password" />
+        </label>
+        @if (error(); as e) {
+          <p class="error">{{ e }}</p>
+        }
+        <button class="primary" type="submit" [disabled]="busy()">{{ 'comm.forgotSubmit' | t }}</button>
+        <p class="note small">{{ 'comm.forgotNoCode' | t }}</p>
+        <button type="button" class="link" (click)="switchTab('login')">‹ {{ 'comm.forgotBack' | t }}</button>
       </form>
     } @else {
       <form (ngSubmit)="submitRegister()" #f="ngForm">
+        @if (invite) {
+          <p class="invite-note">🎁 {{ 'comm.inviteSignup' | t: { code: invite } }}</p>
+        }
         <div class="avatar-picker">
           <span>{{ 'auth.avatar' | t }}</span>
           <div class="avatars">

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { AdminHelpComponent } from './admin-help.component';
 import { FormsModule } from '@angular/forms';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { FaceComponent } from '../../shared/faces/face.component';
@@ -11,7 +12,7 @@ type Draft = Partial<AdminItem> & { isNew?: boolean };
 @Component({
   selector: 'app-admin-items',
   standalone: true,
-  imports: [FormsModule, AvatarComponent, FaceComponent, AssetPickerComponent],
+  imports: [AdminHelpComponent, FormsModule, AvatarComponent, FaceComponent, AssetPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="row">
@@ -23,6 +24,7 @@ type Draft = Partial<AdminItem> & { isNew?: boolean };
       Avatar, çerçeve, masa ve ifadeler. Fiyat, ad, görünüm, nadirlik ve satışta olup olmadığı buradan değişir; oyuncular marketi açtığında yeni hali görür.
       Kendi çizdiğin görseli "Görsel" ile yükleyip yeni ürün yapabilirsin. Satıştan kaldırılan ürün, sahiplerinde kalır.
     </p>
+    <app-admin-help page="items" />
     <div class="row" style="margin-bottom: 12px">
       <div class="tabs" style="margin: 0">
         <button [class.on]="type() === ''" (click)="type.set('')">Hepsi ({{ items().length }})</button>

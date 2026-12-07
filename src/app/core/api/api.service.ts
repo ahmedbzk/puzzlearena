@@ -61,6 +61,8 @@ export interface UserProfile {
   nextLevelXp: number;
   games: Record<GameId, GameRating>;
   steamLinked: boolean;
+  /** A recovery code is set ("şifremi unuttum" works). */
+  hasRecovery?: boolean;
   /** player | admin (admin sees the management panel). */
   role?: string;
   createdAt: string;
@@ -69,6 +71,8 @@ export interface UserProfile {
 export interface AuthResponse {
   token: string;
   user: UserProfile;
+  /** Sent once at sign-up and after a recovery: the player must keep it. */
+  recoveryCode?: string;
 }
 
 export interface SubmitMatchRequest {
@@ -499,7 +503,11 @@ export function errorMessage(err: unknown): string {
 export class ApiService {
   private http = inject(HttpClient);
 
-  register(body: { username: string; password: string; email?: string; avatar?: string }): Observable<AuthResponse> {
+  recover(body: { login: string; code: string; password: string }): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${API_URL}/auth/recover`, body);
+  }
+
+  register(body: { username: string; password: string; email?: string; avatar?: string; invite?: string }): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(`${API_URL}/auth/register`, body);
   }
 
@@ -624,8 +632,8 @@ export class ApiService {
     return this.http.get<FriendsList>(`${API_URL}/friends`);
   }
 
-  friendsPing(): Observable<{ incoming: number; invites: LobbyInvite[] }> {
-    return this.http.post<{ incoming: number; invites: LobbyInvite[] }>(`${API_URL}/friends/ping`, {});
+  friendsPing(): Observable<{ incoming: number; mail?: number; invites: LobbyInvite[] }> {
+    return this.http.post<{ incoming: number; mail?: number; invites: LobbyInvite[] }>(`${API_URL}/friends/ping`, {});
   }
 
   friendRequest(username: string): Observable<FriendsList> {

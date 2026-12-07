@@ -9,6 +9,9 @@ import { InviteToastComponent } from './shared/friends/invite-toast.component';
 import { CurrencyFxComponent } from './shared/currency-fx.component';
 import { LiveGateComponent } from './shared/live-gate.component';
 import { LiveService } from './core/live/live.service';
+import { PlayerCardComponent } from './shared/community/player-card.component';
+import { InboxModalComponent } from './shared/community/inbox-modal.component';
+import { RecoveryCodeComponent } from './shared/community/recovery-code.component';
 
 /** Screens that play the match music; everything else plays the menu music. */
 const MATCH_PATHS = ['play', 'arena', 'hafiza', 'sudoku', 'tekrar'];
@@ -22,13 +25,16 @@ const COUNTDOWN_MUSIC_PATHS = ['play', 'hafiza', 'sudoku'];
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, CurtainComponent, EnergyModalComponent, FriendsModalComponent, InviteToastComponent, CurrencyFxComponent, LiveGateComponent],
+  imports: [RouterOutlet, CurtainComponent, EnergyModalComponent, FriendsModalComponent, InviteToastComponent, CurrencyFxComponent, LiveGateComponent, PlayerCardComponent, InboxModalComponent, RecoveryCodeComponent],
   template: `
     <router-outlet />
     <app-curtain />
     <app-energy-modal />
     <app-friends-modal />
     <app-invite-toast />
+    <app-inbox-modal />
+    <app-player-card />
+    <app-recovery-code />
     <app-currency-fx />
     <app-live-gate />
   `,

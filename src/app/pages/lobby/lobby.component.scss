@@ -308,6 +308,7 @@
 .daily { background: linear-gradient(180deg, #5ee35a, #2fbf3a 55%, #1fa52f); --lip: #13751f; }
 .quests { background: linear-gradient(180deg, #b47bff, #8b5cf6 55%, #7340e6); --lip: #4c23a8; }
 .season { background: linear-gradient(180deg, #ffa646, #ff7b1c 55%, #ee5f0c); --lip: #b2410a; }
+.achievements { background: linear-gradient(180deg, #5cc8ff, #2b9bf0 55%, #1877d6); --lip: #0f4f99; }
 .badge {
   position: absolute;
   top: -8px;
@@ -435,8 +436,8 @@
 }
 
 // ------------------------------------------------------------ friends button (top-left)
-.social { justify-self: start; }
-.friends {
+.social { justify-self: start; display: flex; gap: 10px; }
+.friends, .mail {
   position: relative;
   color: #fff;
   .badge { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; font-size: 12px; background: #ef4444; }
@@ -449,4 +450,22 @@
   font-size: 15px;
   animation: none;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+// Four reward buttons + Günün Oyunu + OYNA must fit on laptop screens too.
+@media (max-width: 1560px) {
+  .bottom { gap: 10px; }
+  .rewards { gap: 10px; }
+  .reward {
+    min-width: 0;
+    gap: 8px;
+    padding: 8px 14px 8px 10px;
+    .r-icon { width: 44px; height: 44px; font-size: 36px; }
+    strong { font-size: 17px; }
+    small { display: none; }
+  }
+  .play { min-width: clamp(200px, 18vw, 300px); padding-inline: 28px; }
+}
+@media (max-width: 1240px) {
+  .reward { padding: 8px 12px; .r-text { display: none; } }
 }

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { AdminHelpComponent } from './admin-help.component';
 import { FormsModule } from '@angular/forms';
 import { AdminApi } from './admin-api.service';
 
@@ -17,7 +18,7 @@ type Pools = Record<'daily' | 'weekly' | 'monthly', Quest[]>;
 @Component({
   selector: 'app-admin-quests',
   standalone: true,
-  imports: [FormsModule],
+  imports: [AdminHelpComponent, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Görevler</h1>
@@ -26,6 +27,7 @@ type Pools = Record<'daily' | 'weekly' | 'monthly', Quest[]>;
       Görev başlığı Türkçe; diğer diller için Diller & Metinler'de "quest.&lt;kod&gt;.title" metnini yaz ({{ '{n}' }} = hedef sayısı).
       Değişiklik yeni dönemde (ya da oyuncu görev panelini açtığında) görünür; dönem içinde kodu değişen görevin ilerlemesi sıfırlanmaz ama alınmış ödül tekrar alınamaz.
     </p>
+    <app-admin-help page="quests" />
     @if (pools(); as P) {
       <div class="tabs">
         @for (p of periods; track p.id) {

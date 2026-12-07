@@ -28,6 +28,7 @@ import { ART_THEMES, ArtThemeId, createArtCanvas } from '../../core/art/procedur
 import { formatTime } from '../../core/format';
 import { EmoteChannel } from '../../core/race/emote-channel';
 import { AuthService } from '../../core/services/auth.service';
+import { CommunityService } from '../../core/services/community.service';
 import { SoundService } from '../../core/services/sound.service';
 import { tierStyle } from '../../core/tiers';
 import { TranslatePipe, localized, translate, translateServer } from '../../core/i18n/i18n.service';
@@ -109,6 +110,11 @@ export class ArenaComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
   readonly arena = inject(ArenaClient);
   readonly auth = inject(AuthService);
+  readonly community = inject(CommunityService);
+  /** "u12" → 12 (bots have no account). */
+  userIdOf(participantId: string): number | null {
+    return participantId.startsWith('u') ? Number(participantId.slice(1)) || null : null;
+  }
   readonly sound = inject(SoundService);
   private curtain = inject(CurtainService);
 
@@ -435,7 +441,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
         this.onAttack(e.data);
         break;
       case 'match:emote':
-        this.emotes.show(e.data.id, e.data.emoji);
+        // Blocked players' emotes are not shown.
+        if (!this.community.isBlocked(this.userIdOf(e.data.id))) this.emotes.show(e.data.id, e.data.emoji);
         break;
       case 'match:end':
         this.stopWatching();

@@ -36,7 +36,7 @@ describe('i18n dictionaries', () => {
 
   for (const [lang, dict] of Object.entries(EXTRA)) {
     it(`${lang}: translates every key, adds none and keeps {placeholders}`, () => {
-      const vars = (s: string) => (s.match(/{w+}/g) ?? []).sort();
+      const vars = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
       const keys = Object.keys(DICTIONARIES.en);
       expect(keys.filter((k) => !(k in dict))).withContext(`missing in ${lang}`).toEqual([]);
       expect(Object.keys(dict).filter((k) => !(k in DICTIONARIES.en))).withContext(`unknown in ${lang}`).toEqual([]);

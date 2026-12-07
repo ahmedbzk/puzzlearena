@@ -20,6 +20,8 @@ import { FxTargetDirective } from '../../shared/currency-fx.component';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { CurrencyFxService } from '../../core/services/currency-fx.service';
 import { LevelBarComponent } from '../../shared/level-bar.component';
+import { AchievementsModalComponent } from '../../shared/community/achievements-modal.component';
+import { CommunityService } from '../../core/services/community.service';
 
 /**
  * Game-style lobby HUD: profile top-left, coins + menu top-right, side buttons,
@@ -28,12 +30,13 @@ import { LevelBarComponent } from '../../shared/level-bar.component';
 @Component({
   selector: 'app-lobby',
   standalone: true,
-  imports: [LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent],
+  imports: [LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent, AchievementsModalComponent],
   templateUrl: './lobby.component.html',
   styleUrl: './lobby.component.scss',
 })
 export class LobbyComponent implements OnInit {
   readonly friends = inject(FriendsService);
+  readonly community = inject(CommunityService);
   private router = inject(Router);
   readonly auth = inject(AuthService);
   readonly fx = inject(CurrencyFxService);
@@ -42,7 +45,7 @@ export class LobbyComponent implements OnInit {
   readonly menuOpen = signal(false);
   private api = inject(ApiService);
   readonly summary = signal<RewardSummary | null>(null);
-  readonly modal = signal<'daily' | 'quests' | 'season' | 'settings' | null>(null);
+  readonly modal = signal<'daily' | 'quests' | 'season' | 'settings' | 'achievements' | null>(null);
 
   readonly daily = inject(DailyChallengeService);
   private live = inject(LiveService);
@@ -62,6 +65,7 @@ export class LobbyComponent implements OnInit {
   ngOnInit(): void {
     this.loadSummary(true);
     void this.daily.load();
+    this.community.refreshAchievements();
   }
 
   /** Lobby badges; on the first visit of the session the daily reward pops up by itself. */
@@ -74,7 +78,7 @@ export class LobbyComponent implements OnInit {
     });
   }
 
-  open(modal: 'daily' | 'quests' | 'season' | 'settings'): void {
+  open(modal: 'daily' | 'quests' | 'season' | 'settings' | 'achievements'): void {
     this.menuOpen.set(false);
     this.modal.set(modal);
   }

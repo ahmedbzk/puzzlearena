@@ -271,3 +271,7 @@
 @media (max-width: 1900px) {
   .party-screen:has(> .party-card.compact) { padding-top: 72px; }
 }
+
+// Room players open the player card (report / block / add friend).
+app-avatar.tap { cursor: pointer; transition: transform 0.12s; }
+app-avatar.tap:hover { transform: scale(1.06); }

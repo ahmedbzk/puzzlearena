@@ -311,7 +311,7 @@
                 <h3 class="lb2-title"><app-icon name="friends" /> {{ 'arena.players' | t | noEmoji }} <small>{{ r.participants.length }}/{{ r.settings.maxPlayers }}</small></h3>
                 @for (p of r.participants; track p.id; let i = $index) {
                   <div class="pl-row" [class.me]="p.isMe" [style.--c]="p.color" [style.animation-delay.ms]="i * 50">
-                    <app-avatar [emoji]="p.avatar" [frame]="p.frame" [size]="46" />
+                    <app-avatar [emoji]="p.avatar" [frame]="p.frame" [size]="46" [class.tap]="!p.isBot && !p.isMe" (click)="!p.isBot && !p.isMe && community.openCard(userIdOf(p.id), 'room:' + r.code)" />
                     <span class="pl-info">
                       <b>{{ p.name }}{{ p.isMe ? ('arena.youSuffix' | t) : '' }}</b>
                       <small><span class="itx" [innerHTML]="(p.id === r.hostId ? 'arena.host' : p.isBot ? 'arena.bot' : p.away ? 'arena.awaitingConn' : 'arena.player') | t  | icons"></span></small>

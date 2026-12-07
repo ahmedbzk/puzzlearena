@@ -363,10 +363,10 @@ function buildServerIndex(): NonNullable<typeof serverIndex> {
   const patterns: { re: RegExp; key: string; names: string[] }[] = [];
   for (const [key, text] of Object.entries(TR)) {
     if (!key.startsWith('srv.')) continue;
-    const names = [...text.matchAll(/{(w+)}/g)].map((m) => m[1]);
+    const names = [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
     if (!names.length) exact.set(text, key);
     else {
-      const body = text.split(/{w+}/).map((part) => part.replace(/[.*+?^${}()|[]\]/g, '\$&')).join('(.+?)');
+      const body = text.split(/\{\w+\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)');
       patterns.push({ re: new RegExp(`^${body}$`), key, names });
     }
   }

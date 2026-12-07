@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { AdminHelpComponent } from './admin-help.component';
 import { FormsModule } from '@angular/forms';
 import { LANGUAGES, LanguageInfo, loadBuiltinDict } from '../../core/i18n/i18n.service';
 import { AdminApi, AdminItem } from './admin-api.service';
@@ -23,7 +24,7 @@ const PAGE = 80;
 @Component({
   selector: 'app-admin-i18n',
   standalone: true,
-  imports: [FormsModule],
+  imports: [AdminHelpComponent, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Diller & Metinler</h1>
@@ -31,6 +32,7 @@ const PAGE = 80;
       Oyundaki her yazı buradan değiştirilebilir ve yeni dil eklenebilir. Panelde yazdığın metin, uygulamanın içindekinin yerine geçer;
       boş bırakırsan uygulamadaki metne döner. Açık oyunlar yeni metni birkaç dakika içinde alır, güncelleme gerekmez.
     </p>
+    <app-admin-help page="i18n" />
 
     @if (langs(); as L) {
       <div class="card">

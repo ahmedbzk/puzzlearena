@@ -78,6 +78,8 @@ function defaults() {
       seasonEndCoins: { Bronz: 50, Gümüş: 100, Altın: 200, Platin: 350, Elmas: 500 } as Record<string, number>,
       /** Sabotage energy cost in duels. */
       attackCost: 6,
+      /** Invite link: gift for the new player at sign-up; the inviter is paid once the friend reaches `level`. */
+      referral: { inviteeCoins: 50, inviterCoins: 300, inviterGems: 5, level: 5, maxRewards: 20 },
     },
     store: {
       coinPackages: COIN_PACKAGES.map((p): PackageDef => ({ id: p.id, name: p.name, amount: p.coins, bonus: p.bonus, priceCents: p.priceCents, badge: p.badge, active: true })),

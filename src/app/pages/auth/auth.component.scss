@@ -179,3 +179,31 @@ input {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }
 }
+
+// "Şifremi unuttum" and invite-link sign-up
+.link {
+  align-self: center;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border: none;
+  background: none;
+  color: #a5b4fc;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  &:hover { text-decoration: underline; }
+}
+.note { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-dim); }
+.note.small { font-size: 12px; text-align: center; }
+.mono { font-family: ui-monospace, Consolas, monospace; letter-spacing: 2px; text-transform: uppercase; }
+.invite-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+}

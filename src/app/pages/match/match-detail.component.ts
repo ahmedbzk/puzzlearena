@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, GameId, MatchDetail, errorMessage } from '../../core/api/api.service';
+import { CommunityService } from '../../core/services/community.service';
 import { ART_THEMES, ArtThemeId, createArtCanvas } from '../../core/art/procedural-art';
 import { formatTime } from '../../core/format';
 import { gameInfo, sizeLabel } from '../../core/games';
@@ -20,6 +21,7 @@ import { GameIconComponent } from '../../shared/game-icon.component';
 })
 export class MatchDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
+  readonly community = inject(CommunityService);
   private api = inject(ApiService);
   private router = inject(Router);
   private setBgGame = useBackgroundGame();

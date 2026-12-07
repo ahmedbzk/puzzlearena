@@ -162,3 +162,6 @@ tr.me td { background: rgba(124, 92, 255, 0.2); }
   color: var(--text);
   &:hover { background: rgba(124, 92, 255, 0.45); }
 }
+
+.who { color: inherit; text-decoration: underline dotted rgba(255, 255, 255, 0.4); text-underline-offset: 3px; cursor: pointer; }
+.who:hover { color: #a5b4fc; }

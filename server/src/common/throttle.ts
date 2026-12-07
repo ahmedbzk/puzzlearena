@@ -24,6 +24,8 @@ export class AppThrottlerGuard extends ThrottlerGuard {
 /** Per-route limits for actions that move currency or create accounts. */
 export const LIMIT = {
   register: { default: { limit: 5, ttl: 10 * 60_000 } },
+  recover: { default: { limit: 8, ttl: 10 * 60_000 } },
+  report: { default: { limit: 10, ttl: 60_000 } },
   login: { default: { limit: 15, ttl: 60_000 } },
   spend: { default: { limit: 20, ttl: 60_000 } },
   claim: { default: { limit: 30, ttl: 60_000 } },

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { AdminHelpComponent } from './admin-help.component';
 import { FormsModule } from '@angular/forms';
 import { mediaUrl } from '../../core/live/live.service';
 import { AdminApi, AdminCampaign, LocalText, dateTime } from './admin-api.service';
@@ -40,7 +41,7 @@ const local = (d: Date | string): string => {
 @Component({
   selector: 'app-admin-campaigns',
   standalone: true,
-  imports: [FormsModule, AssetPickerComponent, LocalTextComponent],
+  imports: [AdminHelpComponent, FormsModule, AssetPickerComponent, LocalTextComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="row">
@@ -52,6 +53,7 @@ const local = (d: Date | string): string => {
       Tarihli kampanyalar: lobide kart (banner), oyuncuya bir kez gösterilen pencere (popup), indirim / bonus (sale) ve ödül çarpanı (boost).
       Başlangıç saati gelince kendiliğinden başlar, bitince kalkar. İndirim ve çarpanlar sunucuda uygulanır.
     </p>
+    <app-admin-help page="campaigns" />
     <div class="table-wrap">
       <table>
         <tr><th>Kampanya</th><th>Tür</th><th>Etki</th><th>Başlangıç</th><th>Bitiş</th><th>Durum</th></tr>

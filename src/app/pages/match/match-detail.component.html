@@ -62,7 +62,11 @@
               <td class="place">{{ medal(p.placement) }}</td>
               <td>
                 <span class="av"><app-face [value]="p.avatar || '🙂'" /></span>
-                {{ p.name }}
+                @if (p.userId && !p.isBot && !p.isMe) {
+                  <a class="who" (click)="community.openCard(p.userId, 'match:' + m.id)">{{ p.name }}</a>
+                } @else {
+                  {{ p.name }}
+                }
                 @if (p.isBot) {
                   <span class="tag">{{ 'match.bot' | t }}</span>
                 }

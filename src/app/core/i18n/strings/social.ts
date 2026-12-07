@@ -223,5 +223,7 @@ export const SOCIAL: Bundle = {
     'quest.m_pieces_6000.title': 'Complete {n} pieces / cards in total',
     'quest.m_podium_40.title': 'Get a top-3 finish {n} times',
     'quest.m_no_help_20.title': 'Finish {n} matches without using help',
+    'dailyGame.calculating': 'Yesterday’s results are being calculated…',
+    'dailyGame.calculatingText': 'The ranking is final once late attempts finish: your reward can be taken in {time}.',
   },
 };

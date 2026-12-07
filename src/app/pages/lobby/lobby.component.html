@@ -10,6 +10,12 @@
           <span class="online">{{ 'social.onlineCount' | t: { n: friends.onlineCount() } }}</span>
         }
       </button>
+      <button class="chip mail" (click)="community.inboxOpen.set(true)" [title]="'comm.mailTitle' | t">
+        <span class="c-icon"><app-icon name="scroll" /></span> {{ 'comm.mail' | t }}
+        @if (community.mailUnread()) {
+          <span class="badge">{{ community.mailUnread() }}</span>
+        }
+      </button>
     </div>
     <div class="brand"><app-logo [size]="54" /></div>
     <div class="currencies">
@@ -129,6 +135,13 @@
         <span class="r-icon"><app-icon name="chest" /></span>
         <span class="r-text"><strong>{{ 'lobby.season' | t }}</strong><small>{{ 'lobby.seasonHint' | t }}</small></span>
       </button>
+      <button class="reward achievements" (click)="open('achievements')">
+        <span class="r-icon"><app-icon name="trophy" /></span>
+        <span class="r-text"><strong>{{ 'comm.achTitle' | t }}</strong><small>{{ 'comm.achHint' | t }}</small></span>
+        @if (community.achievementsReady()) {
+          <span class="badge">{{ community.achievementsReady() }}</span>
+        }
+      </button>
     </div>
     @if (dailyOpen()) {
       <button class="daily-game" (click)="go('/gunun-oyunu')" [style.--g]="dailyGame()?.gradient">
@@ -166,5 +179,8 @@
   }
   @case ('settings') {
     <app-settings-modal (closed)="modal.set(null)" />
+  }
+  @case ('achievements') {
+    <app-achievements-modal (closed)="modal.set(null)" />
   }
 }

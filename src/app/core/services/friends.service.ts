@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { Router } from '@angular/router';
 import { ApiService, FriendsList, LobbyInvite, errorMessage } from '../api/api.service';
 import { AuthService } from './auth.service';
+import { CommunityService } from './community.service';
 
 const PING_MS = 45_000;
 
@@ -14,6 +15,7 @@ export class FriendsService {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private router = inject(Router);
+  private community = inject(CommunityService);
 
   readonly list = signal<FriendsList | null>(null);
   readonly incoming = signal(0);
@@ -69,6 +71,7 @@ export class FriendsService {
       next: (r) => {
         this.incoming.set(r.incoming);
         this.invites.set(r.invites);
+        if (r.mail !== undefined) this.community.mailUnread.set(r.mail);
       },
       error: () => undefined,
     });

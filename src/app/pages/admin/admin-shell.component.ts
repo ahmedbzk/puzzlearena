@@ -23,6 +23,7 @@ import { AdminApi } from './admin-api.service';
           @for (l of links; track l.path) {
             <a [routerLink]="l.path" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: l.path === '/admin' }">
               <app-icon [name]="l.icon" [size]="22" /> <span>{{ l.label }}</span>
+              @if (l.badge && api.reportCount()) {<b class="adm-badge">{{ api.reportCount() }}</b>}
             </a>
           }
         </nav>
@@ -71,6 +72,9 @@ import { AdminApi } from './admin-api.service';
       .adm-side nav a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; color: var(--a-dim); text-decoration: none; font-weight: 700; }
       .adm-side nav a:hover { background: rgba(255, 255, 255, 0.05); color: var(--a-text); }
       .adm-side nav a.on { background: rgba(124, 92, 255, 0.18); color: #fff; }
+      .adm-main table a, .adm-main a.pill { color: #c4b5fd; text-decoration: none; }
+      .adm-main table a:hover { text-decoration: underline; }
+      .adm-badge { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 99px; background: #e5484d; color: #fff; font-size: 11px; text-align: center; }
       .adm-me { margin-top: auto; display: grid; gap: 6px; padding: 10px; border-top: 1px solid var(--a-line); color: var(--a-dim); }
       .adm-me a { color: #a5b4fc; text-decoration: none; font-weight: 700; }
       .adm-main { overflow-y: auto; padding: 22px 28px 60px; }
@@ -79,6 +83,14 @@ import { AdminApi } from './admin-api.service';
       .adm h2 { margin: 26px 0 10px; font-size: 17px; font-weight: 800; }
       .adm .lead { margin: 0 0 18px; color: var(--a-dim); max-width: 900px; line-height: 1.5; }
       .adm .note { color: var(--a-dim); font-size: 12px; line-height: 1.5; }
+      .adm .adm-help { margin: -6px 0 18px; max-width: 900px; background: rgba(124, 92, 255, 0.08); border: 1px solid rgba(124, 92, 255, 0.3); border-radius: 12px; padding: 10px 14px; }
+      .adm .adm-help summary { cursor: pointer; font-weight: 800; color: #c4b5fd; }
+      .adm .adm-help ul, .adm .adm-map ul { margin: 10px 0 4px; padding-left: 18px; display: grid; gap: 6px; line-height: 1.5; }
+      .adm .adm-help .warn { margin: 6px 0 0; color: #fcd34d; font-size: 13px; }
+      .adm .adm-map { margin-bottom: 18px; }
+      .adm .adm-map h3 { margin: 0 0 4px; font-size: 14px; color: #fca5a5; }
+      .adm .adm-map a { color: #a5b4fc; font-weight: 700; text-decoration: none; }
+      .adm .f .tip, .adm label.f small { font-weight: 500; color: var(--a-dim); font-size: 11px; line-height: 1.4; }
       .adm .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
       .adm .spacer { flex: 1; }
       .adm .card { background: var(--a-panel); border: 1px solid var(--a-line); border-radius: 14px; padding: 16px; }
@@ -110,7 +122,7 @@ import { AdminApi } from './admin-api.service';
       .adm input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--a-acc); }
       .adm input.num { width: 100px; }
       .adm textarea { width: 100%; min-height: 70px; resize: vertical; }
-      .adm label.f { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--a-dim); }
+      .adm label.f { display: grid; align-content: start; gap: 4px; font-size: 12px; font-weight: 700; color: var(--a-dim); }
       .adm label.f > input, .adm label.f > select, .adm label.f > textarea { font-size: 14px; color: var(--a-text); }
       .adm label.chk { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
       .adm .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
@@ -161,9 +173,16 @@ export class AdminShellComponent {
   readonly auth = inject(AuthService);
   readonly api = inject(AdminApi);
 
-  readonly links = [
+  constructor() {
+    this.api.refreshReportCount();
+  }
+
+  readonly links: { path: string; label: string; icon: string; badge?: boolean }[] = [
     { path: '/admin', label: 'Özet', icon: 'shieldlevel' },
+    { path: '/admin/analiz', label: 'Analiz', icon: 'trophy' },
     { path: '/admin/oyuncular', label: 'Oyuncular', icon: 'friends' },
+    { path: '/admin/sikayetler', label: 'Şikâyetler', icon: 'swords', badge: true },
+    { path: '/admin/posta', label: 'Posta & Hediye', icon: 'gift' },
     { path: '/admin/urunler', label: 'Mağaza Ürünleri', icon: 'basket' },
     { path: '/admin/paketler', label: 'Paketler & Fiyatlar', icon: 'gem' },
     { path: '/admin/kampanyalar', label: 'Kampanyalar', icon: 'gift' },

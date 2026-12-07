@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { AdminHelpComponent } from './admin-help.component';
 import { FormsModule } from '@angular/forms';
 import { AdminApi, AdminLogRow, Paged, dateTime } from './admin-api.service';
 
@@ -15,11 +16,12 @@ const ACTIONS: Record<string, string> = {
 @Component({
   selector: 'app-admin-logs',
   standalone: true,
-  imports: [FormsModule],
+  imports: [AdminHelpComponent, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>İşlem Kaydı</h1>
     <p class="lead">Panelde yapılan her değişiklik: kim, ne zaman, neyi değiştirdi.</p>
+    <app-admin-help page="logs" />
     <div class="row" style="margin-bottom: 10px">
       <select [(ngModel)]="action" (change)="go(1)">
         <option value="">Hepsi</option>

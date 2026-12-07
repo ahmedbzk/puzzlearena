@@ -5,6 +5,10 @@ import { AudioPrefs, SoundService } from '../../core/services/sound.service';
 import { LangFlagComponent } from '../lang-flag.component';
 import { MODAL_STYLES } from './modal.styles';
 import { GameIconComponent } from '../game-icon.component';
+import { errorMessage } from '../../core/api/api.service';
+import { AuthService } from '../../core/services/auth.service';
+import { CommunityService } from '../../core/services/community.service';
+import { AvatarComponent } from '../avatar.component';
 
 type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; label: string; hint: string; icon: string; preview: 'sfx' | 'ui' | 'music' };
 
@@ -12,7 +16,7 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
 @Component({
   selector: 'app-settings-modal',
   standalone: true,
-  imports: [GameIconComponent, TranslatePipe, LangFlagComponent],
+  imports: [GameIconComponent, TranslatePipe, LangFlagComponent, AvatarComponent],
   template: `
     <div class="backdrop" (click)="closed.emit()">
       <div class="panel-box" style="--w: 520px" (click)="$event.stopPropagation()">
@@ -65,6 +69,51 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
         <div class="row">
           <span class="r-label"><span class="r-icon"><app-icon [name]="fullscreen() ? 'disp-window' : 'disp-full'" /></span> {{ 'settings.fullscreen' | t }}</span>
           <button class="toggle" [class.on]="fullscreen()" (click)="toggleFullscreen()"><span></span></button>
+        </div>
+
+        <h3><app-icon name="key" /> {{ 'comm.account' | t }}</h3>
+        <div class="acc">
+          <button class="row acc-head" (click)="toggle('password')">
+            <span>{{ 'comm.changePassword' | t }}</span><span class="chev">{{ section() === 'password' ? '▾' : '▸' }}</span>
+          </button>
+          @if (section() === 'password') {
+            <form class="acc-form" (submit)="$event.preventDefault(); savePassword()">
+              <input type="password" [value]="current()" (input)="current.set($any($event.target).value)" [placeholder]="'comm.currentPassword' | t" autocomplete="current-password" />
+              <input type="password" [value]="next()" (input)="next.set($any($event.target).value)" [placeholder]="'comm.newPassword' | t" autocomplete="new-password" minlength="6" />
+              <button class="chunky green" [disabled]="busy() || !current() || next().length < 6">{{ 'comm.save' | t }}</button>
+            </form>
+          }
+
+          <button class="row acc-head" (click)="toggle('code')">
+            <span>{{ 'comm.recovery' | t }} <small class="state" [class.ok]="auth.user()?.hasRecovery">{{ (auth.user()?.hasRecovery ? 'comm.recoveryOn' : 'comm.recoveryOff') | t }}</small></span>
+            <span class="chev">{{ section() === 'code' ? '▾' : '▸' }}</span>
+          </button>
+          @if (section() === 'code') {
+            <p class="acc-hint">{{ 'comm.recoveryHint' | t }}</p>
+            <form class="acc-form" (submit)="$event.preventDefault(); makeCode()">
+              <input type="password" [value]="current()" (input)="current.set($any($event.target).value)" [placeholder]="'comm.currentPassword' | t" autocomplete="current-password" />
+              <button class="chunky gold" [disabled]="busy() || !current()">{{ 'comm.recoveryNew' | t }}</button>
+            </form>
+          }
+
+          <button class="row acc-head" (click)="toggle('blocked')">
+            <span>{{ 'comm.blockedList' | t: { n: community.blocked().length } }}</span><span class="chev">{{ section() === 'blocked' ? '▾' : '▸' }}</span>
+          </button>
+          @if (section() === 'blocked') {
+            <ul class="blocked">
+              @for (b of community.blocked(); track b.id) {
+                <li><app-avatar [emoji]="b.avatar" [size]="32" /><b>{{ b.username }}</b><button class="mini" (click)="unblock(b.id)">{{ 'comm.unblock' | t }}</button></li>
+              } @empty {
+                <li class="empty">{{ 'comm.blockedNone' | t }}</li>
+              }
+            </ul>
+          }
+          @if (accMsg(); as m) {
+            <p class="acc-ok">✓ {{ m | t }}</p>
+          }
+          @if (accError(); as e) {
+            <p class="error">{{ e }}</p>
+          }
         </div>
 
       </div>
@@ -138,6 +187,20 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
         background: rgba(255, 255, 255, 0.06);
         font-weight: 700;
       }
+      .acc-head { width: 100%; border: none; color: #fff; font: inherit; font-weight: 800; cursor: pointer; text-align: left; }
+      .acc-head:hover { background: rgba(255, 255, 255, 0.1); }
+      .chev { color: var(--text-dim); }
+      .state { margin-left: 6px; padding: 2px 8px; border-radius: 99px; font-size: 11px; color: #fecaca; background: rgba(239, 68, 68, 0.25); &.ok { color: #bbf7d0; background: rgba(34, 197, 94, 0.25); } }
+      .acc-form { display: flex; flex-wrap: wrap; gap: 8px; margin: -2px 0 10px; }
+      .acc-form input { flex: 1 1 160px; height: 42px; padding: 0 12px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.12); background: rgba(0, 0, 0, 0.3); color: #fff; font: inherit; }
+      .acc-form button { padding: 0 16px; height: 42px; color: #fff; cursor: pointer; }
+      .acc-form .gold { color: #3b1d00; }
+      .acc-hint { margin: -2px 0 8px; font-size: 13px; line-height: 1.5; color: var(--text-dim); }
+      .acc-ok { margin: 6px 0 0; text-align: center; color: #86efac; font-weight: 800; }
+      .blocked { list-style: none; margin: -2px 0 10px; padding: 0; display: grid; gap: 6px; }
+      .blocked li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); b { flex: 1; } }
+      .blocked li.empty { justify-content: center; color: var(--text-dim); font-size: 13px; }
+      .mini { height: 30px; padding: 0 12px; border: none; border-radius: 10px; font-weight: 900; font-size: 12px; color: #fff; background: rgba(255, 255, 255, 0.14); cursor: pointer; }
       .toggle {
         position: relative;
         width: 56px;
@@ -178,6 +241,57 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   ];
   readonly fullscreen = signal(!!document.fullscreenElement);
   private saveTimer?: ReturnType<typeof setTimeout>;
+  readonly auth = inject(AuthService);
+  readonly community = inject(CommunityService);
+  readonly section = signal<'password' | 'code' | 'blocked' | null>(null);
+  readonly current = signal('');
+  readonly next = signal('');
+  readonly busy = signal(false);
+  readonly accMsg = signal<string | null>(null);
+  readonly accError = signal<string | null>(null);
+
+  toggle(s: 'password' | 'code' | 'blocked'): void {
+    this.section.set(this.section() === s ? null : s);
+    this.current.set('');
+    this.next.set('');
+    this.accMsg.set(null);
+    this.accError.set(null);
+  }
+
+  savePassword(): void {
+    this.runAcc(this.community.changePassword(this.current(), this.next()), () => this.accMsg.set('comm.passwordChanged'));
+  }
+
+  makeCode(): void {
+    this.runAcc(this.community.newRecoveryCode(this.current()), (r) => {
+      this.auth.recoveryCode.set((r as { recoveryCode: string }).recoveryCode);
+      const u = this.auth.user();
+      if (u) this.auth.setUser({ ...u, hasRecovery: true });
+    });
+  }
+
+  unblock(id: number): void {
+    this.community.unblock(id).subscribe({ error: (e) => this.accError.set(errorMessage(e)) });
+  }
+
+  private runAcc(req: { subscribe: (o: { next: (r: unknown) => void; error: (e: unknown) => void }) => unknown }, done: (r: unknown) => void): void {
+    this.busy.set(true);
+    this.accMsg.set(null);
+    this.accError.set(null);
+    req.subscribe({
+      next: (r) => {
+        this.busy.set(false);
+        this.section.set(null);
+        this.current.set('');
+        this.next.set('');
+        done(r);
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.accError.set(errorMessage(e));
+      },
+    });
+  }
   private onFs = () => this.fullscreen.set(!!document.fullscreenElement);
 
   ngOnInit(): void {

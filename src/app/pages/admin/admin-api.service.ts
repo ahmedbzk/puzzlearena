@@ -135,6 +135,12 @@ export class AdminApi {
   /** Short message at the bottom of the panel after a save. */
   readonly toast = signal<{ text: string; error: boolean } | null>(null);
   private toastTimer?: ReturnType<typeof setTimeout>;
+  /** Open player reports (badge in the menu). */
+  readonly reportCount = signal(0);
+
+  refreshReportCount(): void {
+    this.get<{ open: number }>('reports/count').subscribe({ next: (r) => this.reportCount.set(r.open), error: () => undefined });
+  }
 
   notify(text: string, error = false): void {
     this.toast.set({ text, error });

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { AdminHelpComponent } from './admin-help.component';
 import { FormsModule } from '@angular/forms';
 import { mediaUrl } from '../../core/live/live.service';
 import { ICON_NAMES } from '../../shared/game-icon.component';
@@ -24,7 +25,7 @@ const LABELS: Record<string, string> = {
 @Component({
   selector: 'app-admin-assets',
   standalone: true,
-  imports: [FormsModule, AssetPickerComponent],
+  imports: [AdminHelpComponent, FormsModule, AssetPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Görseller & İkonlar</h1>
@@ -32,6 +33,7 @@ const LABELS: Record<string, string> = {
       Görsel kütüphanesi: buraya yüklediğin resimler ürünlerde, paketlerde, kampanyalarda ve ikonlarda kullanılabilir.
       Aşağıdaki listeden bir ikonu yeni bir resimle değiştirirsen oyunun her yerinde o ikon değişir. "Varsayılan" uygulamadaki çizime döner.
     </p>
+    <app-admin-help page="assets" />
 
     <div class="card">
       <div class="row">

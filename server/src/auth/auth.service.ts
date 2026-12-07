@@ -16,7 +16,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { FREE_AVATAR_VALUES, STARTER_FRAME_ID } from '../shop/catalog';
 import { applyCoins } from '../users/coin-ledger';
 import { UsersService } from '../users/users.service';
-import { LoginDto, RegisterDto } from './auth.dto';
+import { LoginDto, PasswordDto, RecoverDto, RegisterDto } from './auth.dto';
+import { makeRecoveryCode, normalizeCode } from './recovery-code';
+import { markActive } from '../users/activity';
 
 @Injectable()
 export class AuthService {
@@ -46,13 +48,16 @@ export class AuthService {
       );
     }
     const passwordHash = await bcrypt.hash(dto.password, 10);
-    const user = await this.createUser(dto, email, passwordHash);
-    return this.session(user);
+    const recoveryCode = makeRecoveryCode();
+    const user = await this.createUser(dto, email, passwordHash, await bcrypt.hash(normalizeCode(recoveryCode), 10));
+    void markActive(this.prisma, user.id);
+    // Shown once on the client: the only way back in without an e-mail.
+    return { ...(await this.session(user)), recoveryCode };
   }
 
-  private async createUser(dto: RegisterDto, email: string | null, passwordHash: string) {
+  private async createUser(dto: RegisterDto, email: string | null, passwordHash: string, recoveryHash: string) {
     try {
-      return await this.insertUser(dto, email, passwordHash);
+      return await this.insertUser(dto, email, passwordHash, recoveryHash);
     } catch (e) {
       // Two sign-ups with the same name at once: the unique index catches the second.
       if (isUniqueViolation(e)) throw new ConflictException('Bu kullanıcı adı veya e-posta alınmış.');
@@ -60,13 +65,18 @@ export class AuthService {
     }
   }
 
-  private insertUser(dto: RegisterDto, email: string | null, passwordHash: string) {
+  private async insertUser(dto: RegisterDto, email: string | null, passwordHash: string, recoveryHash: string) {
+    const code = dto.invite?.trim().toUpperCase();
+    const inviter = code ? await this.prisma.user.findUnique({ where: { inviteCode: code }, select: { id: true, bannedAt: true } }) : null;
+    const referredById = inviter && !inviter.bannedAt ? inviter.id : null;
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
           username: dto.username,
           email,
           passwordHash,
+          recoveryHash,
+          referredById,
           avatar: dto.avatar ?? FREE_AVATAR_VALUES[0],
           frameItemId: STARTER_FRAME_ID,
           coins: 0,
@@ -74,6 +84,9 @@ export class AuthService {
         },
       });
       await applyCoins(tx, created.id, LIVE.economy.signupCoins, 'signup', null, 'Hoş geldin hediyesi');
+      if (referredById && LIVE.economy.referral.inviteeCoins > 0) {
+        await applyCoins(tx, created.id, LIVE.economy.referral.inviteeCoins, 'referral', referredById, 'Davet hediyesi');
+      }
       return tx.user.findUniqueOrThrow({ where: { id: created.id } });
     });
   }
@@ -100,7 +113,61 @@ export class AuthService {
     this.forgiveOne(ipKey);
     if (user.bannedAt) throw new ForbiddenException('Hesabın askıya alındı.');
     const updated = await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    void markActive(this.prisma, user.id);
     return this.session(updated);
+  }
+
+  async recover(dto: RecoverDto, ip = 'unknown') {
+    const login = dto.login.trim();
+    const user = await this.prisma.user.findFirst({ where: { OR: [{ username: login }, { email: login.toLowerCase() }] } });
+    const accountKey = `recover:${user ? user.id : login.toLowerCase()}`;
+    const ipKey = `recover-ip:${ip}`;
+    this.checkAttempts(accountKey, AuthService.MAX_FAILURES);
+    this.checkAttempts(ipKey, AuthService.MAX_IP_FAILURES);
+    this.recordFailure(accountKey);
+    this.recordFailure(ipKey);
+    if (!user?.recoveryHash || !(await bcrypt.compare(normalizeCode(dto.code), user.recoveryHash))) {
+      throw new UnauthorizedException('Kullanıcı adı veya kurtarma kodu hatalı.');
+    }
+    this.failures.delete(accountKey);
+    this.forgiveOne(ipKey);
+    if (user.bannedAt) throw new ForbiddenException('Hesabın askıya alındı.');
+    // The code is used up: a new one replaces it.
+    const recoveryCode = makeRecoveryCode();
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: await bcrypt.hash(dto.password, 10),
+        recoveryHash: await bcrypt.hash(normalizeCode(recoveryCode), 10),
+        lastLoginAt: new Date(),
+      },
+    });
+    return { ...(await this.session(updated)), recoveryCode };
+  }
+
+  async changePassword(userId: number, dto: PasswordDto) {
+    await this.checkPassword(userId, dto.current);
+    await this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(dto.password, 10) } });
+    return { ok: true };
+  }
+
+  async newRecoveryCode(userId: number, password: string) {
+    await this.checkPassword(userId, password);
+    const recoveryCode = makeRecoveryCode();
+    await this.prisma.user.update({ where: { id: userId }, data: { recoveryHash: await bcrypt.hash(normalizeCode(recoveryCode), 10) } });
+    return { recoveryCode };
+  }
+
+  /** Current password check for account changes, with the same attempt limit as login. */
+  private async checkPassword(userId: number, password: string) {
+    const key = `user:${userId}`;
+    this.checkAttempts(key, AuthService.MAX_FAILURES);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } });
+    if (!user.passwordHash) throw new BadRequestException('Bu hesapta şifre yok.');
+    if (!(await bcrypt.compare(password, user.passwordHash))) {
+      this.recordFailure(key);
+      throw new BadRequestException('Mevcut şifre hatalı.');
+    }
   }
 
   me(userId: number) {

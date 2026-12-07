@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-export type GemReason = 'gem_purchase' | 'item_purchase' | 'gold_exchange' | 'energy_purchase' | 'admin' | 'daily_challenge' | 'refund';
+export type GemReason = 'gem_purchase' | 'item_purchase' | 'gold_exchange' | 'energy_purchase' | 'admin' | 'daily_challenge' | 'refund' | 'mail' | 'achievement' | 'referral';
 
 /**
  * The only way gems should change: updates the balance and writes a gem_transactions

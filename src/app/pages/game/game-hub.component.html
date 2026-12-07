@@ -73,7 +73,7 @@
                 <thead><tr><th>#</th><th>{{ 'hub.colPlayer' | t }}</th><th>{{ 'hub.colLeague' | t }}</th><th>{{ 'hub.colRating' | t }}</th><th>{{ 'hub.colRankedMatches' | t }}</th></tr></thead>
                 <tbody>
                   @for (r of rows; track r.userId) {
-                    <tr [class.me]="r.userId === auth.user()?.id">
+                    <tr [class.me]="r.userId === auth.user()?.id" class="tap" (click)="community.openCard(r.userId, 'ladder:' + (game()?.id ?? ''))">
                       <td class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</td>
                       <td class="player"><span class="av"><app-face [value]="r.avatar" /></span>{{ r.username }}</td>
                       <td class="tier" [style.color]="tier(r.tier).color">{{ tier(r.tier).icon }} {{ tier(r.tier).name }}</td>
@@ -103,7 +103,7 @@
               } @else {
                 <ol class="rows">
                   @for (r of rows; track r.userId) {
-                    <li [class.me]="r.userId === auth.user()?.id">
+                    <li [class.me]="r.userId === auth.user()?.id" class="tap" (click)="community.openCard(r.userId, 'ladder:' + (game()?.id ?? ''))">
                       <span class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</span>
                       <span class="av"><app-face [value]="r.avatar" /></span>
                       <span class="name">{{ r.username }}</span>
@@ -125,7 +125,7 @@
             <div class="scroll">
               <ol class="rows">
                 @for (r of d.rows; track r.userId) {
-                  <li [class.me]="r.userId === auth.user()?.id">
+                  <li [class.me]="r.userId === auth.user()?.id" class="tap" (click)="community.openCard(r.userId, 'ladder:' + (game()?.id ?? ''))">
                     <span class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</span>
                     <span class="av"><app-face [value]="r.avatar" /></span>
                     <span class="name">{{ r.username }}</span>
@@ -149,7 +149,7 @@
             <div class="scroll">
               <ol class="rows">
                 @for (r of rb.rows; track r.userId) {
-                  <li [class.me]="r.userId === auth.user()?.id">
+                  <li [class.me]="r.userId === auth.user()?.id" class="tap" (click)="community.openCard(r.userId, 'ladder:' + (game()?.id ?? ''))">
                     <span class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</span>
                     <span class="av"><app-face [value]="r.avatar" /></span>
                     <span class="name">{{ r.username }}</span>

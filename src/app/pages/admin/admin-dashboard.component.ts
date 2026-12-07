@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { AdminHelpMapComponent } from './admin-help.component';
 import { RouterLink } from '@angular/router';
 import { AdminApi, AdminStats, GAME_LABEL, KIND_LABEL, money } from './admin-api.service';
 
@@ -24,7 +25,7 @@ function days14(rows: { day: string; count: number }[]): Bar[] {
 @Component({
   selector: 'app-admin-dashboard',
   standalone: true,
-  imports: [RouterLink],
+  imports: [AdminHelpMapComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="row">
@@ -33,6 +34,7 @@ function days14(rows: { day: string; count: number }[]): Bar[] {
       <button (click)="load()">Yenile</button>
     </div>
     <p class="lead">Oyunun genel durumu. Buradaki tüm değişiklik ekranları oyuna anında yansır: uygulama güncellemesi gerekmez, açık oyunlar en geç 3 dakika içinde yeni ayarları alır.</p>
+    <app-admin-help-map />
 
     @if (s(); as s) {
       <div class="kpis">

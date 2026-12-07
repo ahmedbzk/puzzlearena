@@ -192,3 +192,7 @@ td.player, td.tier { white-space: nowrap; }
   small { display: block; font-size: 11px; color: var(--text-dim); text-transform: uppercase; }
   strong { font-size: 22px; }
 }
+
+// Ladder rows open the player card.
+.tap:not(.me) { cursor: pointer; }
+.tap:not(.me):hover { filter: brightness(1.15); }

@@ -42,6 +42,7 @@ export const ACCOUNT: Bundle = {
     'market.notEnough': 'Yeterli altının yok',
     'market.testNote': 'Test modu: gerçek ödeme alınmaz.',
     'market.cancel': 'Vazgeç',
+    'market.confirmLeft': 'Satın aldıktan sonra kalan: {n}',
     'market.processing': 'İşleniyor…',
     'market.buy': 'Satın Al',
     'market.tab.coins': 'Altın',
@@ -128,6 +129,7 @@ export const ACCOUNT: Bundle = {
     'market.notEnough': 'Not enough coins',
     'market.testNote': 'Test mode: no real payment is taken.',
     'market.cancel': 'Cancel',
+    'market.confirmLeft': 'Left after buying: {n}',
     'market.processing': 'Processing…',
     'market.buy': 'Buy',
     'market.tab.coins': 'Coins',
@@ -175,5 +177,7 @@ export const ACCOUNT: Bundle = {
     'profile.unranked': 'Unranked',
     'lobby.menu': 'Menu',
     'lobby.changeGame': 'Change game',
+    'market.storeSoon': 'Soon',
+    'market.storeSoonHint': 'Real-money purchases open once the game is in the stores.',
   },
 };

@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-export type CoinReason = 'signup' | 'match' | 'daily' | 'quest' | 'coin_purchase' | 'item_purchase' | 'opening_balance' | 'season_pass' | 'season_reward' | 'season_end' | 'gem_exchange' | 'energy_purchase' | 'daily_challenge' | 'admin' | 'refund';
+export type CoinReason = 'signup' | 'match' | 'daily' | 'quest' | 'coin_purchase' | 'item_purchase' | 'opening_balance' | 'season_pass' | 'season_reward' | 'season_end' | 'gem_exchange' | 'energy_purchase' | 'daily_challenge' | 'admin' | 'refund' | 'referral' | 'achievement' | 'mail';
 
 /**
  * The only way coins should change: updates the balance and writes a

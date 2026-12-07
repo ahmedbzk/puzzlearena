@@ -7,6 +7,7 @@ import { ApiService, DailyBoard, GameId, LeaderboardRow, PlayerStats, RatingRow,
 import { formatTime } from '../../core/format';
 import { GameInfo, gameInfo } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
+import { CommunityService } from '../../core/services/community.service';
 import { GAME_MODES } from '../../core/services/game-setup.service';
 import { formatDuration, medal, tierStyle } from '../../core/tiers';
 import { TranslatePipe } from '../../core/i18n/i18n.service';
@@ -32,6 +33,7 @@ export class GameHubComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private api = inject(ApiService);
   readonly auth = inject(AuthService);
+  readonly community = inject(CommunityService);
 
   readonly game = signal<GameInfo | null>(null);
   readonly view = signal<HubView>('play');

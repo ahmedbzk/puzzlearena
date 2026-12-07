@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { AdminHelpComponent } from './admin-help.component';
 import { FormsModule } from '@angular/forms';
 import { AdminApi, money } from './admin-api.service';
 import { AssetPickerComponent } from './asset-picker.component';
@@ -31,7 +32,7 @@ interface Store {
 @Component({
   selector: 'app-admin-packages',
   standalone: true,
-  imports: [FormsModule, AssetPickerComponent],
+  imports: [AdminHelpComponent, FormsModule, AssetPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Paketler & Fiyatlar</h1>
@@ -40,6 +41,7 @@ interface Store {
       <b>Mağaza sürümlerinde dikkat:</b> Google Play, App Store ve Steam'de fiyatı mağazanın kendi panelindeki ürün belirler.
       Paket kodu (ör. gems-330) mağazadaki ürün kimliğiyle aynı olmalı; buradaki fiyat sadece web için ve gösterim içindir.
     </p>
+    <app-admin-help page="packages" />
 
     @if (store(); as s) {
       @for (sec of sections; track sec.key) {

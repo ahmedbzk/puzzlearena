@@ -84,6 +84,8 @@ export class MarketComponent implements OnInit {
   readonly detail = signal<ShopItem | null>(null);
   /** Just bought: the "it's yours, use it now?" pop-up. */
   readonly purchased = signal<ShopItem | null>(null);
+  /** Item purchase waiting for "Satın Al" (gold or gems), so a stray tap never spends. */
+  readonly confirmingItem = signal<{ item: ShopItem; currency: 'coins' | 'gems' } | null>(null);
   private readonly rarityOrder: ShopItem['rarity'][] = ['legendary', 'epic', 'rare', 'common'];
   /** Drawn icon per rarity (common has none). */
   readonly rarityIcon: Record<ShopItem['rarity'], string> = { legendary: 'crown', epic: 'art/emotes/heart', rare: 'gem', common: '' };
@@ -196,7 +198,24 @@ export class MarketComponent implements OnInit {
   }
 
   buy(item: ShopItem, currency: 'coins' | 'gems' = 'coins'): void {
-    this.run(item, this.api.buy(item.id, currency, currency === 'gems' ? (item.gemPrice ?? undefined) : item.price), null, () => this.purchased.set(item));
+    this.confirmingItem.set({ item, currency });
+  }
+
+  /** Price and what is left after paying, for the confirm pop-up. */
+  costOf(c: { item: ShopItem; currency: 'coins' | 'gems' }): { price: number; left: number } {
+    const price = c.currency === 'gems' ? (c.item.gemPrice ?? 0) : c.item.price;
+    const have = c.currency === 'gems' ? (this.auth.user()?.gems ?? 0) : (this.auth.user()?.coins ?? 0);
+    return { price, left: have - price };
+  }
+
+  confirmItem(): void {
+    const c = this.confirmingItem();
+    if (!c) return;
+    const { item, currency } = c;
+    this.run(item, this.api.buy(item.id, currency, currency === 'gems' ? (item.gemPrice ?? undefined) : item.price), null, () => {
+      this.confirmingItem.set(null);
+      this.purchased.set(item);
+    });
   }
 
   /** "Use now" on the purchase pop-up. */
@@ -255,6 +274,7 @@ export class MarketComponent implements OnInit {
       },
       error: (err) => {
         this.showToast(errorMessage(err), true);
+        this.confirmingItem.set(null);
         this.busy.set(null);
       },
     });

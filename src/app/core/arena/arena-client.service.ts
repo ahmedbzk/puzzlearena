@@ -201,6 +201,8 @@ const SERVER_EVENTS = [
 @Injectable({ providedIn: 'root' })
 export class ArenaClient {
   readonly connected = signal(false);
+  /** Fires when the server drops this socket because the account was suspended. */
+  readonly banned = new Subject<void>();
   readonly events = new Subject<ArenaEvent>();
   /** server clock − local clock, in ms (refreshed with every round). */
   private clockOffset = 0;
@@ -240,6 +242,7 @@ export class ArenaClient {
         }
       });
       socket.on('arena:error', (e: { message?: string }) => {
+        if (e?.message === 'Hesabın askıya alındı.') this.banned.next();
         if (first) reject(new Error(e?.message ? translateServer(e.message) : translate('arena.err.rejected')));
       });
       socket.on('connect_error', () => {

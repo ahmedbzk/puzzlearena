@@ -1,4 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
+import { CommunityService, Referral } from '../../core/services/community.service';
+import { AuthService } from '../../core/services/auth.service';
+import { errorMessage } from '../../core/api/api.service';
 import { FriendsService } from '../../core/services/friends.service';
 import { AvatarComponent } from '../avatar.component';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
@@ -27,6 +30,7 @@ import { GameIconComponent } from '../game-icon.component';
               }
             </button>
             <button [class.on]="tab() === 'add'" (click)="tab.set('add')">{{ 'social.tabAdd' | t }}</button>
+            <button [class.on]="tab() === 'invite'" (click)="openInvite()">🎁 {{ 'comm.inviteTab' | t }}</button>
           </div>
 
           @switch (tab()) {
@@ -34,8 +38,8 @@ import { GameIconComponent } from '../game-icon.component';
               <ul class="people">
                 @for (f of fs.list()?.friends ?? []; track f.id) {
                   <li>
-                    <app-avatar [emoji]="f.avatar" [frame]="f.frame" [size]="44" />
-                    <span class="who">
+                    <app-avatar class="tap" [emoji]="f.avatar" [frame]="f.frame" [size]="44" (click)="card(f.id)" />
+                    <span class="who tap" (click)="card(f.id)">
                       <b>{{ f.username }}</b>
                       <small><i class="dot" [class.on]="f.online"></i>{{ f.online ? ('social.online' | t) : seen(f.lastSeenAt) }} · {{ 'nav.level' | t }} {{ f.level }}</small>
                     </span>
@@ -51,8 +55,8 @@ import { GameIconComponent } from '../game-icon.component';
               <ul class="people">
                 @for (f of fs.list()?.incoming ?? []; track f.requestId) {
                   <li>
-                    <app-avatar [emoji]="f.avatar" [frame]="f.frame" [size]="40" />
-                    <span class="who"><b>{{ f.username }}</b><small>{{ 'nav.level' | t }} {{ f.level }}</small></span>
+                    <app-avatar class="tap" [emoji]="f.avatar" [frame]="f.frame" [size]="40" (click)="card(f.id)" />
+                    <span class="who tap" (click)="card(f.id)"><b>{{ f.username }}</b><small>{{ 'nav.level' | t }} {{ f.level }}</small></span>
                     <button class="mini ok" (click)="fs.accept(f.requestId)">{{ 'social.accept' | t }}</button>
                     <button class="mini danger" (click)="fs.remove(f.requestId)">✕</button>
                   </li>
@@ -79,6 +83,37 @@ import { GameIconComponent } from '../game-icon.component';
                 <button class="chunky green" [disabled]="name().trim().length < 3 || fs.busy()">{{ 'social.sendRequest' | t }}</button>
               </form>
               <p class="hint">{{ 'social.addHint' | t }}</p>
+            }
+            @case ('invite') {
+              @if (ref(); as r) {
+                <div class="invite">
+                  <p class="lead">{{ 'comm.inviteLead' | t: { level: r.level, coins: r.inviterCoins, gems: r.inviterGems, gift: r.inviteeCoins } }}</p>
+                  <div class="link">
+                    <input readonly [value]="link(r.code)" (focus)="$any($event.target).select()" />
+                    <button class="chunky green" (click)="copy(r.code)">{{ (copied() ? 'comm.copied' : 'comm.copy') | t }}</button>
+                  </div>
+                  <small class="code">{{ 'comm.inviteCode' | t }} <b>{{ r.code }}</b> · {{ 'comm.inviteCount' | t: { n: r.rewarded, max: r.maxRewards } }}</small>
+                </div>
+                <ul class="people">
+                  @for (i of r.invitees; track i.id) {
+                    <li>
+                      <app-avatar class="tap" [emoji]="i.avatar" [size]="40" (click)="card(i.id)" />
+                      <span class="who tap" (click)="card(i.id)"><b>{{ i.username }}</b><small>{{ 'nav.level' | t }} {{ i.level }} / {{ r.level }}</small></span>
+                      @if (i.rewarded) {
+                        <span class="done">✓ {{ 'comm.inviteTaken' | t }}</span>
+                      } @else if (i.ready) {
+                        <button class="mini ok" [disabled]="fs.busy()" (click)="claimInvite(i.id)">{{ 'comm.inviteClaim' | t }}</button>
+                      } @else {
+                        <span class="wait">{{ 'comm.inviteWait' | t: { level: r.level } }}</span>
+                      }
+                    </li>
+                  } @empty {
+                    <li class="empty">{{ 'comm.inviteNone' | t }}</li>
+                  }
+                </ul>
+              } @else {
+                <p class="hint">{{ 'common.loading' | t }}</p>
+              }
             }
           }
           @if (fs.error(); as e) {
@@ -112,13 +147,66 @@ import { GameIconComponent } from '../game-icon.component';
       .add input { flex: 1; height: 46px; padding: 0 14px; border: 2px solid rgba(255, 255, 255, 0.12); border-radius: 14px; font-size: 16px; color: #fff; background: rgba(0, 0, 0, 0.3); }
       .add button { padding: 0 16px; cursor: pointer; }
       .hint { margin: 10px 0 0; font-size: 13px; color: var(--text-dim); }
+      .tap { cursor: pointer; }
+      .invite { display: grid; gap: 8px; margin-bottom: 12px; }
+      .invite .lead { margin: 0; font-size: 14px; line-height: 1.5; }
+      .link { display: flex; gap: 8px; }
+      .link input { flex: 1; min-width: 0; height: 42px; padding: 0 12px; border: 2px solid rgba(255, 255, 255, 0.12); border-radius: 12px; color: #fff; background: rgba(0, 0, 0, 0.3); font-size: 13px; }
+      .link button { padding: 0 14px; color: #fff; cursor: pointer; }
+      .code { color: var(--text-dim); b { color: #fde68a; letter-spacing: 1px; } }
+      .done { font-size: 12px; font-weight: 900; color: #86efac; }
+      .wait { font-size: 12px; color: var(--text-dim); }
     `,
   ],
 })
 export class FriendsModalComponent {
   readonly fs = inject(FriendsService);
-  readonly tab = signal<'list' | 'requests' | 'add'>('list');
+  readonly tab = signal<'list' | 'requests' | 'add' | 'invite'>('list');
   readonly name = signal('');
+  private community = inject(CommunityService);
+  private auth = inject(AuthService);
+  readonly ref = signal<Referral | null>(null);
+  readonly copied = signal(false);
+
+  card(id: number): void {
+    this.community.openCard(id, 'friends');
+  }
+
+  openInvite(): void {
+    this.tab.set('invite');
+    this.copied.set(false);
+    this.community.referral().subscribe({ next: (r) => this.ref.set(r), error: (e) => this.fs.error.set(errorMessage(e)) });
+  }
+
+  link(code: string): string {
+    return this.community.inviteLink(code);
+  }
+
+  copy(code: string): void {
+    const text = this.link(code);
+    if (navigator.clipboard) void navigator.clipboard.writeText(text).then(() => this.copied.set(true));
+    else {
+      // Plain HTTP has no clipboard API: fall back to the old copy command.
+      const input = document.querySelector<HTMLInputElement>('app-friends-modal .link input');
+      input?.select();
+      this.copied.set(document.execCommand('copy'));
+    }
+  }
+
+  claimInvite(id: number): void {
+    this.fs.busy.set(true);
+    this.community.claimReferral(id).subscribe({
+      next: (r) => {
+        this.fs.busy.set(false);
+        this.auth.setUser(r.user);
+        this.ref.set(r);
+      },
+      error: (e) => {
+        this.fs.busy.set(false);
+        this.fs.error.set(errorMessage(e));
+      },
+    });
+  }
 
   add(): void {
     const n = this.name().trim();

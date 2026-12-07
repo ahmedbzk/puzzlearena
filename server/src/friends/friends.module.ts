@@ -16,6 +16,8 @@ import { IsString, Length, Matches } from 'class-validator';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { levelInfo } from '../users/progression';
+import { markActive } from '../users/activity';
+import { blockedBetween, unreadMailCount } from '../community/social-rules';
 
 /** Online = the app pinged within this window. */
 const ONLINE_MS = 2 * 60 * 1000;
@@ -82,8 +84,12 @@ export class FriendsService {
   /** Heartbeat from the open app: marks online and returns what is waiting. */
   async ping(userId: number) {
     await this.prisma.user.update({ where: { id: userId }, data: { lastSeenAt: new Date() } });
-    const incoming = await this.prisma.friendship.count({ where: { friendId: userId, status: 'pending' } });
-    return { incoming, invites: this.pending(userId) };
+    void markActive(this.prisma, userId);
+    const [incoming, mail] = await Promise.all([
+      this.prisma.friendship.count({ where: { friendId: userId, status: 'pending' } }),
+      unreadMailCount(this.prisma, userId),
+    ]);
+    return { incoming, mail, invites: this.pending(userId) };
   }
 
   async request(userId: number, rawName: string) {
@@ -91,6 +97,7 @@ export class FriendsService {
     const target = await this.prisma.user.findUnique({ where: { username }, select: { id: true } });
     if (!target) throw new NotFoundException('Bu kullanıcı adıyla bir oyuncu yok.');
     if (target.id === userId) throw new BadRequestException('Kendini arkadaş olarak ekleyemezsin.');
+    if (await blockedBetween(this.prisma, userId, target.id)) throw new BadRequestException('Bu oyuncuyla arkadaş olamazsın.');
     const count = await this.prisma.friendship.count({ where: { OR: [{ userId }, { friendId: userId }], status: 'accepted' } });
     if (count >= MAX_FRIENDS) throw new BadRequestException(`En fazla ${MAX_FRIENDS} arkadaşın olabilir.`);
 
@@ -111,6 +118,7 @@ export class FriendsService {
   async accept(userId: number, requestId: number) {
     const r = await this.prisma.friendship.findUnique({ where: { id: requestId } });
     if (!r || r.friendId !== userId || r.status !== 'pending') throw new NotFoundException('İstek bulunamadı.');
+    if (await blockedBetween(this.prisma, userId, r.userId)) throw new BadRequestException('Bu oyuncuyla arkadaş olamazsın.');
     await this.prisma.friendship.update({ where: { id: requestId }, data: { status: 'accepted' } });
     return this.list(userId);
   }
@@ -130,6 +138,7 @@ export class FriendsService {
     });
     if (!ok) throw new BadRequestException('Sadece arkadaşlarını davet edebilirsin.');
     const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { username: true, avatar: true } });
+    if (await blockedBetween(this.prisma, userId, friendId)) throw new BadRequestException('Sadece arkadaşlarını davet edebilirsin.');
     const list = this.pending(friendId).filter((i) => i.fromId !== userId);
     list.push({ fromId: userId, fromName: me.username, fromAvatar: me.avatar, code, at: Date.now() });
     this.invites.set(friendId, list.slice(-5));

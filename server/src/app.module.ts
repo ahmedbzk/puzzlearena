@@ -18,6 +18,7 @@ import { FriendsModule } from './friends/friends.module';
 import { LiveModule } from './live/live.module';
 import { AdminModule } from './admin/admin.module';
 import { DailyChallengeModule } from './daily-challenge/daily-challenge.module';
+import { CommunityModule } from './community/community.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { DailyChallengeModule } from './daily-challenge/daily-challenge.module';
     FriendsModule,
     DailyChallengeModule,
     AdminModule,
+    CommunityModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],
 })

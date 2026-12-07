@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { AdminHelpComponent } from './admin-help.component';
 import { FormsModule } from '@angular/forms';
 import { APP_VERSION } from '../../core/live/app-version';
 import { AdminApi, GAME_LABEL, KIND_LABEL, LocalText } from './admin-api.service';
@@ -17,6 +18,7 @@ interface Economy {
   passXpPerTier: number;
   seasonEndCoins: Record<string, number>;
   attackCost: number;
+  referral?: { inviteeCoins: number; inviterCoins: number; inviterGems: number; level: number; maxRewards: number };
 }
 
 interface Flags {
@@ -37,11 +39,12 @@ interface Live {
 @Component({
   selector: 'app-admin-settings',
   standalone: true,
-  imports: [FormsModule, LocalTextComponent],
+  imports: [AdminHelpComponent, FormsModule, LocalTextComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Oyun Ayarları</h1>
     <p class="lead">Oyunun kuralları ve anahtarları. Her bölüm ayrı kaydedilir; turuncu çizgili alanlar varsayılandan farklıdır.</p>
+    <app-admin-help page="settings" />
 
     @if (flags(); as f) {
       <div class="card">
@@ -96,16 +99,16 @@ interface Live {
       <div class="card" style="margin-top: 16px">
         <h2 style="margin-top: 0">Ekonomi</h2>
         <div class="form">
-          <label class="f" [class.changed]="diff('signupCoins')">Yeni hesaba hediye altın<input type="number" min="0" [(ngModel)]="e.signupCoins" /></label>
-          <label class="f" [class.changed]="diff('matchCoinPct')">Maç altın ödülü %<input type="number" min="0" [(ngModel)]="e.matchCoinPct" /></label>
-          <label class="f" [class.changed]="diff('matchXpPct')">Maç XP ödülü %<input type="number" min="0" [(ngModel)]="e.matchXpPct" /></label>
-          <label class="f" [class.changed]="diff('attackCost')">Düello sabotaj bedeli (enerji)<input type="number" min="0" [(ngModel)]="e.attackCost" /></label>
+          <label class="f" [class.changed]="diff('signupCoins')">Yeni hesaba hediye altın<input type="number" min="0" [(ngModel)]="e.signupCoins" /><small>Yeni kayıt olan herkese bir kez verilir.</small></label>
+          <label class="f" [class.changed]="diff('matchCoinPct')">Maç altın ödülü %<input type="number" min="0" [(ngModel)]="e.matchCoinPct" /><small>100 = normal. 150 = maçlardan %50 fazla altın.</small></label>
+          <label class="f" [class.changed]="diff('matchXpPct')">Maç XP ödülü %<input type="number" min="0" [(ngModel)]="e.matchXpPct" /><small>100 = normal. Seviye atlama hızını belirler.</small></label>
+          <label class="f" [class.changed]="diff('attackCost')">Düello sabotaj bedeli (enerji)<input type="number" min="0" [(ngModel)]="e.attackCost" /><small>Çevrimiçi düelloda rakibe sabotaj atmanın enerji bedeli.</small></label>
         </div>
         <h2>Enerji</h2>
         <div class="form">
-          <label class="f" [class.changed]="diff('energyMax')">Üst sınır<input type="number" min="1" [(ngModel)]="e.energyMax" /></label>
-          <label class="f" [class.changed]="diff('energyRegenMinutes')">+1 enerji süresi (dakika)<input type="number" min="1" [(ngModel)]="e.energyRegenMinutes" /></label>
-          <label class="f" [class.changed]="diff('energyHardCap')">Satın alınan enerji en fazla<input type="number" min="1" [(ngModel)]="e.energyHardCap" /></label>
+          <label class="f" [class.changed]="diff('energyMax')">Üst sınır<input type="number" min="1" [(ngModel)]="e.energyMax" /><small>Kendiliğinden dolan enerji bu sayıda durur.</small></label>
+          <label class="f" [class.changed]="diff('energyRegenMinutes')">+1 enerji süresi (dakika)<input type="number" min="1" [(ngModel)]="e.energyRegenMinutes" /><small>Kaç dakikada 1 enerji dolar.</small></label>
+          <label class="f" [class.changed]="diff('energyHardCap')">Satın alınan enerji en fazla<input type="number" min="1" [(ngModel)]="e.energyHardCap" /><small>Satın alarak çıkılabilecek en yüksek enerji.</small></label>
           <label class="f">Altınla: kaç enerji<input type="number" min="1" [(ngModel)]="e.energyOffers.coins.energy" /></label>
           <label class="f">Altınla: kaç altın<input type="number" min="0" [(ngModel)]="e.energyOffers.coins.coins" /></label>
           <label class="f">Elmasla: kaç enerji<input type="number" min="1" [(ngModel)]="e.energyOffers.gems.energy" /></label>
@@ -113,6 +116,7 @@ interface Live {
         </div>
         <p class="note">Altınla enerji fiyatı, tek maçın verdiği en yüksek altından fazla olmalı; yoksa oyuncular altını enerjiye çevirip sonsuz döngü kurar.</p>
         <h2>Günlük giriş ödülü (altın)</h2>
+        <p class="note">Oyuncu her gün girip "Günlük Ödül"ü aldıkça sıradaki günün altınını alır; son günden sonra başa döner.</p>
         <div class="row">
           @for (d of e.dailyRewards; let i = $index; track i) {
             <label class="f">{{ i + 1 }}. gün<input class="num" type="number" min="0" [(ngModel)]="e.dailyRewards[i]" /></label>
@@ -122,12 +126,23 @@ interface Live {
         </div>
         <h2>Sezon bileti</h2>
         <div class="form">
-          <label class="f" [class.changed]="diff('passPremiumPrice')">Premium bilet fiyatı (altın)<input type="number" min="0" [(ngModel)]="e.passPremiumPrice" /></label>
-          <label class="f" [class.changed]="diff('passXpPerTier')">Kademe başına XP<input type="number" min="1" [(ngModel)]="e.passXpPerTier" /></label>
+          <label class="f" [class.changed]="diff('passPremiumPrice')">Premium bilet fiyatı (altın)<input type="number" min="0" [(ngModel)]="e.passPremiumPrice" /><small>Sezon biletinin premium ödül yolunu açma bedeli.</small></label>
+          <label class="f" [class.changed]="diff('passXpPerTier')">Kademe başına XP<input type="number" min="1" [(ngModel)]="e.passXpPerTier" /><small>Bir kademe atlamak için gereken XP. Büyürse bilet zorlaşır.</small></label>
           @for (t of tierNames(e); track t) {
             <label class="f">Sezon sonu · {{ t }} ligi altını<input type="number" min="0" [(ngModel)]="e.seasonEndCoins[t]" /></label>
           }
         </div>
+        @if (e.referral; as r) {
+          <h2>Davet ödülü</h2>
+          <p class="note">Oyuncu Arkadaşlar → Davet sekmesinden linkini paylaşır. Linkle kayıt olan hemen altın alır; davet eden, yeni oyuncu belirlenen seviyeye gelince ödülünü kendisi alır.</p>
+          <div class="form" [class.changed]="diff('referral')">
+            <label class="f">Yeni gelenin altını<input type="number" min="0" [(ngModel)]="r.inviteeCoins" /><small>Davet linkiyle kayıt olana hemen verilir.</small></label>
+            <label class="f">Davet edenin altını<input type="number" min="0" [(ngModel)]="r.inviterCoins" /></label>
+            <label class="f">Davet edenin elması<input type="number" min="0" [(ngModel)]="r.inviterGems" /></label>
+            <label class="f">Gereken seviye<input type="number" min="1" [(ngModel)]="r.level" /><small>Sahte hesapla ödül toplanmasın diye yeni oyuncunun ulaşması gereken seviye.</small></label>
+            <label class="f">Kişi başı en fazla ödül<input type="number" min="0" [(ngModel)]="r.maxRewards" /><small>Bir oyuncu en fazla bu kadar davet ödülü alabilir.</small></label>
+          </div>
+        }
         <div class="row" style="margin-top: 14px">
           <button class="primary" (click)="save('economy', e)">Ekonomiyi kaydet</button>
           <button class="danger" (click)="reset('economy')">Varsayılana dön</button>

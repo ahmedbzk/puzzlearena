@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { AdminHelpComponent } from './admin-help.component';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AdminApi, AdminPurchase, Paged, dateTime, money } from './admin-api.service';
@@ -6,11 +7,12 @@ import { AdminApi, AdminPurchase, Paged, dateTime, money } from './admin-api.ser
 @Component({
   selector: 'app-admin-purchases',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [AdminHelpComponent, FormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Satın Almalar</h1>
     <p class="lead">Gerçek parayla yapılan bütün siparişler. İade, siparişi "refunded" yapar ve verilen altın/elmasın oyuncuda kalan kısmını geri alır. Mağaza (Google/Apple/Steam) iadeleri bağlanınca buraya kendiliğinden düşecek.</p>
+    <app-admin-help page="purchases" />
     <div class="row" style="margin-bottom: 10px">
       <select [(ngModel)]="status" (change)="go(1)">
         <option value="">Hepsi</option>

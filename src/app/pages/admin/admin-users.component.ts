@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { AdminHelpComponent } from './admin-help.component';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AvatarComponent } from '../../shared/avatar.component';
@@ -6,14 +7,26 @@ import { AdminApi, AdminItem, AdminUserRow, GAME_LABEL, KIND_LABEL, Paged, dateT
 
 const ONLINE_MS = 2 * 60_000;
 
+interface UserExtras {
+  hasRecovery: boolean;
+  inviteCode: string | null;
+  invitedBy: string | null;
+  invites: number;
+  rewarded: number;
+  reportsOpen: number;
+  reportsTotal: number;
+  blockedBy: number;
+}
+
 @Component({
   selector: 'app-admin-users',
   standalone: true,
-  imports: [FormsModule, AvatarComponent],
+  imports: [AdminHelpComponent, FormsModule, AvatarComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Oyuncular</h1>
     <p class="lead">Oyuncu ara, bakiyesini düzelt, eşya ver, yasakla ya da yönetici yap. Her işlem İşlem Kaydı'na yazılır.</p>
+    <app-admin-help page="users" />
     <div class="row" style="margin-bottom: 12px">
       <input [(ngModel)]="q" (keyup.enter)="search()" placeholder="Kullanıcı adı, e-posta veya #id" style="width: 280px" />
       <select [(ngModel)]="filter" (change)="search()">
@@ -78,6 +91,16 @@ const ONLINE_MS = 2 * 60_000;
             <span class="pill">Kayıt {{ dt(u.createdAt) }}</span>
             <span class="pill">Son giriş {{ dt(u.lastLoginAt) }}</span>
           </div>
+          @if (extras(); as x) {
+            <div class="row" style="margin-top: 6px">
+              <span class="pill" [class.warn]="!x.hasRecovery">Kurtarma kodu: {{ x.hasRecovery ? 'var' : 'yok' }}</span>
+              @if (x.invitedBy) {<span class="pill">Davet eden: {{ x.invitedBy }}</span>}
+              <span class="pill">Davet ettiği: {{ x.invites }} ({{ x.rewarded }} ödüllü)</span>
+              @if (x.reportsOpen) {<a class="pill bad" routerLink="/admin/sikayetler">{{ x.reportsOpen }} açık şikâyet</a>}
+              <span class="pill">Toplam şikâyet: {{ x.reportsTotal }}</span>
+              @if (x.blockedBy) {<span class="pill">{{ x.blockedBy }} kişi engelledi</span>}
+            </div>
+          }
 
           <div class="kpis" style="margin-top: 14px">
             <div class="kpi"><small>Altın</small><b>{{ u.coins }}</b></div>
@@ -104,6 +127,13 @@ const ONLINE_MS = 2 * 60_000;
             } @else {
               <input [(ngModel)]="banReason" placeholder="Yasak sebebi" style="flex: 1" />
               <button class="danger" (click)="ban()">Yasakla</button>
+            }
+          </div>
+          <div class="row" style="margin-top: 8px">
+            <button (click)="resetPassword()" title="Şifresini ve kurtarma kodunu unutan oyuncu için">Şifre sıfırla</button>
+            @if (tempPassword(); as p) {
+              <span class="pill acc" style="font-size: 14px">Geçici şifre: <b style="user-select: all">{{ p }}</b></span>
+              <span class="muted">Sadece şimdi görünür; oyuncuya ilet.</span>
             }
           </div>
           <div class="row" style="margin-top: 8px">
@@ -204,6 +234,8 @@ export class AdminUsersComponent implements OnInit {
   readonly data = signal<Paged<AdminUserRow> | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   readonly user = signal<any | null>(null);
+  readonly extras = signal<UserExtras | null>(null);
+  readonly tempPassword = signal<string | null>(null);
   readonly items = signal<AdminItem[]>([]);
   readonly tab = signal<'matches' | 'purchases' | 'coins' | 'gems'>('matches');
   readonly tabs = [
@@ -251,6 +283,9 @@ export class AdminUsersComponent implements OnInit {
     const u = await this.api.run(this.api.get('users/' + id));
     if (!u) return;
     this.setUser(u);
+    this.tempPassword.set(null);
+    this.extras.set(null);
+    void this.api.run(this.api.get<UserExtras>(`users/${id}/extras`)).then((x) => x && this.extras.set(x));
     void this.router.navigate([], { queryParams: { id }, replaceUrl: true });
     if (!this.items().length) {
       const items = await this.api.run(this.api.get<AdminItem[]>('items'));
@@ -258,7 +293,15 @@ export class AdminUsersComponent implements OnInit {
     }
   }
 
+  async resetPassword(): Promise<void> {
+    const u = this.user();
+    if (!confirm(`${u.username} için yeni geçici şifre oluşturulsun mu? Eski şifresi çalışmaz olur. Hesabın gerçekten ona ait olduğundan emin ol.`)) return;
+    const r = await this.api.run(this.api.post<{ password: string }>(`users/${u.id}/password`), 'Şifre sıfırlandı.');
+    if (r) this.tempPassword.set(r.password);
+  }
+
   closeUser(): void {
+    this.tempPassword.set(null);
     this.user.set(null);
     void this.router.navigate([], { queryParams: {}, replaceUrl: true });
     void this.load();

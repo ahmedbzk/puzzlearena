@@ -360,6 +360,23 @@
   </div>
 }
 
+@if (confirmingItem(); as c) {
+  <div class="modal-backdrop" (click)="confirmingItem.set(null)">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <span class="m-icon"><app-icon [name]="c.currency === 'gems' ? 'gem' : 'coin'" /></span>
+      <h3>{{ itemName(c.item) }}</h3>
+      <p><strong><app-icon [name]="c.currency === 'gems' ? 'gem' : 'coin'" /> {{ costOf(c).price }}</strong></p>
+      <p class="m-note">{{ 'market.confirmLeft' | t: { n: costOf(c).left } }}</p>
+      <div class="m-actions">
+        <button class="ghost" (click)="confirmingItem.set(null)">{{ 'market.cancel' | t }}</button>
+        <button class="buy" [class.gem-btn]="c.currency === 'gems'" (click)="confirmItem()" [disabled]="busy() !== null">
+          {{ (busy() ? 'market.processing' : 'market.buy') | t }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
 @if (confirmingGold(); as o) {
   <div class="modal-backdrop" (click)="confirmingGold.set(null)">
     <div class="modal" (click)="$event.stopPropagation()">

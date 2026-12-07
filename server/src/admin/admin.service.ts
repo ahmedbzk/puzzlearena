@@ -328,6 +328,7 @@ export class AdminService {
       };
       walk(v, '');
       if (v.passXpPerTier !== undefined && v.passXpPerTier < 1) throw new BadRequestException('Sezon kademesi başına XP en az 1 olmalı.');
+      if (v.referral !== undefined && !(Number.isInteger(v.referral?.level) && v.referral.level >= 1)) throw new BadRequestException('Davet ödülü seviyesi en az 1 olmalı.');
       if (v.energyHardCap !== undefined && v.energyHardCap < 1) throw new BadRequestException('Enerji tavanı en az 1 olmalı.');
       if (v.energyOffers !== undefined) {
         for (const [id, o] of Object.entries(v.energyOffers as Record<string, any>)) {
