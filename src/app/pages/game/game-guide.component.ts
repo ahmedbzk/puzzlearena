@@ -4,6 +4,9 @@ import { GameInfo } from '../../core/games';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { GAME_MODES } from '../../core/services/game-setup.service';
 import { TIER_TABLE, tierStyle } from '../../core/tiers';
+import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
+import { IconsPipe } from '../../shared/icons.pipe';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 interface Section {
   id: string;
@@ -13,36 +16,36 @@ interface Section {
 }
 
 const COMMON_TAIL: Section[] = [
-  { id: 'dereceli', key: 'guide.sec.dereceli', icon: '🏆' },
-  { id: 'lig', key: 'guide.sec.lig', icon: '💎' },
-  { id: 'odul', key: 'guide.sec.odul', icon: '🪙' },
+  { id: 'dereceli', key: 'guide.sec.dereceli', icon: 'trophy' },
+  { id: 'lig', key: 'guide.sec.lig', icon: 'gem' },
+  { id: 'odul', key: 'guide.sec.odul', icon: 'coin' },
   { id: 'adil', key: 'guide.sec.adil', icon: '⚖️' },
 ];
 
 const SECTIONS: Record<string, Section[]> = {
   jigsaw: [
-    { id: 'amac', key: 'guide.sec.amac', icon: '🎯' },
-    { id: 'nasil', key: 'guide.sec.nasil', icon: '🧩' },
+    { id: 'amac', key: 'guide.sec.amac', icon: 'trophy' },
+    { id: 'nasil', key: 'guide.sec.nasil', icon: 'jigsaw' },
     { id: 'kontroller', key: 'guide.sec.kontroller', icon: '🖱️' },
     { id: 'yardimcilar', key: 'guide.sec.yardimcilar', icon: '🧰' },
     { id: 'modlar', key: 'guide.sec.modlar', icon: '📏' },
-    { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: '💡' },
+    { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: 'bulb' },
     ...COMMON_TAIL,
   ],
   sudoku: [
-    { id: 'amac', key: 'guide.sec.amac', icon: '🎯' },
+    { id: 'amac', key: 'guide.sec.amac', icon: 'trophy' },
     { id: 'kurallar', key: 'guide.sec.sudokuRules', icon: '📐' },
-    { id: 'duello', key: 'guide.sec.sudokuDuel', icon: '⚔️' },
+    { id: 'duello', key: 'guide.sec.sudokuDuel', icon: 'swords' },
     { id: 'zorluk', key: 'guide.sec.levels', icon: '📏' },
-    { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: '💡' },
+    { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: 'bulb' },
     ...COMMON_TAIL,
   ],
   memory: [
-    { id: 'amac', key: 'guide.sec.amac', icon: '🎯' },
+    { id: 'amac', key: 'guide.sec.amac', icon: 'trophy' },
     { id: 'kurallar', key: 'guide.sec.rules', icon: '🃏' },
-    { id: 'duello', key: 'guide.sec.memoryRace', icon: '⚔️' },
+    { id: 'duello', key: 'guide.sec.memoryRace', icon: 'swords' },
     { id: 'zorluk', key: 'guide.sec.deckSizes', icon: '📏' },
-    { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: '💡' },
+    { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: 'bulb' },
     ...COMMON_TAIL,
   ],
 };
@@ -51,11 +54,13 @@ const SECTIONS: Record<string, Section[]> = {
 @Component({
   selector: 'app-game-guide',
   standalone: true,
-  imports: [RouterLink, TranslatePipe],
+  imports: [GameIconComponent, RouterLink, TranslatePipe, NoEmojiPipe, IconsPipe],
   templateUrl: './game-guide.component.html',
   styleUrl: './game-guide.component.scss',
 })
 export class GameGuideComponent implements OnChanges {
+  /** Section icons: a drawn icon name, or an emoji where there is no drawing yet. */
+  readonly isArt = (icon: string): boolean => /^[a-z]/.test(icon);
   @Input({ required: true }) game!: GameInfo;
   @ViewChild('content') content?: ElementRef<HTMLElement>;
 

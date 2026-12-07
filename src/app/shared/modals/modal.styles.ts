@@ -41,14 +41,21 @@ export const MODAL_STYLES = `
     position: absolute;
     top: 12px;
     right: 12px;
-    width: 38px;
-    height: 38px;
+    z-index: 2;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    display: grid;
+    place-items: center;
     border: none;
-    border-radius: 12px;
-    font-size: 18px;
-    font-weight: 900;
-    background: rgba(244, 63, 94, 0.85);
-    border-bottom: 3px solid rgba(0, 0, 0, 0.35);
+    background: none;
+    font-size: 36px; /* the drawn round button: app-icon is 1.25em = 45px */
+    line-height: 0;
+    cursor: pointer;
+    transition: transform 0.12s ease;
+    app-icon { vertical-align: 0; }
+    &:hover { transform: scale(1.08) rotate(6deg); }
+    &:active { transform: scale(0.94); }
   }
   .chunky {
     border: none;

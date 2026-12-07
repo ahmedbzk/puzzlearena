@@ -1,3 +1,4 @@
+import { BANNED } from '../live/live-config';
 import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
@@ -42,7 +43,19 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     this.arena.attach(io);
   }
 
-  async handleConnection(socket: Socket): Promise<void> {
+  /**
+   * Authentication is async (JWT + database), but a reconnecting client flushes its
+   * buffered moves the moment the socket opens. So the lookup is stored as a promise
+   * (set synchronously, before Nest binds the message handlers) and every handler
+   * awaits it: early events wait for the user instead of being dropped.
+   */
+  handleConnection(socket: Socket): Promise<void> {
+    const auth = this.authenticate(socket);
+    socket.data.auth = auth;
+    return auth.then(() => undefined);
+  }
+
+  private async authenticate(socket: Socket): Promise<ArenaUser | null> {
     const token = String(socket.handshake.auth?.token ?? '');
     try {
       const payload = await this.jwt.verifyAsync<{ sub: number }>(token);
@@ -50,19 +63,35 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
         where: { id: payload.sub },
         select: { id: true, username: true, avatar: true },
       });
-      if (!user) throw new Error('no user');
+      if (!user || BANNED.has(user.id)) throw new Error('no user');
       const arenaUser: ArenaUser = { id: user.id, name: user.username, avatar: user.avatar };
       socket.data.user = arenaUser;
       socket.emit('arena:ready', { userId: user.id });
+      return arenaUser;
     } catch {
       socket.emit('arena:error', { message: 'Oturum geçersiz, tekrar giriş yap.' });
       socket.disconnect(true);
+      return null;
     }
   }
 
   handleDisconnect(socket: Socket): void {
     const user = socket.data.user as ArenaUser | undefined;
     if (user) this.arena.disconnected(user.id, socket.id);
+  }
+
+  /**
+   * The socket's user once authentication is done (null: not signed in). A user banned
+   * while connected is taken out of the arena and disconnected here.
+   */
+  private async user(s: Socket): Promise<ArenaUser | null> {
+    const user = ((s.data.user as ArenaUser | undefined) ?? (await (s.data.auth as Promise<ArenaUser | null> | undefined))) || null;
+    if (!user || !s.connected) return null;
+    if (BANNED.has(user.id)) {
+      this.arena.dropBanned(s, user.id);
+      return null;
+    }
+    return user;
   }
 
   @SubscribeMessage('queue:join')
@@ -133,15 +162,15 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
   }
 
   @SubscribeMessage('play:link')
-  link(@ConnectedSocket() s: Socket, @MessageBody() b: { a?: number; b?: number }) {
-    const u = s.data.user as ArenaUser | undefined;
+  async link(@ConnectedSocket() s: Socket, @MessageBody() b: { a?: number; b?: number }) {
+    const u = await this.user(s);
     if (u) this.arena.link(u.id, Number(b?.a), Number(b?.b));
   }
 
   /** The player's own moves, relayed to anyone watching their board. */
   @SubscribeMessage('play:actions')
-  actions(@ConnectedSocket() s: Socket, @MessageBody() b: { items?: unknown }) {
-    const u = s.data.user as ArenaUser | undefined;
+  async actions(@ConnectedSocket() s: Socket, @MessageBody() b: { items?: unknown }) {
+    const u = await this.user(s);
     if (u) this.arena.actions(u.id, b?.items);
   }
 
@@ -151,14 +180,14 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
   }
 
   @SubscribeMessage('spec:stop')
-  unwatch(@ConnectedSocket() s: Socket) {
-    const u = s.data.user as ArenaUser | undefined;
+  async unwatch(@ConnectedSocket() s: Socket) {
+    const u = await this.user(s);
     if (u) this.arena.unwatch(u.id, s.id);
   }
 
   @SubscribeMessage('play:stats')
-  stats(@ConnectedSocket() s: Socket, @MessageBody() b: PlayStats) {
-    const u = s.data.user as ArenaUser | undefined;
+  async stats(@ConnectedSocket() s: Socket, @MessageBody() b: PlayStats) {
+    const u = await this.user(s);
     if (u && b) this.arena.playStats(u.id, b);
   }
 
@@ -168,14 +197,14 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
   }
 
   @SubscribeMessage('play:emote')
-  emote(@ConnectedSocket() s: Socket, @MessageBody() b: { emoji?: string }) {
-    const u = s.data.user as ArenaUser | undefined;
+  async emote(@ConnectedSocket() s: Socket, @MessageBody() b: { emoji?: string }) {
+    const u = await this.user(s);
     if (u) this.arena.emote(u.id, String(b?.emoji ?? ''));
   }
 
   /** Runs a request and turns errors into a readable ack. */
   private async run(s: Socket, fn: (u: ArenaUser) => unknown): Promise<Ack> {
-    const user = s.data.user as ArenaUser | undefined;
+    const user = await this.user(s);
     if (!user) return { ok: false, error: 'Bağlantı hazır değil, tekrar dene.' };
     try {
       const result = await fn(user);

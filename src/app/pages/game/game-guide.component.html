@@ -1,30 +1,30 @@
 <div class="layout" [style.--a]="game.accent">
   <nav class="toc">
-    <h3>{{ game.icon }} {{ 'guide.tocTitle' | t: { game: game.short } }}</h3>
+    <h3><app-icon [name]="game.id" /> {{ 'guide.tocTitle' | t: { game: game.short } }}</h3>
     @for (s of sections; track s.id) {
-      <button [class.active]="active() === s.id" (click)="scrollTo(s.id)">{{ s.icon }} {{ s.key | t }}</button>
+      <button [class.active]="active() === s.id" (click)="scrollTo(s.id)">@if (isArt(s.icon)) {<app-icon [name]="s.icon" />} @else { {{ s.icon }} } {{ s.key | t }}</button>
     }
   </nav>
 
   <article class="content" #content (scroll)="onScroll()">
     @if (!game.available) {
-      <div class="callout warn" [innerHTML]="'guide.wip' | t: { game: game.name }"></div>
+      <div class="callout warn" [innerHTML]="'guide.wip' | t: { game: game.name } | icons: true"></div>
     }
 
     <!-- ================================================================ JIGSAW -->
     @if (game.id === 'jigsaw') {
       <section id="g-amac">
-        <h1>{{ 'guide.jigsaw.goal' | t }}</h1>
+        <h1><app-icon name="trophy" /> {{ 'guide.jigsaw.goal' | t | noEmoji }}</h1>
         <p class="lead" [innerHTML]="'guide.jigsaw.lead' | t"></p>
         <div class="cards three">
-          <div class="card"><span>⏱️</span><strong>{{ 'guide.jigsaw.card1.title' | t }}</strong><small>{{ 'guide.jigsaw.card1.text' | t }}</small></div>
-          <div class="card"><span>📊</span><strong>{{ 'guide.jigsaw.card2.title' | t }}</strong><small>{{ 'guide.jigsaw.card2.text' | t }}</small></div>
-          <div class="card"><span>🏅</span><strong>{{ 'guide.jigsaw.card3.title' | t }}</strong><small>{{ 'guide.jigsaw.card3.text' | t }}</small></div>
+          <div class="card"><span><app-icon name="hourglass" /></span><strong>{{ 'guide.jigsaw.card1.title' | t }}</strong><small>{{ 'guide.jigsaw.card1.text' | t }}</small></div>
+          <div class="card"><span><app-icon name="shieldlevel" /></span><strong>{{ 'guide.jigsaw.card2.title' | t }}</strong><small>{{ 'guide.jigsaw.card2.text' | t }}</small></div>
+          <div class="card"><span><app-icon name="trophy" /></span><strong>{{ 'guide.jigsaw.card3.title' | t }}</strong><small>{{ 'guide.jigsaw.card3.text' | t }}</small></div>
         </div>
       </section>
 
       <section id="g-nasil">
-        <h2>🧩 {{ 'guide.sec.nasil' | t }}</h2>
+        <h2><app-icon name="jigsaw" /> {{ 'guide.sec.nasil' | t }}</h2>
         <ol class="steps">
           @for (i of [1, 2, 3, 4, 5]; track i) {
             <li><span>{{ i }}</span><div><strong>{{ 'guide.jigsaw.step' + i + '.title' | t }}</strong><small>{{ 'guide.jigsaw.step' + i + '.text' | t }}</small></div></li>
@@ -64,7 +64,7 @@
           <thead><tr><th>{{ 'guide.jigsaw.th.pieces' | t }}</th><th>{{ 'guide.jigsaw.th.mode' | t }}</th><th>{{ 'guide.th.time' | t }}</th><th>{{ 'guide.th.ranked' | t }}</th></tr></thead>
           <tbody>
             @for (m of modes; track m.pieces) {
-              <tr><td><strong>{{ m.pieces }}</strong></td><td>{{ m.name }}</td><td>{{ m.hint }}</td><td>{{ (m.rankedAllowed ? 'guide.rankedYes' : 'guide.rankedNo') | t }}</td></tr>
+              <tr><td><strong>{{ m.pieces }}</strong></td><td>{{ m.name }}</td><td>{{ m.hint }}</td><td><span class="itx" [innerHTML]="(m.rankedAllowed ? 'guide.rankedYes' : 'guide.rankedNo') | t  | icons"></span></td></tr>
             }
           </tbody>
         </table>
@@ -72,7 +72,7 @@
       </section>
 
       <section id="g-ipuclari">
-        <h2>💡 {{ 'guide.sec.ipuclari' | t }}</h2>
+        <h2><app-icon name="bulb" /> {{ 'guide.sec.ipuclari' | t }}</h2>
         <ol class="tips">
           <li><span [innerHTML]="'guide.jigsaw.tip1' | t"></span> <kbd>E</kbd> {{ 'guide.jigsaw.tip1b' | t }}</li>
           <li [innerHTML]="'guide.jigsaw.tip2' | t"></li>
@@ -86,7 +86,7 @@
     <!-- ================================================================ SUDOKU -->
     @if (game.id === 'sudoku') {
       <section id="g-amac">
-        <h1>{{ 'guide.sudoku.goal' | t }}</h1>
+        <h1><app-icon name="trophy" /> {{ 'guide.sudoku.goal' | t | noEmoji }}</h1>
         <p class="lead" [innerHTML]="'guide.sudoku.lead' | t"></p>
       </section>
 
@@ -107,7 +107,7 @@
       </section>
 
       <section id="g-duello">
-        <h2>⚔️ {{ 'guide.sec.sudokuDuel' | t }}</h2>
+        <h2><app-icon name="swords" /> {{ 'guide.sec.sudokuDuel' | t }}</h2>
         <ol class="steps">
           @for (i of [1, 2, 3, 4]; track i) {
             <li><span>{{ i }}</span><div><strong>{{ 'guide.sudoku.step' + i + '.title' | t }}</strong><small>{{ 'guide.sudoku.step' + i + '.text' | t }}</small></div></li>
@@ -128,16 +128,16 @@
         <table class="data">
           <thead><tr><th>{{ 'guide.sudoku.th.level' | t }}</th><th>{{ 'guide.sudoku.th.given' | t }}</th><th>{{ 'guide.th.time' | t }}</th><th>{{ 'guide.th.ranked' | t }}</th></tr></thead>
           <tbody>
-            <tr><td><strong>{{ 'guide.sudoku.level.easy' | t }}</strong></td><td>36 – 40</td><td>{{ 'guide.minutes' | t: { n: 5 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
-            <tr><td><strong>{{ 'guide.sudoku.level.medium' | t }}</strong></td><td>30 – 35</td><td>{{ 'guide.minutes' | t: { n: 10 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
-            <tr><td><strong>{{ 'guide.sudoku.level.hard' | t }}</strong></td><td>26 – 29</td><td>{{ 'guide.minutes' | t: { n: 20 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
+            <tr><td><strong>{{ 'guide.sudoku.level.easy' | t }}</strong></td><td>36 – 40</td><td>{{ 'guide.minutes' | t: { n: 5 } }}</td><td><span class="itx" [innerHTML]="'guide.rankedYes' | t  | icons"></span></td></tr>
+            <tr><td><strong>{{ 'guide.sudoku.level.medium' | t }}</strong></td><td>30 – 35</td><td>{{ 'guide.minutes' | t: { n: 10 } }}</td><td><span class="itx" [innerHTML]="'guide.rankedYes' | t  | icons"></span></td></tr>
+            <tr><td><strong>{{ 'guide.sudoku.level.hard' | t }}</strong></td><td>26 – 29</td><td>{{ 'guide.minutes' | t: { n: 20 } }}</td><td><span class="itx" [innerHTML]="'guide.rankedYes' | t  | icons"></span></td></tr>
             <tr><td><strong>{{ 'guide.sudoku.level.expert' | t }}</strong></td><td>22 – 25</td><td>{{ 'guide.minutes' | t: { n: 35 } }}</td><td>{{ 'guide.rankedNo' | t }}</td></tr>
           </tbody>
         </table>
       </section>
 
       <section id="g-ipuclari">
-        <h2>💡 {{ 'guide.sec.ipuclari' | t }}</h2>
+        <h2><app-icon name="bulb" /> {{ 'guide.sec.ipuclari' | t }}</h2>
         <ol class="tips">
           @for (i of [1, 2, 3, 4]; track i) {
             <li [innerHTML]="'guide.sudoku.tip' + i | t"></li>
@@ -149,12 +149,12 @@
     <!-- ================================================================ MEMORY -->
     @if (game.id === 'memory') {
       <section id="g-amac">
-        <h1>{{ 'guide.memory.goal' | t }}</h1>
+        <h1><app-icon name="trophy" /> {{ 'guide.memory.goal' | t | noEmoji }}</h1>
         <p class="lead" [innerHTML]="'guide.memory.lead' | t"></p>
       </section>
 
       <section id="g-kurallar">
-        <h2>🃏 {{ 'guide.sec.rules' | t }}</h2>
+        <h2><app-icon name="memory" /> {{ 'guide.sec.rules' | t }}</h2>
         <div class="memory-demo">
           @for (c of ['🦊', '❔', '❔', '🐼', '❔', '🦊', '❔', '❔']; track $index) {
             <span [class.open]="c !== '❔'">{{ c }}</span>
@@ -168,7 +168,7 @@
       </section>
 
       <section id="g-duello">
-        <h2>⚔️ {{ 'guide.sec.memoryRace' | t }}</h2>
+        <h2><app-icon name="swords" /> {{ 'guide.sec.memoryRace' | t }}</h2>
         <ol class="steps">
           @for (i of [1, 2, 3]; track i) {
             <li><span>{{ i }}</span><div><strong>{{ 'guide.memory.step' + i + '.title' | t }}</strong><small>{{ 'guide.memory.step' + i + '.text' | t }}</small></div></li>
@@ -181,16 +181,16 @@
         <table class="data">
           <thead><tr><th>{{ 'guide.memory.th.cards' | t }}</th><th>{{ 'guide.memory.th.pairs' | t }}</th><th>{{ 'guide.th.time' | t }}</th><th>{{ 'guide.th.ranked' | t }}</th></tr></thead>
           <tbody>
-            <tr><td><strong>16</strong></td><td>8</td><td>{{ 'guide.minutes' | t: { n: 1 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
-            <tr><td><strong>24</strong></td><td>12</td><td>{{ 'guide.minutes' | t: { n: 2 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
-            <tr><td><strong>36</strong></td><td>18</td><td>{{ 'guide.minutes' | t: { n: 4 } }}</td><td>{{ 'guide.rankedYes' | t }}</td></tr>
+            <tr><td><strong>16</strong></td><td>8</td><td>{{ 'guide.minutes' | t: { n: 1 } }}</td><td><span class="itx" [innerHTML]="'guide.rankedYes' | t  | icons"></span></td></tr>
+            <tr><td><strong>24</strong></td><td>12</td><td>{{ 'guide.minutes' | t: { n: 2 } }}</td><td><span class="itx" [innerHTML]="'guide.rankedYes' | t  | icons"></span></td></tr>
+            <tr><td><strong>36</strong></td><td>18</td><td>{{ 'guide.minutes' | t: { n: 4 } }}</td><td><span class="itx" [innerHTML]="'guide.rankedYes' | t  | icons"></span></td></tr>
             <tr><td><strong>64</strong></td><td>32</td><td>{{ 'guide.minutes' | t: { n: 8 } }}</td><td>{{ 'guide.rankedNo' | t }}</td></tr>
           </tbody>
         </table>
       </section>
 
       <section id="g-ipuclari">
-        <h2>💡 {{ 'guide.sec.ipuclari' | t }}</h2>
+        <h2><app-icon name="bulb" /> {{ 'guide.sec.ipuclari' | t }}</h2>
         <ol class="tips">
           @for (i of [1, 2, 3]; track i) {
             <li [innerHTML]="'guide.memory.tip' + i | t"></li>
@@ -201,10 +201,10 @@
 
     <!-- ================================================================ COMMON -->
     <section id="g-dereceli">
-      <h2>🏆 {{ 'guide.sec.dereceli' | t }}</h2>
+      <h2><app-icon name="trophy" /> {{ 'guide.sec.dereceli' | t }}</h2>
       <div class="compare">
         <div class="col">
-          <h3>{{ 'guide.ranked.botsTitle' | t }}</h3>
+          <h3><span class="itx" [innerHTML]="'guide.ranked.botsTitle' | t  | icons"></span></h3>
           <ul>
             <li [innerHTML]="'guide.ranked.bots1' | t: { game: game.short }"></li>
             <li>{{ 'guide.ranked.bots2' | t }}</li>
@@ -212,7 +212,7 @@
           </ul>
         </div>
         <div class="col ranked">
-          <h3>{{ 'guide.ranked.onlineTitle' | t }}</h3>
+          <h3><span class="itx" [innerHTML]="'guide.ranked.onlineTitle' | t  | icons"></span></h3>
           <ul>
             <li [innerHTML]="'guide.ranked.online1' | t"></li>
             <li [innerHTML]="'guide.ranked.online2' | t: { game: game.short }"></li>
@@ -221,8 +221,8 @@
           </ul>
         </div>
       </div>
-      <div class="callout info" [innerHTML]="'guide.ranked.noBots' | t"></div>
-      <div class="callout warn" [innerHTML]="'guide.ranked.newPlayer' | t"></div>
+      <div class="callout info" [innerHTML]="'guide.ranked.noBots' | t | icons: true"></div>
+      <div class="callout warn" [innerHTML]="'guide.ranked.newPlayer' | t | icons: true"></div>
       <div class="callout info" [innerHTML]="'guide.ranked.separate' | t: { other: otherGame }"></div>
       <table class="data">
         <thead><tr><th>{{ 'guide.ranked.th.place' | t }}</th><th>{{ 'guide.ranked.th.share' | t }}</th><th>{{ 'guide.ranked.th.rating' | t }}</th></tr></thead>
@@ -236,7 +236,7 @@
     </section>
 
     <section id="g-lig">
-      <h2>💎 {{ 'guide.sec.lig' | t }}</h2>
+      <h2><app-icon name="gem" /> {{ 'guide.sec.lig' | t }}</h2>
       <p [innerHTML]="'guide.leagues.intro' | t"></p>
       <div class="tier-row">
         @for (t of tiers; track t.name) {
@@ -250,11 +250,11 @@
     </section>
 
     <section id="g-odul">
-      <h2>🪙 {{ 'guide.sec.odul' | t }}</h2>
+      <h2><app-icon name="coin" /> {{ 'guide.sec.odul' | t }}</h2>
       <div class="cards three">
-        <div class="card"><span>⭐</span><strong>XP</strong><small>{{ 'guide.rewards.xp' | t }}</small></div>
-        <div class="card"><span>📈</span><strong>{{ 'guide.rewards.levelTitle' | t }}</strong><small>{{ 'guide.rewards.level' | t }}</small></div>
-        <div class="card"><span>🪙</span><strong>{{ 'guide.rewards.coinsTitle' | t }}</strong><small>{{ 'guide.rewards.coins' | t }}</small></div>
+        <div class="card"><span><app-icon name="shieldlevel" /></span><strong>XP</strong><small>{{ 'guide.rewards.xp' | t }}</small></div>
+        <div class="card"><span><app-icon name="trophy" /></span><strong>{{ 'guide.rewards.levelTitle' | t }}</strong><small>{{ 'guide.rewards.level' | t }}</small></div>
+        <div class="card"><span><app-icon name="coin" /></span><strong>{{ 'guide.rewards.coinsTitle' | t }}</strong><small>{{ 'guide.rewards.coins' | t }}</small></div>
       </div>
       <p class="note"><a routerLink="/market">{{ 'guide.rewards.toMarket' | t }}</a></p>
     </section>

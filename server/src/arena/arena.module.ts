@@ -2,7 +2,8 @@ import { Controller, DefaultValuePipe, Get, Module, ParseIntPipe, Query, UseGuar
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { gameById } from '../users/progression';
-import { ATTACK_COST, MAX_ENERGY, PICTURES, PRIVATE_MODES, QUEUES, ROYALE_ROUNDS, RUSH_DURATION_MS, RUSH_SIZES } from './arena.config';
+import { LIVE } from '../live/live-config';
+import { MAX_ENERGY, PICTURES, PRIVATE_MODES, QUEUES, ROYALE_ROUNDS, RUSH_DURATION_MS, RUSH_SIZES } from './arena.config';
 import { ArenaGateway } from './arena.gateway';
 import { ArenaService } from './arena.service';
 
@@ -27,7 +28,7 @@ export class ArenaController {
       royaleRounds: ROYALE_ROUNDS,
       rush: { durationMs: RUSH_DURATION_MS, sizes: RUSH_SIZES },
       privateModes: PRIVATE_MODES,
-      attack: { cost: ATTACK_COST, maxEnergy: MAX_ENERGY },
+      attack: { cost: LIVE.economy.attackCost, maxEnergy: MAX_ENERGY },
       pictures: PICTURES,
     };
   }

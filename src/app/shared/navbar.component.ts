@@ -2,6 +2,9 @@ import { EnergyPillComponent } from './energy/energy-pill.component';
 import { FriendsService } from '../core/services/friends.service';
 import { Component, inject, signal } from '@angular/core';
 import { SettingsModalComponent } from './modals/settings-modal.component';
+import { FxTargetDirective } from './currency-fx.component';
+import { GameIconComponent } from './game-icon.component';
+import { CurrencyFxService } from '../core/services/currency-fx.service';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../core/services/auth.service';
 import { TranslatePipe } from '../core/i18n/i18n.service';
@@ -15,25 +18,25 @@ import { LogoComponent } from './logo.component';
 @Component({
   selector: 'app-navbar',
   standalone: true,
-  imports: [EnergyPillComponent, RouterLink, AvatarComponent, LogoComponent, TranslatePipe, SettingsModalComponent],
+  imports: [EnergyPillComponent, RouterLink, AvatarComponent, LogoComponent, TranslatePipe, SettingsModalComponent, FxTargetDirective, GameIconComponent],
   template: `
     <nav class="bar">
-      <app-logo [size]="26" />
+      <app-logo [size]="27" />
 
       <div class="right">
         @if (auth.user(); as u) {
           <button class="pill friends" (click)="friends.show()" [title]="'social.friends' | t">
-            👥
+            <app-icon name="friends" />
             @if (friends.incoming()) {
               <span class="badge">{{ friends.incoming() }}</span>
             }
           </button>
           <app-energy-pill />
-          <a class="pill coins gems" routerLink="/market" [queryParams]="{ tab: 'gems' }" [title]="'social.buyGems' | t">
-            💎 {{ u.gems }} <span class="plus">+</span>
+          <a class="pill coins gems" fxTarget="gems" routerLink="/market" [queryParams]="{ tab: 'gems' }" [title]="'social.buyGems' | t">
+            <app-icon name="gem" /> {{ fx.value('gems') }} <span class="plus">+</span>
           </a>
-          <a class="pill coins" routerLink="/market" [queryParams]="{ tab: 'coins' }" [title]="'lobby.buyCoins' | t">
-            🪙 {{ u.coins }} <span class="plus">+</span>
+          <a class="pill coins" fxTarget="coins" routerLink="/market" [queryParams]="{ tab: 'coins' }" [title]="'lobby.buyCoins' | t">
+            <app-icon name="coin" /> {{ fx.value('coins') }} <span class="plus">+</span>
           </a>
           <a class="me" routerLink="/profil" [title]="'lobby.profile' | t">
             <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="36" />
@@ -43,7 +46,7 @@ import { LogoComponent } from './logo.component';
             </span>
           </a>
         }
-        <button class="pill gear" (click)="settings.set(true)" [title]="'social.settingsHint' | t">⚙️</button>
+        <button class="pill gear" (click)="settings.set(true)" [title]="'social.settingsHint' | t"><app-icon name="gear" /></button>
         <a class="home" routerLink="/">🏠 {{ 'nav.backToLobby' | t }}</a>
       </div>
     </nav>
@@ -127,5 +130,6 @@ import { LogoComponent } from './logo.component';
 export class NavbarComponent {
   readonly friends = inject(FriendsService);
   readonly auth = inject(AuthService);
+  readonly fx = inject(CurrencyFxService);
   readonly settings = signal(false);
 }

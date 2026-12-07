@@ -1,9 +1,10 @@
 import { Component, EventEmitter, OnDestroy, OnInit, Output, inject, signal } from '@angular/core';
 import { ApiService } from '../../core/api/api.service';
-import { I18nService, LANGUAGES, Lang, TranslatePipe } from '../../core/i18n/i18n.service';
+import { I18nService, Lang, TranslatePipe, availableLanguages } from '../../core/i18n/i18n.service';
 import { AudioPrefs, SoundService } from '../../core/services/sound.service';
 import { LangFlagComponent } from '../lang-flag.component';
 import { MODAL_STYLES } from './modal.styles';
+import { GameIconComponent } from '../game-icon.component';
 
 type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; label: string; hint: string; icon: string; preview: 'sfx' | 'ui' | 'music' };
 
@@ -11,17 +12,16 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
 @Component({
   selector: 'app-settings-modal',
   standalone: true,
-  imports: [TranslatePipe, LangFlagComponent],
+  imports: [GameIconComponent, TranslatePipe, LangFlagComponent],
   template: `
     <div class="backdrop" (click)="closed.emit()">
       <div class="panel-box" style="--w: 520px" (click)="$event.stopPropagation()">
-        <button class="close" (click)="closed.emit()">✕</button>
-        <h2 class="title">⚙️ {{ 'settings.title' | t }}</h2>
-        <p class="subtitle">{{ 'settings.subtitle' | t }}</p>
+        <button class="close" (click)="closed.emit()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
+        <h2 class="title"><app-icon name="gear" /> {{ 'settings.title' | t }}</h2>
 
-        <h3>🌐 {{ 'settings.language' | t }}</h3>
+        <h3><app-icon name="flag-world" /> {{ 'settings.language' | t }}</h3>
         <div class="langs">
-          @for (l of languages; track l.id) {
+          @for (l of languages(); track l.id) {
             <button [class.active]="i18n.lang() === l.id" [attr.aria-pressed]="i18n.lang() === l.id" [attr.lang]="l.id" (click)="setLanguage(l.id)">
               <app-lang-flag [lang]="l.id" />
               <span class="l-text">
@@ -36,12 +36,11 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
             </button>
           }
         </div>
-        <small class="hint">{{ 'settings.languageHint' | t }}</small>
 
-        <h3>🔊 {{ 'settings.sound' | t }}</h3>
+        <h3><app-icon name="snd-master" /> {{ 'settings.sound' | t }}</h3>
         @for (s of sliders; track s.key) {
           <div class="slider" [class.off]="sound.muted()">
-            <span class="s-icon">{{ s.icon }}</span>
+            <span class="s-icon"><app-icon [name]="s.icon" /></span>
             <div class="s-body">
               <div class="s-top"><strong>{{ s.label | t }}</strong><b>{{ 'social.percent' | t: { n: sound.prefs()[s.key] } }}</b></div>
               <input
@@ -58,24 +57,23 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
           </div>
         }
         <div class="row">
-          <span>🔇 {{ 'settings.mute' | t }}</span>
+          <span class="r-label"><span class="r-icon"><app-icon name="snd-mute" /></span> {{ 'settings.mute' | t }}</span>
           <button class="toggle" [class.on]="sound.muted()" (click)="toggleMute()"><span></span></button>
         </div>
 
-        <h3>🖥️ {{ 'settings.display' | t }}</h3>
+        <h3><app-icon name="disp-monitor" /> {{ 'settings.display' | t }}</h3>
         <div class="row">
-          <span>{{ 'settings.fullscreen' | t }}</span>
+          <span class="r-label"><span class="r-icon"><app-icon [name]="fullscreen() ? 'disp-window' : 'disp-full'" /></span> {{ 'settings.fullscreen' | t }}</span>
           <button class="toggle" [class.on]="fullscreen()" (click)="toggleFullscreen()"><span></span></button>
         </div>
 
-        <p class="saved">{{ (saving() ? 'settings.saving' : 'settings.saved') | t }}</p>
       </div>
     </div>
   `,
   styles: [
     MODAL_STYLES,
     `
-      h3 { margin: 16px 0 10px; font-size: 15px; letter-spacing: 0.5px; }
+      h3 { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; font-size: 15px; letter-spacing: 0.5px; app-icon { font-size: 22px; vertical-align: 0; } }
       .langs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
       .langs button {
         position: relative;
@@ -92,7 +90,7 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
         transition: transform 0.12s, background 0.15s, border-color 0.15s;
         &:hover { background: rgba(255, 255, 255, 0.1); transform: translateY(-1px); }
         &.active { border-color: #fbbf24; background: rgba(251, 191, 36, 0.16); }
-        app-lang-flag { width: 34px; }
+        app-lang-flag { width: 40px; }
         .l-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
         strong { font-size: 14px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         small { font-size: 11px; color: var(--text-dim); }
@@ -113,7 +111,6 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
         }
       }
       @media (max-width: 480px) { .langs { grid-template-columns: 1fr 1fr; } }
-      .hint { display: block; margin-top: 6px; font-size: 12px; color: var(--text-dim); }
       .slider {
         display: flex;
         gap: 12px;
@@ -124,7 +121,9 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
         background: rgba(255, 255, 255, 0.06);
         &.off { opacity: 0.45; }
       }
-      .s-icon { font-size: 24px; }
+      .s-icon, .r-icon { display: grid; place-items: center; flex-shrink: 0; font-size: 34px; line-height: 0; app-icon { vertical-align: 0; } }
+      .r-icon { font-size: 26px; }
+      .r-label { display: flex; align-items: center; gap: 12px; }
       .s-body { flex: 1; }
       .s-top { display: flex; justify-content: space-between; b { color: #fde68a; } }
       small { font-size: 12px; color: var(--text-dim); }
@@ -159,7 +158,6 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
         }
         &.on { background: #22c55e; span { transform: translateX(26px); } }
       }
-      .saved { margin: 12px 0 0; text-align: center; font-size: 12px; color: var(--text-dim); }
     `,
   ],
 })
@@ -169,16 +167,16 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
   readonly sound = inject(SoundService);
   readonly i18n = inject(I18nService);
-  readonly languages = LANGUAGES;
+  /** Built-in languages plus those added in the admin panel. */
+  readonly languages = availableLanguages;
 
   readonly sliders: Slider[] = [
-    { key: 'masterVolume', label: 'settings.master', hint: 'settings.masterHint', icon: '🔊', preview: 'sfx' },
-    { key: 'sfxVolume', label: 'settings.sfx', hint: 'settings.sfxHint', icon: '🧩', preview: 'sfx' },
-    { key: 'uiVolume', label: 'settings.ui', hint: 'settings.uiHint', icon: '🖱️', preview: 'ui' },
-    { key: 'musicVolume', label: 'settings.music', hint: 'settings.musicHint', icon: '🎵', preview: 'music' },
+    { key: 'masterVolume', label: 'settings.master', hint: 'settings.masterHint', icon: 'snd-master', preview: 'sfx' },
+    { key: 'sfxVolume', label: 'settings.sfx', hint: 'settings.sfxHint', icon: 'snd-game', preview: 'sfx' },
+    { key: 'uiVolume', label: 'settings.ui', hint: 'settings.uiHint', icon: 'snd-ui', preview: 'ui' },
+    { key: 'musicVolume', label: 'settings.music', hint: 'settings.musicHint', icon: 'snd-music', preview: 'music' },
   ];
   readonly fullscreen = signal(!!document.fullscreenElement);
-  readonly saving = signal(false);
   private saveTimer?: ReturnType<typeof setTimeout>;
   private onFs = () => this.fullscreen.set(!!document.fullscreenElement);
 
@@ -217,16 +215,12 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
 
   /** Sliders fire continuously; save once the player stops moving them. */
   private queueSave(): void {
-    this.saving.set(true);
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => this.persist(), 500);
   }
 
   private persist(): void {
     this.saveTimer = undefined;
-    this.api.saveSettings({ ...this.sound.prefs(), language: this.i18n.lang() }).subscribe({
-      next: () => this.saving.set(false),
-      error: () => this.saving.set(false),
-    });
+    this.api.saveSettings({ ...this.sound.prefs(), language: this.i18n.lang() }).subscribe({ error: () => undefined });
   }
 }

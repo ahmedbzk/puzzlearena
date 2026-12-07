@@ -1,3 +1,4 @@
+import { LIVE } from '../live/live-config';
 /**
  * Energy (⚡ "oyun hakkı"): every rewarded match costs 1 energy.
  *
@@ -20,6 +21,21 @@ export const ENERGY_OFFERS = {
   gems: { id: 'gems', energy: 5, coins: 0, gems: 10 },
 } as const;
 export type EnergyOfferId = keyof typeof ENERGY_OFFERS;
+
+/*
+ * The constants above are the code defaults (and what the tests check). The running game
+ * reads LIVE.economy, which the admin panel can change (live/live-config.ts).
+ */
+const regenMs = () => Math.max(1, LIVE.economy.energyRegenMinutes) * 60_000;
+
+/** Energy offers as currently priced in the panel. */
+export function energyOffers(): Record<EnergyOfferId, { id: EnergyOfferId; energy: number; coins: number; gems: number }> {
+  const o = LIVE.economy.energyOffers;
+  return {
+    coins: { id: 'coins', energy: o.coins.energy, coins: o.coins.coins, gems: 0 },
+    gems: { id: 'gems', energy: o.gems.energy, coins: 0, gems: o.gems.gems },
+  };
+}
 
 export interface EnergyState {
   energy: number;
@@ -48,19 +64,19 @@ export function settleEnergy(s: EnergyState, now: Date): EnergyState {
   let { energy, at, day } = s;
   const today = trDay(now);
   if (day !== today) {
-    if (energy < ENERGY_MAX) {
-      energy = ENERGY_MAX;
+    if (energy < LIVE.economy.energyMax) {
+      energy = LIVE.economy.energyMax;
       at = now;
     }
     day = today;
   }
-  if (energy >= ENERGY_MAX) return { energy, at, day };
-  const gained = Math.floor((now.getTime() - at.getTime()) / ENERGY_REGEN_MS);
+  if (energy >= LIVE.economy.energyMax) return { energy, at, day };
+  const gained = Math.floor((now.getTime() - at.getTime()) / regenMs());
   if (gained <= 0) return { energy, at, day };
-  const next = Math.min(ENERGY_MAX, energy + gained);
+  const next = Math.min(LIVE.economy.energyMax, energy + gained);
   return {
     energy: next,
-    at: next >= ENERGY_MAX ? now : new Date(at.getTime() + gained * ENERGY_REGEN_MS),
+    at: next >= LIVE.economy.energyMax ? now : new Date(at.getTime() + gained * regenMs()),
     day,
   };
 }
@@ -70,14 +86,14 @@ export function spendEnergy(s: EnergyState, now: Date): { state: EnergyState; re
   const cur = settleEnergy(s, now);
   if (cur.energy <= 0) return { state: cur, rewarded: false };
   // Coming down from full: the 2-hour timer starts now.
-  const at = cur.energy >= ENERGY_MAX ? now : cur.at;
+  const at = cur.energy >= LIVE.economy.energyMax ? now : cur.at;
   return { state: { energy: cur.energy - 1, at, day: cur.day }, rewarded: true };
 }
 
 /** Adds bought energy (may go above the max, up to the hard cap). */
 export function addEnergy(s: EnergyState, amount: number, now: Date): EnergyState {
   const cur = settleEnergy(s, now);
-  return { ...cur, energy: Math.min(ENERGY_HARD_CAP, cur.energy + amount) };
+  return { ...cur, energy: Math.min(LIVE.economy.energyHardCap, cur.energy + amount) };
 }
 
 /** What the client shows: current, max, when the next +1 and the daily top-up come. */
@@ -85,9 +101,9 @@ export function energyView(s: EnergyState, now: Date) {
   const cur = settleEnergy(s, now);
   return {
     current: cur.energy,
-    max: ENERGY_MAX,
-    nextAt: cur.energy < ENERGY_MAX ? cur.at.getTime() + ENERGY_REGEN_MS : null,
+    max: LIVE.economy.energyMax,
+    nextAt: cur.energy < LIVE.economy.energyMax ? cur.at.getTime() + regenMs() : null,
     resetAt: nextTrMidnight(now).getTime(),
-    offers: Object.values(ENERGY_OFFERS),
+    offers: Object.values(energyOffers()),
   };
 }

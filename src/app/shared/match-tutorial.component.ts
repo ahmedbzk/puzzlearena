@@ -1,4 +1,6 @@
 import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
+import { GameIconComponent } from './game-icon.component';
+import { IconsPipe } from './icons.pipe';
 import { TranslatePipe, localized } from '../core/i18n/i18n.service';
 
 export interface TutorialStep {
@@ -32,14 +34,14 @@ export function markTutorialSeen(game: string, userId: number | undefined): void
 @Component({
   selector: 'app-match-tutorial',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [GameIconComponent, TranslatePipe, IconsPipe],
   template: `
     <div class="veil">
       <div class="card">
         <span class="badge">{{ 'arena.tut.badge' | t: { i: i() + 1, n: steps.length } }}</span>
         @for (s of [steps[i()]]; track i()) {
           <div class="step">
-            <div class="icon">{{ s.icon }}</div>
+            <div class="icon">@if (isArt(s.icon)) {<app-icon [name]="s.icon" />} @else { {{ s.icon }} }</div>
             <h2>{{ s.title }}</h2>
             <p>{{ s.text }}</p>
             @if (s.key) {
@@ -57,7 +59,7 @@ export function markTutorialSeen(game: string, userId: number | undefined): void
           @if (i() < steps.length - 1) {
             <button class="next" (click)="i.set(i() + 1)">{{ 'arena.tut.next' | t }}</button>
           } @else {
-            <button class="next go" (click)="done.emit()">{{ 'arena.tut.start' | t }}</button>
+            <button class="next go" (click)="done.emit()"><span class="itx" [innerHTML]="'arena.tut.start' | t  | icons"></span></button>
           }
         </div>
       </div>
@@ -91,6 +93,7 @@ export function markTutorialSeen(game: string, userId: number | undefined): void
   ],
 })
 export class MatchTutorialComponent {
+  readonly isArt = (icon: string): boolean => /^[a-z]/.test(icon);
   @Input() steps: TutorialStep[] = [];
   @Output() done = new EventEmitter<void>();
   readonly i = signal(0);
@@ -100,28 +103,28 @@ export class MatchTutorialComponent {
 export function dailyTutorial(steps: TutorialStep[]): TutorialStep[] {
   return [
     ...steps.slice(0, -1),
-    localized({ icon: '📅', title: '', text: '' } as TutorialStep, { title: 'arena.tut.daily.title', text: 'arena.tut.daily.text' }),
+    localized({ icon: 'calendar', title: '', text: '' } as TutorialStep, { title: 'arena.tut.daily.title', text: 'arena.tut.daily.text' }),
   ];
 }
 
 /** Steps as written below; titles, texts and worded key hints are swapped for live translations after. */
 export const TUTORIALS: Record<'jigsaw' | 'memory' | 'sudoku', TutorialStep[]> = {
   jigsaw: [
-    { icon: '🧩', title: 'Parçaları sürükle', text: 'Bir parçayı tutup komşusunun yanına bırak. Birbirine uyan parçalar kendiliğinden birleşir.' },
+    { icon: 'jigsaw', title: 'Parçaları sürükle', text: 'Bir parçayı tutup komşusunun yanına bırak. Birbirine uyan parçalar kendiliğinden birleşir.' },
     { icon: '🧱', title: 'Önce kenarlar', text: 'Kenarlar butonu tüm kenar parçalarını bir araya toplar. Çerçeveyi kurmak gerisini kolaylaştırır.', key: 'E' },
     { icon: '🖼️', title: 'Resme göz at', text: 'Önizleme resmi gösterir, Hayalet resmi tahtaya soluk olarak koyar. Fare tekerleğiyle yakınlaş.', key: 'P · G' },
-    { icon: '🏁', title: 'Yarış başlıyor!', text: 'Sağda canlı sıralama var. Tüm parçaları ilk birleştiren kazanır. Bir rakibe tıklayıp tahtasını izleyebilirsin.', key: 'Space = duraklat' },
+    { icon: 'trophy', title: 'Yarış başlıyor!', text: 'Sağda canlı sıralama var. Tüm parçaları ilk birleştiren kazanır. Bir rakibe tıklayıp tahtasını izleyebilirsin.', key: 'Space = duraklat' },
   ],
   memory: [
     { icon: '🃏', title: 'İki kart aç', text: 'Bir karta tıkla, sonra bir tane daha. Resimleri aynıysa ikisi de açık kalır.' },
-    { icon: '🧠', title: 'Aklında tut', text: 'Eşleşmeyen kartlar kapanır; nerede ne olduğunu hatırla, bir sonraki turda kullan.' },
-    { icon: '🏁', title: 'Yarış başlıyor!', text: 'Tüm eşleri ilk bulan kazanır. Hız kadar dikkat de önemli.', key: 'Space = duraklat' },
+    { icon: 'memory', title: 'Aklında tut', text: 'Eşleşmeyen kartlar kapanır; nerede ne olduğunu hatırla, bir sonraki turda kullan.' },
+    { icon: 'trophy', title: 'Yarış başlıyor!', text: 'Tüm eşleri ilk bulan kazanır. Hız kadar dikkat de önemli.', key: 'Space = duraklat' },
   ],
   sudoku: [
-    { icon: '🔢', title: 'Hücre seç, rakam gir', text: 'Her satır, sütun ve 3×3 kutuda 1-9 arası rakamlar birer kez bulunur. Hücreye tıkla, rakamı seç.', key: '1-9 · oklar' },
+    { icon: 'sudoku', title: 'Hücre seç, rakam gir', text: 'Her satır, sütun ve 3×3 kutuda 1-9 arası rakamlar birer kez bulunur. Hücreye tıkla, rakamı seç.', key: '1-9 · oklar' },
     { icon: '❌', title: 'Dikkat: hata cezası', text: 'Yanlış rakam yerleşmez ve süreye +10 saniye ekler. Emin değilsen not al.' },
     { icon: '✏️', title: 'Not modu', text: 'Not modunda küçük aday rakamlar yazarsın. Doğru rakam girilince notlar kendiliğinden temizlenir.', key: 'N' },
-    { icon: '🏁', title: 'Yarış başlıyor!', text: 'Herkes aynı tahtayı çözüyor. Tahtayı ilk doğru tamamlayan kazanır.', key: 'Space = duraklat' },
+    { icon: 'trophy', title: 'Yarış başlıyor!', text: 'Herkes aynı tahtayı çözüyor. Tahtayı ilk doğru tamamlayan kazanır.', key: 'Space = duraklat' },
   ],
 };
 

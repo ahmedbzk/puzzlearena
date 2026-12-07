@@ -1,9 +1,11 @@
 import { Body, Controller, Get, Injectable, Module, Put, UseGuards } from '@nestjs/common';
-import { IsBoolean, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
+/** Built-in languages, or one added in the admin panel: any code like 'pt' or 'pt-BR'. */
 export const LANGUAGES = ['tr', 'en', 'de', 'es', 'it', 'ru'];
+const LANG_CODE = /^[a-z]{2}(-[A-Z]{2})?$/;
 
 export class UpdateSettingsDto {
   @IsOptional() @IsInt() @Min(0) @Max(100) masterVolume?: number;
@@ -11,7 +13,7 @@ export class UpdateSettingsDto {
   @IsOptional() @IsInt() @Min(0) @Max(100) uiVolume?: number;
   @IsOptional() @IsInt() @Min(0) @Max(100) musicVolume?: number;
   @IsOptional() @IsBoolean() muted?: boolean;
-  @IsOptional() @IsIn(LANGUAGES) language?: string;
+  @IsOptional() @Matches(LANG_CODE) language?: string;
 }
 
 const DEFAULTS = { masterVolume: 80, sfxVolume: 80, uiVolume: 60, musicVolume: 45, muted: false, language: 'tr' };

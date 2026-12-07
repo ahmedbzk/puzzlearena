@@ -1,0 +1,36 @@
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../prisma/prisma.service';
+
+export interface AdminUser {
+  id: number;
+  username: string;
+}
+
+/**
+ * Admin panel only. The role is read from the database on every request (not from the
+ * token), so taking the role away works at once.
+ */
+@Injectable()
+export class AdminGuard implements CanActivate {
+  constructor(
+    private jwt: JwtService,
+    private prisma: PrismaService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest();
+    const [type, token] = String(req.headers.authorization ?? '').split(' ');
+    if (type !== 'Bearer' || !token) throw new UnauthorizedException('Giriş yapmanız gerekiyor.');
+    let id: number;
+    try {
+      id = (await this.jwt.verifyAsync<{ sub: number }>(token)).sub;
+    } catch {
+      throw new UnauthorizedException('Oturum süresi doldu, tekrar giriş yapın.');
+    }
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { id: true, username: true, role: true, bannedAt: true } });
+    if (!user || user.role !== 'admin' || user.bannedAt) throw new ForbiddenException('Bu alan sadece yöneticiler için.');
+    req.admin = { id: user.id, username: user.username } satisfies AdminUser;
+    return true;
+  }
+}

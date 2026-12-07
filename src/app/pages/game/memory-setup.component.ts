@@ -12,11 +12,11 @@ import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
   template: `
     <app-bot-lobby
       [gameName]="'game.memory.name' | t"
-      icon="🃏"
+      icon="memory"
       color="#34d399"
       gradient="linear-gradient(135deg, #059669, #0d9488 55%, #0891b2)"
       [sizeTitle]="'hub.deck' | t"
-      sizeIcon="🃏"
+      sizeIcon="memory"
       [rules]="'hub.memoryRules' | t"
       theme="memory"
       [sizeOptions]="sizes()"

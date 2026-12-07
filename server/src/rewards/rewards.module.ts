@@ -1,3 +1,5 @@
+import { Throttle } from '@nestjs/throttler';
+import { LIMIT } from '../common/throttle';
 import { BadRequestException, Controller, Get, Injectable, Module, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { isUniqueViolation } from '../prisma/prisma-errors';
@@ -6,6 +8,9 @@ import { addSeasonXp } from '../seasons/season-xp';
 import { applyCoins } from '../users/coin-ledger';
 import { ONLINE_ENABLED } from '../users/progression';
 import { UsersService } from '../users/users.service';
+import { Metric, Period, QuestDef } from './reward-rules';
+import { LIVE } from '../live/live-config';
+export type { Period } from './reward-rules';
 
 /** Runs a claim; a parallel duplicate caught by the unique index gets a clear 400 instead of a 500. */
 async function onceOnly<T>(message: string, claim: () => Promise<T>): Promise<T> {
@@ -41,7 +46,6 @@ function previousDay(key: string): string {
   return new Date(new Date(`${key}T00:00:00Z`).getTime() - DAY_MS).toISOString().slice(0, 10);
 }
 
-export type Period = 'daily' | 'weekly' | 'monthly';
 
 /** Key, start and end of the current daily / weekly (Mon–Sun) / monthly window. */
 function window(period: Period, now = new Date()): { key: string; start: Date; end: Date } {
@@ -69,55 +73,9 @@ function window(period: Period, now = new Date()): { key: string; start: Date; e
 
 // ------------------------------------------------------------ catalogue
 
-/** 7-day login track; after day 7 it starts again from day 1 (streak keeps counting). */
-export const DAILY_REWARDS = [20, 30, 40, 50, 60, 80, 150];
-
-type Metric = 'finished' | 'wins' | 'podiums' | 'ranked' | 'pieces' | 'noHelp' | 'games' | 'rankedWins';
-
-interface QuestDef {
-  id: string;
-  title: string;
-  icon: string;
-  metric: Metric;
-  target: number;
-  coins: number;
-  xp: number;
-  /** Needs ranked (online) matches. */
-  online?: boolean;
-}
-
-/** Three quests per period are picked for each player; bigger windows → bigger goals and rewards. */
-export const QUEST_POOLS: Record<Period, QuestDef[]> = {
-  daily: [
-    { id: 'finish_3', title: '3 maç bitir', icon: '🏁', metric: 'finished', target: 3, coins: 40, xp: 30 },
-    { id: 'win_1', title: 'Bir maçı 1. bitir', icon: '🥇', metric: 'wins', target: 1, coins: 50, xp: 40 },
-    { id: 'podium_3', title: '3 kez ilk 3\'e gir', icon: '🏅', metric: 'podiums', target: 3, coins: 40, xp: 30 },
-    { id: 'ranked_1', title: '1 dereceli maç oyna', icon: '🏆', metric: 'ranked', target: 1, coins: 50, xp: 40, online: true },
-    { id: 'pieces_200', title: 'Toplam 200 parça / kart bitir', icon: '🧩', metric: 'pieces', target: 200, coins: 60, xp: 50 },
-    { id: 'no_help_1', title: 'Yardım kullanmadan bir maç bitir', icon: '🧠', metric: 'noHelp', target: 1, coins: 60, xp: 50 },
-    { id: 'two_games', title: '2 farklı oyunda maç bitir', icon: '🎮', metric: 'games', target: 2, coins: 60, xp: 50 },
-  ],
-  weekly: [
-    { id: 'w_finish_20', title: '20 maç bitir', icon: '🏁', metric: 'finished', target: 20, coins: 250, xp: 200 },
-    { id: 'w_win_7', title: '7 maç kazan', icon: '🥇', metric: 'wins', target: 7, coins: 300, xp: 250 },
-    { id: 'w_podium_12', title: '12 kez ilk 3\'e gir', icon: '🏅', metric: 'podiums', target: 12, coins: 250, xp: 200 },
-    { id: 'w_ranked_8', title: '8 dereceli maç oyna', icon: '🏆', metric: 'ranked', target: 8, coins: 300, xp: 250, online: true },
-    { id: 'w_pieces_1500', title: 'Toplam 1500 parça / kart bitir', icon: '🧩', metric: 'pieces', target: 1500, coins: 350, xp: 300 },
-    { id: 'w_no_help_5', title: 'Yardım kullanmadan 5 maç bitir', icon: '🧠', metric: 'noHelp', target: 5, coins: 300, xp: 250 },
-  ],
-  monthly: [
-    { id: 'm_finish_80', title: '80 maç bitir', icon: '🏁', metric: 'finished', target: 80, coins: 1000, xp: 800 },
-    { id: 'm_win_30', title: '30 maç kazan', icon: '🥇', metric: 'wins', target: 30, coins: 1200, xp: 1000 },
-    { id: 'm_ranked_wins_10', title: '10 dereceli maç kazan', icon: '👑', metric: 'rankedWins', target: 10, coins: 1200, xp: 1000, online: true },
-    { id: 'm_pieces_6000', title: 'Toplam 6000 parça / kart bitir', icon: '🧩', metric: 'pieces', target: 6000, coins: 1500, xp: 1200 },
-    { id: 'm_podium_40', title: '40 kez ilk 3\'e gir', icon: '🏅', metric: 'podiums', target: 40, coins: 1000, xp: 800 },
-    { id: 'm_no_help_20', title: 'Yardım kullanmadan 20 maç bitir', icon: '🧠', metric: 'noHelp', target: 20, coins: 1000, xp: 800 },
-  ],
-};
-
 /** Quests that can actually be completed right now. */
 function activePool(period: Period): QuestDef[] {
-  return QUEST_POOLS[period].filter((q) => ONLINE_ENABLED || !q.online);
+  return (LIVE.quests[period] ?? []).filter((q) => ONLINE_ENABLED || !q.online);
 }
 
 type WindowMatch = {
@@ -183,13 +141,13 @@ export class RewardsService {
     ]);
     // Streak the player is on (or would be on after claiming today).
     const streak = todayClaim ? todayClaim.streak : (yesterdayClaim?.streak ?? 0) + 1;
-    const dayIndex = (streak - 1) % DAILY_REWARDS.length;
+    const dayIndex = (streak - 1) % LIVE.economy.dailyRewards.length;
     return {
       canClaim: !todayClaim,
       streak,
       dayIndex,
-      todayCoins: DAILY_REWARDS[dayIndex],
-      rewards: DAILY_REWARDS,
+      todayCoins: LIVE.economy.dailyRewards[dayIndex],
+      rewards: LIVE.economy.dailyRewards,
       nextResetAt: window('daily').end.getTime(),
     };
   }
@@ -216,7 +174,8 @@ export class RewardsService {
     const w = window(period);
     const [rows, claims] = await Promise.all([
       this.prisma.matchPlayer.findMany({
-        where: { userId, match: { createdAt: { gte: w.start, lt: w.end } } },
+        // Practice matches (no energy, no reward) don't count toward quests.
+        where: { userId, practice: false, match: { createdAt: { gte: w.start, lt: w.end } } },
         select: {
           placement: true,
           finishTimeMs: true,
@@ -307,6 +266,7 @@ export class RewardsController {
     return this.rewards.daily(user.id);
   }
 
+  @Throttle(LIMIT.claim)
   @Post('daily/claim')
   claimDaily(@CurrentUser() user: AuthUser) {
     return this.rewards.claimDaily(user.id);
@@ -317,6 +277,7 @@ export class RewardsController {
     return this.rewards.quests(user.id, parsePeriod(period));
   }
 
+  @Throttle(LIMIT.claim)
   @Post('quests/:id/claim')
   claimQuest(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('period') period?: string) {
     return this.rewards.claimQuest(user.id, parsePeriod(period), id);

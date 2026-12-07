@@ -1,6 +1,7 @@
 import { Component, EventEmitter, HostListener, OnDestroy, OnInit, Output, inject, signal } from '@angular/core';
 import { ApiService } from '../core/api/api.service';
 import { TranslatePipe } from '../core/i18n/i18n.service';
+import { IconsPipe } from './icons.pipe';
 import { FaceComponent } from './faces/face.component';
 
 const COOLDOWN_MS = 2500;
@@ -12,7 +13,7 @@ const COOLDOWN_MS = 2500;
 @Component({
   selector: 'app-emote-bar',
   standalone: true,
-  imports: [TranslatePipe, FaceComponent],
+  imports: [TranslatePipe, FaceComponent, IconsPipe],
   template: `
     @if (open()) {
       <div class="backdrop" (click)="open.set(false)"></div>
@@ -22,7 +23,7 @@ const COOLDOWN_MS = 2500;
             <button (click)="send(e)" [disabled]="cooling()" [title]="(cooling() ? 'emote.wait' : 'emote.send') | t"><app-face [value]="e" /></button>
           }
         </div>
-        <small>{{ 'arena.emoteShop' | t }}</small>
+        <small><span class="itx" [innerHTML]="'arena.emoteShop' | t  | icons"></span></small>
       </div>
     }
     <button class="card" [class.open]="open()" [class.cooling]="cooling()" (click)="open.set(!open())" [title]="'arena.sendEmote' | t">

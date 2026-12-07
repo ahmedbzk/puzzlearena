@@ -5,6 +5,8 @@ import { map } from 'rxjs';
 import { GAMES, GameInfo, SelectedGameService } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
 import { TranslatePipe } from '../../core/i18n/i18n.service';
+import { GameIconComponent } from '../../shared/game-icon.component';
+import { IconsPipe } from '../../shared/icons.pipe';
 import { tierStyle } from '../../core/tiers';
 
 /**
@@ -14,7 +16,7 @@ import { tierStyle } from '../../core/tiers';
 @Component({
   selector: 'app-games',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, GameIconComponent, IconsPipe],
   templateUrl: './games.component.html',
   styleUrl: './games.component.scss',
 })

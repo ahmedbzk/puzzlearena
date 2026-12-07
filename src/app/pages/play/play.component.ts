@@ -29,6 +29,8 @@ import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { CurtainService } from '../../shared/curtain/curtain.service';
 import { DailyChallengeService, DailyRunner } from '../../core/services/daily-challenge.service';
 import { DailyResultComponent } from '../../shared/daily-result.component';
+import { IconsPipe } from '../../shared/icons.pipe';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 type Phase = 'loading' | 'countdown' | 'playing' | 'finished';
 
@@ -48,7 +50,7 @@ type SaveState =
 @Component({
   selector: 'app-play',
   standalone: true,
-  imports: [MatchTutorialComponent, MatchPauseComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent],
+  imports: [MatchTutorialComponent, MatchPauseComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, GameIconComponent, IconsPipe],
   templateUrl: './play.component.html',
   styleUrl: './play.component.scss',
 })
@@ -70,7 +72,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   daily: DailyRunner | null = null;
 
   readonly phase = signal<Phase>('loading');
-  readonly countdown = signal<string>('3');
+  readonly countdown = signal<string>('5');
   readonly elapsed = signal(0);
   readonly connected = signal(0);
   readonly totalSteps = signal(1);
@@ -343,7 +345,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   }
 
   async playAgain(): Promise<void> {
-    if (!(await this.energy.gate())) return;
+    if (!(await this.energy.gate('jigsaw'))) return;
     const params = this.route.snapshot.queryParams;
     // Leave and re-enter the route so a fresh component (and engine) is created.
     this.router
@@ -403,12 +405,13 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     // The match music starts with the countdown (not behind the tutorial or loading).
     this.sound.music('match');
     this.phase.set('countdown');
-    const steps = ['3', '2', '1', 'BAŞLA!'];
+    const steps = ['HAZIR', '5', '4', '3', '2', '1', 'BAŞLA!'];
     steps.forEach((label, i) => {
       this.timeouts.push(
         setTimeout(() => {
           this.countdown.set(label);
-          this.sound.countdown(i === steps.length - 1);
+          if (i === 0) this.sound.matchIntro();
+          else this.sound.countdown(i === steps.length - 1);
           if (i === steps.length - 1) this.begin();
         }, i * 800),
       );
@@ -424,7 +427,11 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
           this.auth.setUser(r.user);
           resolve(r.ticketId);
         },
-        error: () => resolve(undefined),
+        // No ticket (mode closed, offline…): say why; the result will not be saved.
+        error: (err) => {
+          this.showToast(errorMessage(err));
+          resolve(undefined);
+        },
       }),
     );
   }
@@ -566,7 +573,8 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   /** Before a player's very first match of this game: a short how-to, then the countdown. */
   private firstTime(game: 'jigsaw' | 'memory' | 'sudoku'): Promise<void> {
     const uid = this.auth.user()?.id;
-    if (!needsTutorial(game, uid)) return Promise.resolve();
+    // Günün Oyunu is timed from BAŞLA, so no tutorial in the middle of it.
+    if (this.daily || !needsTutorial(game, uid)) return Promise.resolve();
     this.tutorialSteps.set(this.daily ? dailyTutorial(TUTORIALS[game]) : TUTORIALS[game]);
     return new Promise((resolve) => {
       this.tutorialEnd = () => {

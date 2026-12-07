@@ -82,6 +82,8 @@ export class JigsawEngine {
     offsets: { piece: Piece; dx: number; dy: number }[];
   } | null = null;
   private lastTap: { piece: Piece; time: number; x: number; y: number; moved: boolean } | null = null;
+  /** The piece picked up last: the Rotate button turns it (the pointer is on the button by then). */
+  private lastHeld: Piece | null = null;
   private lastPointer: { x: number; y: number } | null = null;
   private frozen = false;
   private edgesOnly = false;
@@ -184,8 +186,8 @@ export class JigsawEngine {
   }
 
   /**
-   * Keyboard helper: rotates the dragged single piece (and keeps dragging it),
-   * otherwise the piece under the last known pointer position.
+   * Keyboard / Rotate button: rotates the dragged single piece (and keeps dragging it),
+   * otherwise the piece under the last known pointer position, otherwise the piece picked up last.
    */
   rotateAtPointer(): boolean {
     if (!this.canUserRotate()) return false;
@@ -198,9 +200,12 @@ export class JigsawEngine {
       if (!p.group.locked && this.lastPointer) this.startDrag(p, this.world.toLocal(this.lastPointer));
       return true;
     }
-    if (!this.lastPointer) return false;
-    const w = this.world.toLocal(this.lastPointer);
-    const p = this.pick(w.x, w.y);
+    let p: Piece | null = null;
+    if (this.lastPointer) {
+      const w = this.world.toLocal(this.lastPointer);
+      p = this.pick(w.x, w.y);
+    }
+    if (!p || !this.canRotate(p)) p = this.lastHeld;
     if (!p || !this.canRotate(p)) return false;
     this.rotateLive(p);
     return true;
@@ -508,6 +513,7 @@ export class JigsawEngine {
 
   private startDrag(piece: Piece, world: { x: number; y: number }): void {
     const group = piece.group;
+    this.lastHeld = piece;
     this.bringToFront(group);
     this.dragging = {
       group,

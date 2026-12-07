@@ -1,3 +1,4 @@
+import { mediaUrl } from '../../core/live/live.service';
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 
 /**
@@ -90,6 +91,8 @@ function themeOf(value: string | null | undefined): TableTheme | null {
 /** CSS background for a table value (animated themes give their static base). */
 export function tableCss(value: string | null | undefined): string | null {
   if (!value) return null;
+  // A picture uploaded in the admin panel.
+  if (value.startsWith('img:')) return `center / cover no-repeat url("${mediaUrl(value.slice(4))}"), #0b1020`;
   return themeOf(value)?.base ?? value;
 }
 

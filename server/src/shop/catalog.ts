@@ -51,12 +51,12 @@ const ANIMATED_AVATARS: [string, string, string, number, number | null, CatalogI
   ['penguin', 'Buzul Penguen', 'Hareketli: kanat çırpar, bere takar.', 200, null, 'rare'],
   ['owl', 'Bilge Baykuş', 'Hareketli: her parçayı tartar.', 250, null, 'rare'],
   ['slime', 'Jöle', 'Hareketli: hop hop zıplar.', 250, null, 'rare'],
-  ['robot', 'Bip Robot', 'Hareketli: anteni yanıp söner.', 300, 15, 'epic'],
+  ['robot', 'Bip Robot', 'Hareketli: neşeli robot nefes alır gibi kıpırdar.', 300, 15, 'epic'],
   ['ghost', 'Boo Hayalet', 'Hareketli: havada süzülür.', 350, 18, 'epic'],
   ['octopus', 'Mürekkep Ahtapot', 'Hareketli: dört kolla birden çözer.', 400, 20, 'epic'],
-  ['alien', 'Zorp Uzaylı', 'Hareketli: antenleri parlar.', 500, 25, 'epic'],
-  ['dragon', 'Alev Ejderha', 'Premium hareketli: ağzından alev çıkar.', 0, 60, 'legendary'],
-  ['ninja', 'Gölge Ninja', 'Premium hareketli: kuşağı rüzgârda dalgalanır.', 0, 70, 'legendary'],
+  ['alien', 'Zorp Uzaylı', 'Hareketli: uzaylı havada süzülür.', 500, 25, 'epic'],
+  ['dragon', 'Alev Ejderha', 'Premium hareketli: yavru ejderha nefes alır gibi kıpırdar.', 0, 60, 'legendary'],
+  ['ninja', 'Gölge Ninja', 'Premium hareketli: gizemli ninja nefes alır gibi kıpırdar.', 0, 70, 'legendary'],
   ['star', 'Parıltı Yıldız', 'Hareketli: etrafına ışıltı saçar.', 1000, 50, 'legendary'],
 ];
 
@@ -80,6 +80,11 @@ export const CATALOG: CatalogItem[] = [
     value: `svg:${id}`,
     rarity,
   })),
+  // Drawn portraits (client: src/app/shared/faces/art.ts, value "art:<id>").
+  { id: 'avatar-art-astronaut', type: 'avatar', name: 'Astronot', description: 'Parlayan kaskıyla yıldızlara yolculuk.', price: 300, value: 'art:astronaut', rarity: 'rare' },
+  { id: 'avatar-art-crab', type: 'avatar', name: 'Uzay Krabı', description: 'Fanusunun içinden göz kırpar.', price: 300, value: 'art:crab', rarity: 'rare' },
+  { id: 'avatar-art-cosmocat', type: 'avatar', name: 'Kozmik Kedi', description: 'Uzay kaskı takan meraklı kedi.', price: 450, gemPrice: 25, value: 'art:cosmocat', rarity: 'epic' },
+  { id: 'avatar-art-warcat', type: 'avatar', name: 'Savaşçı Kedi', description: 'Premium: zırhını kuşanmış arena savaşçısı.', price: 0, gemPrice: 60, value: 'art:warcat', rarity: 'legendary' },
   { id: 'avatar-penguin', type: 'avatar', name: 'Penguen', description: 'Soğukkanlı bir yarışçı.', price: 80, value: '🐧', rarity: 'common' },
   { id: 'avatar-butterfly', type: 'avatar', name: 'Kelebek', description: 'Hafif ve hızlı.', price: 80, value: '🦋', rarity: 'common' },
   { id: 'avatar-lion', type: 'avatar', name: 'Aslan', description: 'Arenanın kralı olmaya aday.', price: 150, value: '🦁', rarity: 'rare' },
@@ -102,7 +107,7 @@ export const CATALOG: CatalogItem[] = [
   { id: 'emote-party', type: 'emote', name: 'Parti', description: 'Galibiyet kutlaması.', price: 60, value: '🥳', rarity: 'rare' },
   { id: 'emote-salute', type: 'emote', name: 'Selam', description: 'Rakibine saygı göster.', price: 70, value: '🫡', rarity: 'epic' },
   { id: 'emote-skull', type: 'emote', name: 'Bitti Bu İş', description: 'Rakiplerine ne olduğunu göster.', price: 80, gemPrice: 5, value: '💀', rarity: 'epic' },
-  { id: 'emote-crown', type: 'emote', name: 'Şampiyon', description: 'Arenanın sahibi geldi.', price: 150, gemPrice: 8, value: '👑', rarity: 'legendary' },
+  { id: 'emote-crown', type: 'emote', name: 'Şampiyon', description: 'Arenanın sahibi geldi.', price: 0, gemPrice: 18, value: '👑', rarity: 'legendary' },
 
   // Animated emotes (drawn on the client: src/app/shared/faces/faces.ts, ids "e-…").
   { id: 'emote-anim-laugh', type: 'emote', name: 'Kahkaha (hareketli)', description: 'Hareketli: gülmekten sallanır, gözyaşları uçuşur.', price: 0, value: 'svg:e-laugh', rarity: 'common' },
@@ -122,7 +127,7 @@ export const CATALOG: CatalogItem[] = [
   { id: 'frame-emerald', type: 'frame', name: 'Zümrüt Çerçeve', description: 'Avatarının etrafında yeşil parıltı.', price: 120, value: 'linear-gradient(135deg,#34d399,#059669)', rarity: 'common' },
   { id: 'frame-ruby', type: 'frame', name: 'Yakut Çerçeve', description: 'Kırmızı, iddialı bir görünüm.', price: 120, value: 'linear-gradient(135deg,#fb7185,#be123c)', rarity: 'common' },
   { id: 'frame-gold', type: 'frame', name: 'Altın Çerçeve', description: 'Klasik şampiyon parlaklığı.', price: 220, gemPrice: 12, value: 'linear-gradient(135deg,#fde047,#f59e0b)', rarity: 'rare' },
-  { id: 'frame-neon', type: 'frame', name: 'Neon Çerçeve', description: 'Gece şehrinin ışıkları.', price: 280, gemPrice: 15, value: 'linear-gradient(135deg,#22d3ee,#a855f7)', rarity: 'epic' },
+  { id: 'frame-neon', type: 'frame', name: 'Neon Çerçeve', description: 'Gece şehrinin ışıkları.', price: 280, gemPrice: 15, value: 'art:neon', rarity: 'epic' },
   { id: 'frame-rainbow', type: 'frame', name: 'Gökkuşağı Çerçeve', description: 'Bütün renkler senin için döner.', price: 500, gemPrice: 30, value: 'conic-gradient(#f43f5e,#f59e0b,#eab308,#22c55e,#06b6d4,#6366f1,#d946ef,#f43f5e)', rarity: 'legendary' },
 
   // Animated frames (drawn on the client by AvatarComponent: value "fx:<id>").
@@ -133,7 +138,12 @@ export const CATALOG: CatalogItem[] = [
   { id: 'frame-fx-fire', type: 'frame', name: 'Alev Çemberi', description: 'Hareketli: avatarının etrafında alevler yükselir.', price: 0, gemPrice: 90, value: 'fx:fire', rarity: 'legendary' },
   { id: 'frame-fx-electric', type: 'frame', name: 'Yıldırım', description: 'Hareketli: şimşekler çakar.', price: 0, gemPrice: 80, value: 'fx:electric', rarity: 'legendary' },
   { id: 'frame-fx-galaxy', type: 'frame', name: 'Galaksi Halkası', description: 'Hareketli: yıldızlar arasında döner.', price: 0, gemPrice: 100, value: 'fx:galaxy', rarity: 'legendary' },
-  { id: 'frame-diamond', type: 'frame', name: 'Elmas Çerçeve', description: 'Premium: buz gibi parlayan elmas kenarlar.', price: 0, gemPrice: 80, value: 'conic-gradient(#e0f2fe,#67e8f9,#ffffff,#a5b4fc,#e0f2fe,#22d3ee,#e0f2fe)', rarity: 'legendary' },
+  { id: 'frame-diamond', type: 'frame', name: 'Elmas Çerçeve', description: 'Premium: buz gibi parlayan elmas kenarlar.', price: 0, gemPrice: 80, value: 'art:diamond', rarity: 'legendary' },
+  // Drawn frames (client: src/app/shared/faces/art.ts, value "art:<id>").
+  { id: 'frame-art-moon', type: 'frame', name: 'Ay Halkası', description: 'Hareketli: ay ışığı gibi yumuşak parlar.', price: 350, value: 'art:moon', rarity: 'rare' },
+  { id: 'frame-art-vine', type: 'frame', name: 'Sarmaşık', description: 'Hareketli: yaprakları rüzgârda salınır.', price: 400, value: 'art:vine', rarity: 'rare' },
+  { id: 'frame-art-violet', type: 'frame', name: 'Mor Alev', description: 'Hareketli: mor alevler avatarını sarar.', price: 650, gemPrice: 32, value: 'art:violet', rarity: 'epic' },
+  { id: 'frame-art-royal', type: 'frame', name: 'Kraliyet Neonu', description: 'Premium hareketli: taçlı, parıldayan neon halka.', price: 0, gemPrice: 85, value: 'art:royal', rarity: 'legendary' },
 
   // Animated table themes (drawn on the client: src/app/shared/table-bg).
   { id: 'table-anim-snow', type: 'table', name: 'Kar Yağışı', description: 'Hareketli: lapa lapa kar yağar.', price: 300, gemPrice: null, value: 'anim:snow', rarity: 'rare' },

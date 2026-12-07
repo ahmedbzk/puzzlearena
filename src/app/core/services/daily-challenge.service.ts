@@ -57,11 +57,12 @@ export class DailyRunner {
     return this.state().kind === 'error';
   }
 
-  finish(timeMs: number, mistakes: number, moves: number): void {
+  /** proof: the solved sudoku grid or the memory flip log, checked by the server. */
+  finish(timeMs: number, mistakes: number, moves: number, proof: { grid?: number[]; flips?: number[][] } = {}): void {
     void (this.started ?? Promise.resolve(false)).then((ok) => {
       if (!ok) return;
       this.state.set({ kind: 'saving' });
-      this.api.finishDailyChallenge({ timeMs: Math.round(timeMs), mistakes, moves }).subscribe({
+      this.api.finishDailyChallenge({ timeMs: Math.round(timeMs), mistakes, moves, ...proof }).subscribe({
         next: (res) => {
           this.auth.setUser(res.user);
           this.state.set({ kind: 'saved', res });

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService, DailyChallengeReward, errorMessage } from '../../core/api/api.service';
 import { ART_THEMES } from '../../core/art/procedural-art';
@@ -7,7 +7,10 @@ import { gameInfo, sizeLabel } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
 import { DailyChallengeService } from '../../core/services/daily-challenge.service';
 import { FaceComponent } from '../../shared/faces/face.component';
+import { useBackgroundGame } from '../../core/background-game.service';
 import { TranslateOrPipe, TranslatePipe, translate } from '../../core/i18n/i18n.service';
+import { IconsPipe } from '../../shared/icons.pipe';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 /**
  * "Günün Oyunu": today's randomly chosen game (same board for everyone), one attempt,
@@ -16,7 +19,7 @@ import { TranslateOrPipe, TranslatePipe, translate } from '../../core/i18n/i18n.
 @Component({
   selector: 'app-daily-challenge',
   standalone: true,
-  imports: [FaceComponent, TranslatePipe, TranslateOrPipe],
+  imports: [FaceComponent, TranslatePipe, TranslateOrPipe, GameIconComponent, IconsPipe],
   templateUrl: './daily-challenge.component.html',
   styleUrls: ['../game/setup.styles.scss', './daily-challenge.component.scss'],
 })
@@ -27,10 +30,14 @@ export class DailyChallengeComponent implements OnInit, OnDestroy {
   readonly daily = inject(DailyChallengeService);
 
   readonly state = this.daily.state;
+  private setBgGame = useBackgroundGame();
+  private bgSync = effect(() => this.setBgGame(this.state()?.game));
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly confirming = signal(false);
   readonly claiming = signal(false);
+  /** BAŞLA was pressed: the server reveals the board and starts the clock. */
+  readonly starting = signal(false);
   readonly claimed = signal<DailyChallengeReward[] | null>(null);
   readonly now = signal(Date.now());
   readonly format = formatTime;
@@ -44,6 +51,11 @@ export class DailyChallengeComponent implements OnInit, OnDestroy {
     if (s.game === 'jigsaw') return `${size} · ${ART_THEMES.find((t) => t.id === s.picture)?.name ?? ''}`;
     if (s.game === 'sudoku') return `${size} · ${translate('dailyGame.sudokuBlanks', { n: s.size })}`;
     return size;
+  });
+  /** Earlier results not final yet (a late run may still finish): rewards open in this much time. */
+  readonly resultsIn = computed(() => {
+    const at = this.state()?.resultsAt;
+    return at ? formatTime(Math.max(0, at - this.now())) : null;
   });
   readonly resetIn = computed(() => formatTime(Math.max(0, (this.state()?.nextResetAt ?? 0) - this.now())));
   readonly played = computed(() => !!this.state()?.me);
@@ -65,6 +77,8 @@ export class DailyChallengeComponent implements OnInit, OnDestroy {
       // A new day began while the screen was open: fetch the new game.
       const s = this.state();
       if (s && s.nextResetAt <= Date.now() && !this.loading()) this.reload();
+      // Yesterday's results just became final: show the reward to collect.
+      else if (s?.resultsAt && s.resultsAt <= Date.now() && !this.loading()) this.reload();
     }, 1000);
     this.reload();
   }
@@ -87,9 +101,22 @@ export class DailyChallengeComponent implements OnInit, OnDestroy {
 
   start(): void {
     const s = this.state();
-    if (!s || this.played()) return;
-    this.confirming.set(false);
-    this.daily.play(s);
+    if (!s || this.played() || this.starting()) return;
+    this.starting.set(true);
+    // The seed is only sent once the attempt is started (one try a day).
+    this.api.startDailyChallenge().subscribe({
+      next: (c) => {
+        this.starting.set(false);
+        this.confirming.set(false);
+        this.daily.play({ day: c.day, game: c.game, seed: c.seed, size: c.size, picture: c.picture });
+      },
+      error: (err) => {
+        this.starting.set(false);
+        this.confirming.set(false);
+        this.error.set(errorMessage(err));
+        this.reload();
+      },
+    });
   }
 
   claim(): void {

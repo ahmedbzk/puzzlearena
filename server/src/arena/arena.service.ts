@@ -1,9 +1,10 @@
+import { BANNED, LIVE, closedReason } from '../live/live-config';
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { takeEnergy } from '../users/energy-store';
 import { randomBytes } from 'crypto';
 import type { Namespace } from 'socket.io';
-import { localDayKey } from '../common/time';
-import { MatchRecorder, PlayerOutcome } from '../matches/match-recorder.service';
+import { localDate, localDayKey, toInstant } from '../common/time';
+import { MatchRecorder, PlayerOutcome, RecordPlayer } from '../matches/match-recorder.service';
 import { isUniqueViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { UNRANKED_REQUIRED, gameById } from '../users/progression';
@@ -45,6 +46,7 @@ interface Waiting {
 export class ArenaError extends Error {}
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const RANKED_SOLO = 'Dereceli tek başına oynanır; partiyle oynanamaz.';
 const VARIANTS: Variant[] = ['classic', 'rotate'];
 
 /**
@@ -60,7 +62,14 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   private userRoom = new Map<number, Room>();
   private queues = new Map<string, Waiting[]>();
   private userQueue = new Map<number, string>();
-  private matchmaker = setInterval(() => this.matchmake(), 1000);
+  /** Started rooms whose energy was spent but not yet settled (match recorded, or refunded). */
+  private owed = new Set<Room>();
+  /** "userId|game|day": a paid daily attempt was started today (the first one is the one that counts). */
+  private dailyStarted = new Set<string>();
+  private matchmaker = setInterval(() => {
+    this.kickBanned();
+    this.matchmake();
+  }, 1000);
 
   constructor(
     private prisma: PrismaService,
@@ -71,9 +80,28 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     this.io = io;
   }
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     clearInterval(this.matchmaker);
     this.rooms.forEach((r) => r.dispose());
+    // Matches cut short by the shutdown never pay out: give their energy back.
+    await Promise.all([...this.owed].map((r) => this.refundRoom(r)));
+  }
+
+  // ------------------------------------------------------------ bans
+
+  /** Banned while connected: out of every queue/room and off the socket. */
+  kickBanned(): void {
+    if (!BANNED.size || !this.io) return;
+    for (const socket of this.io.sockets.values()) {
+      const user = socket.data?.user as ArenaUser | undefined;
+      if (user && BANNED.has(user.id)) this.dropBanned(socket, user.id);
+    }
+  }
+
+  dropBanned(socket: { emit(ev: string, data: unknown): unknown; disconnect(close?: boolean): unknown }, userId: number): void {
+    this.leave(userId);
+    socket.emit('arena:error', { message: 'Hesabın askıya alındı.' });
+    socket.disconnect(true);
   }
 
   // ------------------------------------------------------------ status
@@ -102,6 +130,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   async joinQueue(user: ArenaUser, socketId: string, game: string, kind: QueueKind, mode: number | null, variant: Variant, rawPlayers?: number) {
     this.checkGame(game);
     if (!QUEUE_KINDS.includes(kind)) throw new ArenaError('Bilinmeyen mod.');
+    this.checkOpen(game, kind);
     if (!VARIANTS.includes(variant)) throw new ArenaError('Bilinmeyen kural.');
     const rules = QUEUES[kind];
     const size = rules.modes ? Number(mode) : ROYALE_ROUNDS[ROYALE_ROUNDS.length - 1];
@@ -161,16 +190,24 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
       if (rest.length) this.queues.set(key, rest);
       else this.queues.delete(key);
       group.forEach((w) => this.userQueue.delete(w.user.id));
-      void this.startQueuedMatch(kind, game, Number(size), variant, group, players);
+      this.startQueuedMatch(kind, game, Number(size), variant, group, players).catch((e) => this.log.error(`Maç başlatılamadı: ${e instanceof Error ? e.stack : e}`));
     }
   }
 
   private async startQueuedMatch(kind: QueueKind, game: string, size: number, variant: Variant, group: Waiting[], players: number) {
     const rules = QUEUES[kind];
     const room = this.newRoom(kind, game, { party: kind, mode: size, variant, picture: 'random', sabotage: rules.sabotage, maxPlayers: players }, rules.ranked);
-    for (const w of group) await this.addToRoom(room, w.user, w.socketId);
-    if (rules.fillBots) room.addBots(Math.min(players, rules.fillTo));
-    void this.begin(room);
+    try {
+      for (const w of group) await this.addToRoom(room, w.user, w.socketId);
+      if (rules.fillBots) room.addBots(Math.min(players, rules.fillTo));
+    } catch (e) {
+      // Not everyone made it into the room: tell whoever did (and the rest of the group).
+      this.log.error(`Maç kurulamadı (${kind}): ${e instanceof Error ? e.stack : e}`);
+      for (const w of group) this.toSocket(w.socketId, 'match:end', { error: 'Beklenmeyen bir hata oluştu.', standings: [] });
+      await this.abort(room, false);
+      return;
+    }
+    await this.begin(room);
   }
 
   private queueUpdate(key: string): void {
@@ -196,6 +233,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
 
   async createRoom(user: ArenaUser, socketId: string, game: string, raw: Partial<RoomSettings>) {
     this.checkGame(game);
+    this.checkOpen(game, 'private');
     const settings = this.cleanSettings(raw, { party: 'private', mode: 48, variant: 'classic', picture: 'random', sabotage: false, maxPlayers: 4 });
     this.leave(user.id);
     let code = '';
@@ -211,9 +249,15 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     const room = this.byCode.get(code);
     if (!room) throw new ArenaError('Bu kodla bir oda yok.');
     if (room.phase !== 'lobby' && !room.find(user.id)) throw new ArenaError('Bu odada maç başladı.');
+    if (room.phase === 'lobby') this.checkOpen(room.game, 'private');
     if (!room.find(user.id) && room.participants.length >= room.settings.maxPlayers) throw new ArenaError('Oda dolu.');
     if (this.userRoom.get(user.id) !== room) this.leave(user.id);
     await this.addToRoom(room, user, socketId);
+    // Ranked is played alone: a lobby that gets a second player switches to a quick match.
+    if (room.phase === 'lobby' && room.settings.party === 'ranked' && room.activeHumans.length > 1) {
+      room.settings = this.cleanSettings({ party: 'quick' }, room.settings);
+      room.emitRoom();
+    }
     return { code };
   }
 
@@ -222,6 +266,8 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     if (room.kind !== 'private' || room.phase !== 'lobby') throw new ArenaError('Ayarlar şu an değiştirilemez.');
     if (room.hostId !== room.find(userId)?.id) throw new ArenaError('Ayarları sadece oda sahibi değiştirebilir.');
     const settings = this.cleanSettings(raw, room.settings);
+    if (settings.party !== room.settings.party) this.checkOpen(room.game, settings.party);
+    if (settings.party === 'ranked' && room.activeHumans.length > 1) throw new ArenaError(RANKED_SOLO);
     if (settings.maxPlayers < room.participants.length) throw new ArenaError('Odada bundan fazla oyuncu var; önce birini çıkar.');
     // Ranked is humans only.
     if (settings.party === 'ranked') room.removeBots();
@@ -260,6 +306,8 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     const kind = room.settings.party as QueueKind;
     const humans = room.activeHumans;
     if (humans.length > room.settings.maxPlayers) throw new ArenaError('Parti, seçilen maç boyutundan kalabalık.');
+    // A party in ranked would meet itself (they queue side by side): ranked is solo only.
+    if (QUEUES[kind].ranked && humans.length > 1) throw new ArenaError(RANKED_SOLO);
     if (QUEUES[kind].ranked) {
       for (const p of humans) {
         const unranked = await this.prisma.matchPlayer.count({ where: { userId: p.userId!, match: { ranked: false, gameType: room.game } } });
@@ -288,6 +336,8 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     if (room.hostId !== room.find(userId)?.id) throw new ArenaError('Maçı sadece oda sahibi başlatabilir.');
     if (!room.allReady) throw new ArenaError('Herkes hazır olmadan maç başlamaz.');
     const party = room.settings.party;
+    this.checkOpen(room.game, 'private');
+    if (party !== 'private') this.checkOpen(room.game, party);
     // A lobby with its own bots plays right away with them (no matchmaking).
     if (party !== 'private' && !room.participants.some((p) => p.isBot)) return this.queueParty(room);
     if (party !== 'private') {
@@ -341,6 +391,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   async startSolo(user: ArenaUser, socketId: string, game: string, kind: SoloKind, variant: Variant) {
     this.checkGame(game);
     if (kind !== 'daily' && kind !== 'rush') throw new ArenaError('Bilinmeyen mod.');
+    this.checkOpen(game, kind);
     if (!VARIANTS.includes(variant)) throw new ArenaError('Bilinmeyen kural.');
     this.leave(user.id);
     const daily = kind === 'daily' ? this.daily(game) : null;
@@ -381,6 +432,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   watch(userId: number, socketId: string, targetId: string) {
     const room = this.userRoom.get(userId);
     const view = room?.watch(userId, socketId, String(targetId ?? ''));
+    if (typeof view === 'string') throw new ArenaError(view);
     if (!view) throw new ArenaError('Bu oyuncu şu an izlenemiyor.');
     return view;
   }
@@ -443,8 +495,10 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
 
   finished(room: Room, standings: Participant[]): void {
     void this.persist(room, standings)
-      .catch((e) => {
+      .catch(async (e) => {
         this.log.error(`Maç kaydedilemedi (${room.kind}): ${e instanceof Error ? e.stack : e}`);
+        // Nothing was paid out for this match: the energy it cost goes back.
+        await this.refundRoom(room);
         this.broadcast(room, 'match:end', { error: 'Maç sonucu kaydedilemedi.', standings: this.standingsView(room, standings) });
       })
       .finally(() => this.forget(room));
@@ -456,6 +510,13 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     const royalePieces = room.royaleSizes.slice(0, roundsPlayed).reduce((sum, size) => sum + gridCount(size), 0);
     const rushPieces = Math.max(0, ...standings.map((p) => p.rushPieces));
     const pieceCount = room.kind === 'royale' ? royalePieces : room.kind === 'rush' ? rushPieces : spec.pieceCount;
+    // Royale: each player is paid for the rounds they actually played, not the whole match.
+    const ownPieces = (p: Participant) =>
+      room.kind === 'royale'
+        ? room.royaleSizes.slice(0, Math.min(roundsPlayed, (p.knockedOut ? p.knockedOut[0] : spec.round) + 1)).reduce((sum, size) => sum + gridCount(size), 0)
+        : room.kind === 'rush'
+          ? Math.max(1, p.rushPieces)
+          : pieceCount;
 
     const { matchId, outcomes } = await this.recorder.record({
       gameType: room.game,
@@ -470,7 +531,8 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
       startedAt: room.startedAt,
       endedAt: new Date(),
       rewardPieces: room.kind === 'rush' ? Math.max(1, rushPieces) : pieceCount,
-      players: standings.map((p) => ({
+      players: standings.map((p): RecordPlayer & { rewardPieces: number } => ({
+        rewardPieces: ownPieces(p),
         userId: p.userId,
         name: p.name,
         avatar: p.avatar,
@@ -480,6 +542,8 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
         rewarded: p.isBot ? undefined : p.rewarded,
       })),
     });
+    // Recorded (and paid out where energy was spent): nothing left to refund.
+    this.owed.delete(room);
 
     const view = this.standingsView(room, standings);
     for (const p of room.humans) {
@@ -508,19 +572,24 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     const userId = p.userId;
     if (room.kind === 'daily' && p.finishedAt !== null && !p.left) {
       const daily = this.daily(room.game, room.startedAt);
-      let counted = true;
-      try {
-        await this.prisma.dailyResult.create({ data: { userId, gameType: room.game, day: daily.day, timeMs: p.finishedAt, matchId } });
-      } catch (e) {
-        if (!isUniqueViolation(e)) throw e;
-        counted = false;
+      // Only the day's first paid attempt goes on the board; retries and practice runs never do.
+      let counted = false;
+      if (p.dailyCounts) {
+        try {
+          await this.prisma.dailyResult.create({ data: { userId, gameType: room.game, day: daily.day, timeMs: p.finishedAt, matchId } });
+          counted = true;
+        } catch (e) {
+          if (!isUniqueViolation(e)) throw e;
+        }
       }
       const mine = await this.prisma.dailyResult.findUnique({ where: { userId_gameType_day: { userId, gameType: room.game, day: daily.day } } });
+      // Not on the board: show where this time would have placed.
+      const ref = mine?.timeMs ?? p.finishedAt;
       const [better, total] = await Promise.all([
-        this.prisma.dailyResult.count({ where: { gameType: room.game, day: daily.day, timeMs: { lt: mine!.timeMs } } }),
+        this.prisma.dailyResult.count({ where: { gameType: room.game, day: daily.day, timeMs: { lt: ref } } }),
         this.prisma.dailyResult.count({ where: { gameType: room.game, day: daily.day } }),
       ]);
-      return { daily: { day: daily.day, counted, timeMs: p.finishedAt, bestTimeMs: mine!.timeMs, rank: better + 1, total } };
+      return { daily: { day: daily.day, counted, timeMs: p.finishedAt, bestTimeMs: ref, rank: better + 1, total } };
     }
     if (room.kind === 'rush') {
       const previous = await this.prisma.rushResult.findFirst({
@@ -579,15 +648,70 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     if (room.phase !== 'lobby' || this.starting.has(room)) return;
     this.starting.add(room);
     const now = new Date();
+    try {
+      for (const p of room.humans) {
+        if (p.userId === null) continue;
+        try {
+          p.rewarded = await this.prisma.$transaction((tx) => takeEnergy(tx, p.userId!, now));
+        } catch {
+          p.rewarded = false;
+        }
+        if (p.rewarded) this.owed.add(room);
+      }
+      if (room.kind === 'daily') await this.markDailyAttempts(room, now);
+      room.start();
+    } catch (e) {
+      this.log.error(`Maç başlatılamadı (${room.kind}): ${e instanceof Error ? e.stack : e}`);
+      this.broadcast(room, 'match:end', { error: 'Beklenmeyen bir hata oluştu.', standings: [] });
+      await this.abort(room, true);
+    }
+  }
+
+  /**
+   * Daily puzzle: the first paid attempt of the day is the one that counts, even if it
+   * goes badly or is given up. Later attempts (and practice runs without energy) can be
+   * played but never reach the leaderboard. Known from this process (dailyStarted) or
+   * from the database (a result, or an earlier paid daily match today).
+   */
+  private async markDailyAttempts(room: Room, now: Date): Promise<void> {
+    const day = this.daily(room.game, now).day;
     for (const p of room.humans) {
-      if (p.userId === null) continue;
+      if (p.userId === null || !p.rewarded) continue;
+      const key = `${p.userId}|${room.game}|${day}`;
+      if (this.dailyStarted.has(key)) continue;
+      this.dailyStarted.add(key);
+      const [result, earlier] = await Promise.all([
+        this.prisma.dailyResult.findUnique({ where: { userId_gameType_day: { userId: p.userId, gameType: room.game, day } } }),
+        this.prisma.matchPlayer.count({
+          where: { userId: p.userId, practice: false, match: { kind: 'daily', gameType: room.game, startedAt: { gte: toInstant(localDate(now)) } } },
+        }),
+      ]);
+      p.dailyCounts = !result && earlier === 0;
+    }
+    // Yesterday's keys are no use any more.
+    for (const key of this.dailyStarted) if (!key.endsWith(`|${day}`)) this.dailyStarted.delete(key);
+  }
+
+  /** A match that could not start (or run): energy back, everyone out, room gone. */
+  private async abort(room: Room, refund: boolean): Promise<void> {
+    if (refund) await this.refundRoom(room);
+    room.phase = 'ended';
+    this.forget(room);
+  }
+
+  /** Gives back the energy a started match took from its players (once per room). */
+  private async refundRoom(room: Room): Promise<void> {
+    if (!this.owed.delete(room)) return;
+    for (const p of room.humans) {
+      if (p.userId === null || !p.rewarded) continue;
+      p.rewarded = false;
       try {
-        p.rewarded = await this.prisma.$transaction((tx) => takeEnergy(tx, p.userId!, now));
-      } catch {
-        p.rewarded = false;
+        // Atomic +1, never above the regular max (bought extra energy is not re-created).
+        await this.prisma.user.updateMany({ where: { id: p.userId, energy: { lt: LIVE.economy.energyMax } }, data: { energy: { increment: 1 } } });
+      } catch (e) {
+        this.log.error(`Enerji iadesi başarısız (kullanıcı ${p.userId}): ${e instanceof Error ? e.message : e}`);
       }
     }
-    room.start();
   }
 
   private async addToRoom(room: Room, user: ArenaUser, socketId: string) {
@@ -627,6 +751,12 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     this.rooms.delete(room.id);
     if (room.code) this.byCode.delete(room.code);
     for (const p of room.humans) if (this.userRoom.get(p.userId!) === room) this.userRoom.delete(p.userId!);
+  }
+
+  /** Closed from the admin panel (maintenance, game or mode switched off). */
+  private checkOpen(game: string, mode: string): void {
+    const why = closedReason(game, mode);
+    if (why) throw new ArenaError(why);
   }
 
   private checkGame(game: string): void {

@@ -1,3 +1,4 @@
+import { LIVE, boostPct } from '../live/live-config';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { addSeasonXp } from '../seasons/season-xp';
@@ -18,6 +19,8 @@ export type MatchKind = 'bots' | 'quick' | 'ranked' | 'duel' | 'royale' | 'priva
 export type Variant = 'classic' | 'rotate';
 
 export interface RecordPlayer {
+  /** Pieces this player actually played (royale rounds reached, own rush pieces); default: the match value. */
+  rewardPieces?: number;
   /** null for a bot. */
   userId: number | null;
   name: string;
@@ -142,8 +145,13 @@ export class MatchRecorder {
         // early still costs it); with none left it is practice (no XP, no gold).
         const rewarded = p.rewarded ?? (await takeEnergy(tx, userId, input.endedAt));
         const practice = !rewarded;
-        const xpGained = practice ? 0 : xpForResult(rewardPieces, placement, finished, input.ranked);
-        const coinsGained = practice ? 0 : coinsForResult(rewardPieces, placement, finished, input.ranked);
+        // Panel percentages (LIVE.economy) and a running boost campaign scale the formula.
+        // Boost campaigns pay only for server-decided matches: bot results come from the client.
+        const boost = input.kind === 'bots' ? 100 : boostPct(input.endedAt.getTime());
+        const xpGained = practice ? 0 : Math.round((xpForResult(p.rewardPieces ?? rewardPieces, placement, finished, input.ranked) * LIVE.economy.matchXpPct * boost) / 10_000);
+        const coinsRaw = (coinsForResult(p.rewardPieces ?? rewardPieces, placement, finished, input.ranked) * LIVE.economy.matchCoinPct * boost) / 10_000;
+        // At least 1 gold for a finished match, nothing when the panel sets match gold to 0%.
+        const coinsGained = practice || coinsRaw <= 0 ? 0 : Math.max(finished ? 1 : 0, Math.round(coinsRaw));
 
         const current = await tx.userRating.findUnique({ where: { userId_gameType: { userId, gameType: input.gameType } } });
         const ratingBefore = current?.rating ?? START_RATING;

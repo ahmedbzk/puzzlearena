@@ -43,6 +43,11 @@ model User {
   energyAt     DateTime  @default(now()) @map("energy_at")
   /// Turkey-time day of the last daily top-up (YYYY-MM-DD).
   energyDay    String    @default("") @map("energy_day") @db.VarChar(10)
+  /// player | admin (admin opens the management panel).
+  role         String    @default("player") @db.VarChar(12)
+  /// Set = the account is banned (cannot sign in or play).
+  bannedAt     DateTime? @map("banned_at")
+  banReason    String?   @map("ban_reason") @db.VarChar(160)
 
   matches   MatchPlayer[]
   items     UserItem[]
@@ -158,6 +163,8 @@ model Item {
   rarity      String  @default("common") @db.VarChar(16)
   sortOrder   Int     @default(0) @map("sort_order")
   active      Boolean @default(true)
+  /// code = kept in sync from catalog.ts; admin = edited or created in the panel (never overwritten).
+  managed     String  @default("code") @db.VarChar(8)
 
   owners UserItem[]
 
@@ -218,6 +225,8 @@ model Purchase {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  /// A store receipt (or a dev request id) can be credited only once.
+  @@unique([provider, externalId])
   @@map("purchases")
 }
 
@@ -483,4 +492,88 @@ model DailyChallengeRun {
   @@id([userId, day])
   @@index([day, timeMs])
   @@map("daily_challenge_runs")
+}
+
+/// Live game settings edited in the admin panel: one JSON document per section
+/// (economy, store, quests, flags, icons, languages). Missing values fall back to code defaults.
+model LiveConfig {
+  key       String   @id @db.VarChar(32)
+  value     String   @db.MediumText
+  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedBy Int?     @map("updated_by")
+
+  @@map("live_config")
+}
+
+/// Text overrides from the admin panel, on top of the texts built into the app.
+/// A language that is not built in can be added entirely from here.
+model Translation {
+  lang      String   @db.VarChar(8)
+  key       String   @db.VarChar(120)
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([lang, key])
+  @@map("translations")
+}
+
+/// Campaign: lobby banner, one-time popup, sale (discount / bonus) or reward boost, in a time window.
+model Campaign {
+  id          Int      @id @default(autoincrement())
+  /// Internal name (only shown in the panel).
+  name        String   @db.VarChar(80)
+  /// banner | popup | sale | boost
+  kind        String   @db.VarChar(12)
+  /// JSON {"tr": "...", "en": "..."}
+  title       String   @db.Text
+  body        String   @db.Text
+  imageUrl    String?  @map("image_url") @db.VarChar(255)
+  /// In-app route the button opens (e.g. /market).
+  ctaRoute    String?  @map("cta_route") @db.VarChar(80)
+  /// JSON {"tr": "...", "en": "..."}
+  ctaLabel    String?  @map("cta_label") @db.Text
+  startsAt    DateTime @map("starts_at")
+  endsAt      DateTime @map("ends_at")
+  active      Boolean  @default(true)
+  priority    Int      @default(0)
+  /// sale: % off gold/gem item prices.
+  discountPct Int      @default(0) @map("discount_pct")
+  /// sale: % extra currency on real-money packages.
+  bonusPct    Int      @default(0) @map("bonus_pct")
+  /// boost: match gold/XP multiplier in percent (200 = double).
+  boostPct    Int      @default(100) @map("boost_pct")
+  /// Comma separated targets: item ids, package ids, "items:*", "items:avatar", "packages:*" …
+  targets     String   @default("") @db.VarChar(500)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([active, startsAt, endsAt])
+  @@map("campaigns")
+}
+
+/// Image uploaded in the admin panel (file on disk in UPLOAD_DIR, served at /api/media/<file>).
+model Asset {
+  id        Int      @id @default(autoincrement())
+  file      String   @unique @db.VarChar(80)
+  label     String   @default("") @db.VarChar(120)
+  mime      String   @db.VarChar(40)
+  size      Int
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy Int?     @map("created_by")
+
+  @@map("assets")
+}
+
+/// Every change made in the admin panel.
+model AdminLog {
+  id        Int      @id @default(autoincrement())
+  adminId   Int      @map("admin_id")
+  adminName String   @map("admin_name") @db.VarChar(24)
+  action    String   @db.VarChar(40)
+  target    String?  @db.VarChar(120)
+  detail    String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("admin_logs")
 }

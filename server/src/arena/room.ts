@@ -1,7 +1,7 @@
+import { LIVE } from '../live/live-config';
 import { CATALOG } from '../shop/catalog';
 import {
   ATTACKS,
-  ATTACK_COST,
   AttackKind,
   ArenaKind,
   COUNTDOWN_MS,
@@ -18,6 +18,7 @@ import {
   Variant,
   graceAfterWinner,
   royaleCut,
+  speedSlackMs,
 } from './arena.config';
 import type { PartyKind } from './arena.config';
 import { BOT_PROFILES, BOT_SKILLS, BotSim, JigsawTracker, ONLINE_ASPECT, Rng, chooseGrid, randomSeed, subSeed } from './shared';
@@ -76,6 +77,15 @@ export interface Participant {
   actionLog: SpecItem[];
   /** Private room lobby: the player pressed "Hazır" (bots and the host always count as ready). */
   ready: boolean;
+  /** Join order inside the room (last tie-break in the standings). */
+  seq: number;
+  /** Epoch ms when the current round was finished (tie-break for equal times). */
+  finishStamp: number | null;
+  /** Emote rate limit (token bucket). */
+  emoteTokens: number;
+  emoteAt: number;
+  /** Daily puzzle: this is the player's first paid attempt today, so it goes on the leaderboard. */
+  dailyCounts?: boolean;
 }
 
 /** One move as the client's replay format encodes it: [ms, 'd'|'r'|'e'|'s', ...numbers]. */
@@ -115,8 +125,13 @@ export interface RoomHost {
 }
 
 const TICK_MS = 250;
-/** A full 1000-piece solve fits easily; more is junk. */
-const MAX_PENDING_LINKS = 4000;
+/** Links that arrive before the round's clock starts (clock skew); more is junk. */
+const MAX_PENDING_LINKS = 400;
+/** Emotes: a burst of this many, then one per EMOTE_REFILL_MS. */
+const EMOTE_BURST = 3;
+const EMOTE_REFILL_MS = 1500;
+/** Modes where a player may only watch rivals once they are done with their own board. */
+const NO_PEEKING: ReadonlySet<ArenaKind> = new Set<ArenaKind>(['ranked', 'duel', 'royale']);
 /** Moves kept per puzzle for spectators (same cap as a replay). */
 const MAX_ACTION_LOG = 20_000;
 const ACTION_KINDS: Record<string, number> = { d: 3, r: 2, e: 0, s: 2 };
@@ -144,6 +159,7 @@ export class Room {
   private timer?: ReturnType<typeof setInterval>;
   private pending: ReturnType<typeof setTimeout>[] = [];
   private botCounter = 0;
+  private seqCounter = 0;
   private readonly rng = new Rng(randomSeed());
 
   constructor(
@@ -290,9 +306,24 @@ export class Room {
       return;
     }
     if (this.phase === 'ended') return;
-    p.left = true;
+    this.markLeft(p);
     this.emitRoom();
     this.checkRoundOver();
+  }
+
+  /**
+   * The player is out of the running match. In royale that is a knock-out: they sit
+   * below everyone dropped in the same round and never count as a survivor.
+   */
+  private markLeft(p: Participant): void {
+    if (p.left) return;
+    p.left = true;
+    p.pendingLinks = [];
+    if (this.kind === 'royale' && !p.knockedOut && this.phase !== 'lobby') {
+      const round = (this.spec?.round ?? 0) + (this.phase === 'between' ? 1 : 0);
+      const already = this.participants.filter((x) => x.knockedOut && x.knockedOut[0] === round).length;
+      p.knockedOut = [round, 1000 + already];
+    }
   }
 
   disconnected(userId: number, socketId: string): void {
@@ -319,6 +350,8 @@ export class Room {
     this.roundStartsAt = Date.now() + COUNTDOWN_MS;
     this.deadline = this.kind === 'rush' ? this.roundStartsAt + RUSH_DURATION_MS : null;
     this.phase = 'countdown';
+    // Back in play (royale's next round): no more watching the rivals' boards.
+    if (NO_PEEKING.has(this.kind)) for (const p of this.alive()) for (const sid of p.sockets) this.unwatch(sid);
     for (const p of this.alive()) this.prepare(p, this.spec, this.roundStartsAt);
     this.later(COUNTDOWN_MS, () => {
       if (this.phase !== 'countdown') return;
@@ -340,6 +373,7 @@ export class Room {
     const { cols, rows } = chooseGrid(spec.mode, ONLINE_ASPECT);
     p.tracker = new JigsawTracker(cols, rows);
     p.finishedAt = null;
+    p.finishStamp = null;
     p.rushStartsAt = startsAt;
     p.currentSpec = spec;
     p.pendingLinks = [];
@@ -370,7 +404,7 @@ export class Room {
     // Reconnect grace ran out → the player is out of the match.
     for (const p of this.humans) {
       if (!p.left && p.disconnectedAt !== null && now - p.disconnectedAt > RECONNECT_GRACE_MS) {
-        p.left = true;
+        this.markLeft(p);
         this.emitRoom();
       }
     }
@@ -395,9 +429,10 @@ export class Room {
 
   /**
    * A merge reported by the player's engine; validated by the union-find tracker.
-   * Links are never dropped for timing (the client's board already shows them merged,
-   * dropping would desync it for good): too early or too fast, they wait in a queue and
-   * count once the clock allows, so a cheat can't beat the human speed limit either.
+   * Links sent a moment before the server's clock starts (clock skew) wait in a short
+   * queue. A merge that would beat the human speed limit (MIN_MS_PER_STEP on average,
+   * plus a little slack) is ignored: only a cheat gets there. Repeats of links the
+   * server already has are harmless ('same'), so a reconnecting client may resend them.
    */
   link(userId: number, a: number, b: number): void {
     const p = this.find(userId);
@@ -407,14 +442,15 @@ export class Room {
     this.drain(p);
   }
 
-  /** Applies queued links as far as the clock and the speed limit allow. */
+  /** Applies queued links once the clock runs; links faster than the speed limit are dropped. */
   private drain(p: Participant): void {
     if (this.phase !== 'playing') return;
     while (p.pendingLinks.length && p.tracker && p.finishedAt === null && !p.left && !p.knockedOut) {
       const startsAt = this.kind === 'rush' ? p.rushStartsAt : this.roundStartsAt;
       const elapsed = Date.now() - startsAt;
-      if (elapsed < 0 || (p.tracker.steps + 1) * MIN_MS_PER_STEP > elapsed + 1500) return;
+      if (elapsed < 0) return;
       const [a, b] = p.pendingLinks.shift()!;
+      if ((p.tracker.steps + 1) * MIN_MS_PER_STEP > elapsed + speedSlackMs(p.tracker.total)) continue;
       const before = p.tracker.steps;
       if (p.tracker.link(a, b) !== 'merged') continue;
       if (p.tracker.steps > before) {
@@ -441,10 +477,10 @@ export class Room {
     if (!(kind in ATTACKS)) return 'Bilinmeyen saldırı.';
     const p = this.find(userId);
     if (!p || this.phase !== 'playing' || p.finishedAt !== null) return 'Şu an saldıramazsın.';
-    if (p.energy < ATTACK_COST) return 'Enerjin yetmiyor.';
+    if (p.energy < LIVE.economy.attackCost) return 'Enerjin yetmiyor.';
     const target = this.attackTarget(p);
     if (!target) return 'Saldıracak rakip yok.';
-    p.energy -= ATTACK_COST;
+    p.energy -= LIVE.economy.attackCost;
     this.deliverAttack(p, target, kind);
     return null;
   }
@@ -467,10 +503,13 @@ export class Room {
   }
 
   /** Start watching another participant's board: their puzzle and every move so far. */
-  watch(userId: number, socketId: string, targetId: string): { id: string; spec: RoundSpec; items: SpecItem[]; isBot: boolean } | null {
+  watch(userId: number, socketId: string, targetId: string): { id: string; spec: RoundSpec; items: SpecItem[]; isBot: boolean } | string | null {
     const me = this.find(userId);
     const target = this.participants.find((p) => p.id === targetId);
     if (!me || !target || target === me || !target.currentSpec) return null;
+    // Competitive modes: no peeking at a rival's board while still racing yourself.
+    const done = me.finishedAt !== null || !!me.knockedOut || me.left || this.phase === 'ended';
+    if (NO_PEEKING.has(this.kind) && !done) return 'Rakipleri ancak kendi bulmacanı bitirince izleyebilirsin.';
     this.unwatch(socketId);
     let set = this.watchers.get(target.id);
     if (!set) this.watchers.set(target.id, (set = new Set()));
@@ -489,6 +528,11 @@ export class Room {
   emote(userId: number, emoji: string): void {
     const p = this.find(userId);
     if (!p || !p.emotes.has(emoji)) return;
+    const now = Date.now();
+    p.emoteTokens = Math.min(EMOTE_BURST, p.emoteTokens + (now - p.emoteAt) / EMOTE_REFILL_MS);
+    p.emoteAt = now;
+    if (p.emoteTokens < 1) return;
+    p.emoteTokens -= 1;
     this.host.broadcast(this, 'match:emote', { id: p.id, emoji });
   }
 
@@ -498,6 +542,7 @@ export class Room {
     if (p.finishedAt !== null) return;
     if (this.kind === 'rush') return this.rushSolved(p);
     p.finishedAt = Math.round(elapsed);
+    p.finishStamp = Date.now();
     p.totalMs += p.finishedAt;
     this.host.broadcast(this, 'match:finished', { id: p.id, finishedAt: p.finishedAt, round: this.spec?.round ?? 0 });
     // The first finisher starts the clock for everyone else.
@@ -541,9 +586,10 @@ export class Room {
     if (this.phase !== 'playing' && this.phase !== 'countdown') return;
     if (this.kind !== 'royale') return this.end();
 
+    // Players who left are already knocked out (markLeft), so they are not in alive().
     const alive = this.alive();
-    const finished = alive.filter((p) => p.finishedAt !== null).sort((a, b) => a.finishedAt! - b.finishedAt!);
-    const unfinished = alive.filter((p) => p.finishedAt === null).sort((a, b) => progressOf(b) - progressOf(a));
+    const finished = alive.filter((p) => p.finishedAt !== null).sort(compareRace);
+    const unfinished = alive.filter((p) => p.finishedAt === null).sort(compareRace);
     const round = this.spec?.round ?? 0;
     // Exactly the round's cut goes out, whether the round closed normally or the clock ran out:
     // finishers by time first, then the rest by progress; the last ones drop.
@@ -574,14 +620,14 @@ export class Room {
   /** Final order, best first. */
   standings(): Participant[] {
     const list = [...this.participants];
-    if (this.kind === 'rush') return list.sort((a, b) => b.rushSolved - a.rushSolved || b.rushPieces - a.rushPieces);
+    if (this.kind === 'rush') return list.sort((a, b) => b.rushSolved - a.rushSolved || b.rushPieces - a.rushPieces || a.seq - b.seq);
     if (this.kind === 'royale') {
       return list.sort((a, b) => {
         if (!a.knockedOut !== !b.knockedOut) return a.knockedOut ? 1 : -1;
         if (!a.knockedOut && !b.knockedOut) return compareRace(a, b);
         const [ra, ia] = a.knockedOut!;
         const [rb, ib] = b.knockedOut!;
-        return rb - ra || ia - ib;
+        return rb - ra || ia - ib || a.seq - b.seq;
       });
     }
     return list.sort(compareRace);
@@ -612,10 +658,10 @@ export class Room {
 
   private maybeBotAttack(bot: Participant, steps: number): void {
     bot.energy = Math.min(MAX_ENERGY, bot.energy + steps);
-    if (bot.energy < ATTACK_COST || this.rng.next() > 0.35) return;
+    if (bot.energy < LIVE.economy.attackCost || this.rng.next() > 0.35) return;
     const target = this.attackTarget(bot);
     if (!target || target.isBot) return;
-    bot.energy -= ATTACK_COST;
+    bot.energy -= LIVE.economy.attackCost;
     const kinds: AttackKind[] = ['scramble', 'freeze', 'fog'];
     this.deliverAttack(bot, target, this.rng.pick(kinds));
   }
@@ -714,6 +760,10 @@ export class Room {
       pendingLinks: [],
       actionLog: [],
       ready: false,
+      seq: this.seqCounter++,
+      finishStamp: null,
+      emoteTokens: EMOTE_BURST,
+      emoteAt: 0,
     };
   }
 
@@ -750,11 +800,17 @@ export function progressOf(p: Participant): number {
   return p.tracker.total ? p.tracker.steps / p.tracker.total : 0;
 }
 
-/** Finishers by time, then by progress; players who left go last. */
-function compareRace(a: Participant, b: Participant): number {
+/**
+ * Finishers by time, then by progress; players who left go last. Ties go to whoever
+ * got there first (finish timestamp), then to join order, so the result never depends
+ * on sort stability.
+ */
+export function compareRace(a: Participant, b: Participant): number {
   if (a.left !== b.left) return a.left ? 1 : -1;
-  if (a.finishedAt !== null && b.finishedAt !== null) return a.finishedAt - b.finishedAt;
+  if (a.finishedAt !== null && b.finishedAt !== null) {
+    return a.finishedAt - b.finishedAt || (a.finishStamp ?? Infinity) - (b.finishStamp ?? Infinity) || a.seq - b.seq;
+  }
   if (a.finishedAt !== null) return -1;
   if (b.finishedAt !== null) return 1;
-  return progressOf(b) - progressOf(a);
+  return progressOf(b) - progressOf(a) || a.seq - b.seq;
 }

@@ -7,6 +7,7 @@ import { formatTime } from '../../core/format';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { createJigsawLayout } from '../../games/jigsaw/core/jigsaw-layout';
 import { JigsawReplay, decodeReplay } from '../../games/jigsaw/core/replay';
+import { IconsPipe } from '../../shared/icons.pipe';
 import { JigsawEngine } from '../../games/jigsaw/render/jigsaw-engine';
 
 const SPEEDS = [1, 2, 4, 8, 16];
@@ -15,7 +16,7 @@ const SPEEDS = [1, 2, 4, 8, 16];
 @Component({
   selector: 'app-replay',
   standalone: true,
-  imports: [FaceComponent, TranslatePipe],
+  imports: [FaceComponent, TranslatePipe, IconsPipe],
   templateUrl: './replay.component.html',
   styleUrls: ['../play/play.component.scss', './replay.component.scss'],
 })

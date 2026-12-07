@@ -1,5 +1,6 @@
 import { PICTURES } from '../arena/arena.config';
 import { subSeed } from '../arena/shared';
+import { DAY_MS, toInstant } from '../common/time';
 
 export type DailyChallengeGame = 'jigsaw' | 'sudoku' | 'memory';
 
@@ -35,4 +36,32 @@ export function rankReward(rank: number, total: number): { coins: number; gems: 
   if (rank <= 10) return { coins: 100, gems: 0 };
   if (rank <= Math.ceil(total / 2)) return { coins: 50, gems: 0 };
   return { coins: 0, gems: 0 };
+}
+
+// ------------------------------------------------------------ timing
+
+/** A run may last at most this long. */
+export const MAX_RUN_MS = 6 * 3600_000;
+/** A run started late in the day may still finish this long after midnight; the day's ranks are final after that. */
+export const LATE_FINISH_MS = 30 * 60_000;
+
+/**
+ * Fastest believable time for the day's board, well below a quick human:
+ * jigsaw ~1.5 s a piece, sudoku ~2 s an empty cell, memory ~0.6 s a card plus the
+ * 0.75 s the board stays locked after every wrong pair.
+ */
+export function minTimeMs(game: DailyChallengeGame, size: number, mistakes = 0): number {
+  if (game === 'jigsaw') return size * 1500;
+  if (game === 'sudoku') return size * 2000;
+  return size * 600 + mistakes * 750;
+}
+
+/** When results of `day` are final and its rank rewards can be collected. */
+export function claimableAt(day: string): number {
+  return toInstant(new Date(new Date(`${day}T00:00:00Z`).getTime() + DAY_MS)).getTime() + LATE_FINISH_MS;
+}
+
+/** Last moment a run of `day` started at `startedAt` can still be finished. */
+export function finishDeadline(day: string, startedAt: number): number {
+  return Math.min(startedAt + MAX_RUN_MS, claimableAt(day));
 }

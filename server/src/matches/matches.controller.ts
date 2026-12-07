@@ -1,4 +1,7 @@
-import { Body, Controller, DefaultValuePipe, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { LIMIT } from '../common/throttle';
+import { closedReason } from '../live/live-config';
+import { Body, Controller, ForbiddenException, DefaultValuePipe, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { SaveReplayDto, StartMatchDto, SubmitMatchDto } from './matches.dto';
 import { MatchesService } from './matches.service';
@@ -9,13 +12,19 @@ export class MatchesController {
   constructor(private matches: MatchesService) {}
 
   /** A bot match starts: energy is spent now (leaving early still costs it). */
+  @Throttle(LIMIT.spend)
   @Post('start')
   start(@CurrentUser() user: AuthUser, @Body() dto: StartMatchDto) {
+    const why = closedReason(dto.gameType, 'bots');
+    if (why) throw new ForbiddenException(why);
     return this.matches.start(user.id, dto.gameType);
   }
 
+  @Throttle(LIMIT.spend)
   @Post()
   submit(@CurrentUser() user: AuthUser, @Body() dto: SubmitMatchDto) {
+    const why = closedReason(dto.gameType, 'bots');
+    if (why) throw new ForbiddenException(why);
     return this.matches.submit(user.id, dto);
   }
 

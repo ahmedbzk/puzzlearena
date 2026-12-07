@@ -1,3 +1,4 @@
+import { mediaUrl } from '../../core/live/live.service';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FaceComponent } from '../../shared/faces/face.component';
 import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
@@ -19,13 +20,16 @@ import { AuthService } from '../../core/services/auth.service';
 import { RARITY_LABEL, formatDateTime } from '../../core/tiers';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { TranslatePipe, currentLocale, translate, translateOr } from '../../core/i18n/i18n.service';
+import { faceArt, frameArt } from '../../shared/faces/art';
+import { IconsPipe } from '../../shared/icons.pipe';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 type SortMode = 'rarity' | 'cheap' | 'expensive' | 'name';
 
 @Component({
   selector: 'app-market',
   standalone: true,
-  imports: [FaceComponent, TableBgComponent, AvatarComponent, TranslatePipe],
+  imports: [GameIconComponent, FaceComponent, TableBgComponent, AvatarComponent, TranslatePipe, IconsPipe],
   templateUrl: './market.component.html',
   styleUrl: './market.component.scss',
 })
@@ -59,12 +63,12 @@ export class MarketComponent implements OnInit {
   // ---- categories, sorting, details
   /** One simple row of categories; each has its own colour. label = i18n key. */
   readonly cats: { id: ItemType | 'gems' | 'coins'; label: string; icon: string; color: string }[] = [
-    { id: 'avatar', label: 'market.tab.avatar', icon: '😎', color: '#a855f7' },
-    { id: 'frame', label: 'market.tab.frame', icon: '⭕', color: '#22d3ee' },
-    { id: 'table', label: 'market.cat.table', icon: '🟩', color: '#22c55e' },
-    { id: 'emote', label: 'market.tab.emote', icon: '😂', color: '#f97316' },
-    { id: 'gems', label: 'market.cat.gems', icon: '💎', color: '#38bdf8' },
-    { id: 'coins', label: 'market.tab.coins', icon: '🪙', color: '#facc15' },
+    { id: 'avatar', label: 'market.tab.avatar', icon: 'art/avatars/cosmocat', color: '#a855f7' },
+    { id: 'frame', label: 'market.tab.frame', icon: 'art/frames/gold', color: '#22d3ee' },
+    { id: 'table', label: 'market.cat.table', icon: 'jigsaw', color: '#22c55e' },
+    { id: 'emote', label: 'market.tab.emote', icon: 'art/emotes/laugh', color: '#f97316' },
+    { id: 'gems', label: 'market.cat.gems', icon: 'gem', color: '#38bdf8' },
+    { id: 'coins', label: 'market.tab.coins', icon: 'coin', color: '#facc15' },
   ];
   readonly cat = computed(() => this.cats.find((c) => c.id === this.tab()) ?? this.cats[0]);
   readonly show = signal<'all' | 'buy' | 'owned'>('all');
@@ -78,8 +82,11 @@ export class MarketComponent implements OnInit {
   ];
   /** Item opened in the big preview. */
   readonly detail = signal<ShopItem | null>(null);
+  /** Just bought: the "it's yours, use it now?" pop-up. */
+  readonly purchased = signal<ShopItem | null>(null);
   private readonly rarityOrder: ShopItem['rarity'][] = ['legendary', 'epic', 'rare', 'common'];
-  readonly rarityIcon: Record<ShopItem['rarity'], string> = { legendary: '👑', epic: '💜', rare: '💠', common: '⚪' };
+  /** Drawn icon per rarity (common has none). */
+  readonly rarityIcon: Record<ShopItem['rarity'], string> = { legendary: 'crown', epic: 'art/emotes/heart', rare: 'gem', common: '' };
 
   /** Items of this tab (for the counts). */
   readonly tabItems = computed(() => (this.items() ?? []).filter((i) => i.type === this.tab()));
@@ -111,9 +118,14 @@ export class MarketComponent implements OnInit {
     if (this.sort() !== 'rarity') return [{ rarity: null as ShopItem['rarity'] | null, items: list }];
     return this.rarityOrder.map((r) => ({ rarity: r as ShopItem['rarity'] | null, items: list.filter((i) => i.rarity === r) })).filter((g) => g.items.length);
   });
+  /** Picture uploaded in the admin panel. */
+  media(url: string | null | undefined): string {
+    return mediaUrl(url);
+  }
+
   /** Code-drawn animated avatars/emotes ("svg:") and table themes ("anim:"). */
   isAnimated(i: ShopItem): boolean {
-    return i.value.startsWith('svg:') || i.value.startsWith('anim:') || i.value.startsWith('fx:');
+    return i.value.startsWith('svg:') || i.value.startsWith('anim:') || i.value.startsWith('fx:') || !!faceArt(i.value) || !!frameArt(i.value);
   }
   typeName(type: string): string {
     return translate('market.type.' + type);
@@ -137,7 +149,7 @@ export class MarketComponent implements OnInit {
 
   ngOnInit(): void {
     const tab = this.route.snapshot.queryParamMap.get('tab');
-    if (tab === 'coins' || tab === 'gems') this.tab.set(tab);
+    if (tab === 'coins' || tab === 'gems' || tab === 'avatar' || tab === 'frame' || tab === 'table' || tab === 'emote') this.tab.set(tab);
     this.load();
     this.api.coinStore().subscribe({ next: (s) => this.coinStore.set(s) });
     this.loadOrders();
@@ -164,7 +176,9 @@ export class MarketComponent implements OnInit {
     if (!pkg) return;
     this.busy.set(pkg.id);
     const gems = this.isGemPack(pkg);
-    const request: Observable<{ user: UserProfile; coinsAdded?: number; gemsAdded?: number }> = gems ? this.api.buyGems(pkg.id) : this.api.buyCoins(pkg.id);
+    // One id per order: a retried request credits once (server: purchases.external_id).
+    const requestId = crypto.randomUUID();
+    const request: Observable<{ user: UserProfile; coinsAdded?: number; gemsAdded?: number }> = gems ? this.api.buyGems(pkg.id, requestId) : this.api.buyCoins(pkg.id, requestId);
     request.subscribe({
       next: (res) => {
         this.auth.setUser(res.user);
@@ -182,7 +196,14 @@ export class MarketComponent implements OnInit {
   }
 
   buy(item: ShopItem, currency: 'coins' | 'gems' = 'coins'): void {
-    this.run(item, this.api.buy(item.id, currency), translate('market.bought', { name: this.itemName(item) }));
+    this.run(item, this.api.buy(item.id, currency, currency === 'gems' ? (item.gemPrice ?? undefined) : item.price), null, () => this.purchased.set(item));
+  }
+
+  /** "Use now" on the purchase pop-up. */
+  usePurchased(): void {
+    const item = this.purchased();
+    this.purchased.set(null);
+    if (item && item.type !== 'emote') this.equip(item);
   }
 
   confirmGold(): void {
@@ -222,12 +243,13 @@ export class MarketComponent implements OnInit {
     return (this.auth.user()?.coins ?? 0) >= item.price;
   }
 
-  private run(item: ShopItem, request: Observable<UserProfile>, success: string): void {
+  private run(item: ShopItem, request: Observable<UserProfile>, success: string | null, done?: () => void): void {
     this.busy.set(item.id);
     request.subscribe({
       next: (user) => {
         this.auth.setUser(user);
-        this.showToast(success, false);
+        if (success) this.showToast(success, false);
+        done?.();
         this.load();
         this.busy.set(null);
       },

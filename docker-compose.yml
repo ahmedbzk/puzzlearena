@@ -31,6 +31,12 @@ services:
       PORT: "3000"
       # Never true on a public server: purchases would complete without payment.
       ALLOW_DEV_PURCHASES: "false"
+      # Accounts that get the admin panel (comma separated usernames).
+      ADMIN_USERNAMES: ${ADMIN_USERNAMES:-}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      # Pictures uploaded in the admin panel survive rebuilds.
+      - uploads:/app/uploads
 
   web:
     build: .
@@ -58,6 +64,7 @@ services:
       - "127.0.0.1:8080:80"
 
 volumes:
+  uploads:
   db-data:
   caddy-data:
   caddy-config:

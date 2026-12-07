@@ -1,32 +1,43 @@
-import { Component, EventEmitter, HostListener, Input, Output } from '@angular/core';
+import { Component, EventEmitter, HostListener, Input, OnDestroy, Output, inject, signal } from '@angular/core';
 import { TranslatePipe } from '../core/i18n/i18n.service';
+import { SoundService } from '../core/services/sound.service';
+import { SettingsModalComponent } from './modals/settings-modal.component';
+import { IconsPipe } from './icons.pipe';
+import { GameIconComponent } from './game-icon.component';
 
 /**
  * Pause for matches against bots: a button next to the exit button and a full-screen
  * "Duraklatıldı" panel. The board is hidden behind it, so pausing can't be used to
- * study the puzzle. The page stops its own clock and bots while `paused` is set.
+ * study the puzzle. The page stops its own clock and bots while `paused` is set;
+ * the music and game sounds stop with it.
+ * Also the in-match settings button (sound, music, language), shown in every match.
  */
 @Component({
   selector: 'app-match-pause',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [GameIconComponent, TranslatePipe, SettingsModalComponent, IconsPipe],
   template: `
     @if (enabled) {
       <button class="pause-btn" (click)="toggle.emit()" [title]="(paused ? 'arena.resumeTitle' : 'arena.pauseTitle') | t">
         {{ paused ? '▶' : '⏸' }}
       </button>
     }
+    <button class="pause-btn gear" [class.alone]="!enabled" (click)="settings.set(true)" [title]="'social.settingsHint' | t"><app-icon name="gear" /></button>
     @if (paused) {
       <div class="veil">
         <div class="card">
           <div class="icon">⏸</div>
           <h2>{{ 'arena.paused' | t }}</h2>
           <p>{{ 'arena.pausedText' | t }}</p>
-          <button class="resume" (click)="toggle.emit()">{{ 'arena.resumeCaps' | t }}</button>
+          <button class="resume" (click)="toggle.emit()"><span class="itx" [innerHTML]="'arena.resumeCaps' | t  | icons"></span></button>
+          <button class="leave" (click)="settings.set(true)"><app-icon name="gear" /> {{ 'settings.title' | t }}</button>
           <button class="leave" (click)="exit.emit()">{{ 'arena.leaveMatch' | t }}</button>
           <small>{{ 'arena.spaceResume' | t }}</small>
         </div>
       </div>
+    }
+    @if (settings()) {
+      <div class="settings-layer"><app-settings-modal (closed)="settings.set(false)" /></div>
     }
   `,
   styles: [
@@ -50,6 +61,10 @@ import { TranslatePipe } from '../core/i18n/i18n.service';
         &:hover { filter: brightness(1.05); }
         &:active { transform: translateY(2px); border-bottom-width: 1px; }
       }
+      .gear { left: 128px; font-size: 20px; }
+      .gear.alone { left: 72px; }
+      /* Above the pause veil, so settings also open from the paused panel. */
+      .settings-layer { position: relative; z-index: 100; }
       .veil {
         position: fixed;
         inset: 0;
@@ -94,16 +109,30 @@ import { TranslatePipe } from '../core/i18n/i18n.service';
     `,
   ],
 })
-export class MatchPauseComponent {
+export class MatchPauseComponent implements OnDestroy {
+  private sound = inject(SoundService);
+  readonly settings = signal(false);
+
   /** Show the pause button (only while the race is running). */
   @Input() enabled = false;
-  @Input() paused = false;
+  @Input() set paused(value: boolean) {
+    this.isPaused = value;
+    this.sound.setPaused(value);
+  }
+  get paused(): boolean {
+    return this.isPaused;
+  }
+  private isPaused = false;
   @Output() toggle = new EventEmitter<void>();
   @Output() exit = new EventEmitter<void>();
 
+  ngOnDestroy(): void {
+    this.sound.setPaused(false);
+  }
+
   @HostListener('window:keydown', ['$event'])
   onKey(e: KeyboardEvent): void {
-    if (e.code !== 'Space' || e.repeat || !(this.enabled || this.paused)) return;
+    if (e.code !== 'Space' || e.repeat || this.settings() || !(this.enabled || this.paused)) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     e.preventDefault();

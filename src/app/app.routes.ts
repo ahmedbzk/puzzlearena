@@ -4,6 +4,7 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { gameInfo } from './core/games';
 import { curtainGuard } from './shared/curtain/curtain.service';
+import { adminGuard } from './pages/admin/admin-api.service';
 
 /** Locked games (built but not open yet) send the player to their info screen. */
 const gameOpen = (id: string) => () => gameInfo(id)?.available || inject(Router).createUrlTree(['/oyun', id]);
@@ -54,6 +55,25 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/daily/daily-challenge.component').then((m) => m.DailyChallengeComponent),
       },
       { path: 'rehber', redirectTo: 'egitim/jigsaw', pathMatch: 'full' },
+    ],
+  },
+  // Management panel (admins only; the server checks every request too). Own frame, no game shell.
+  {
+    path: 'admin',
+    canActivate: [adminGuard],
+    loadComponent: () => import('./pages/admin/admin-shell.component').then((m) => m.AdminShellComponent),
+    children: [
+      { path: '', loadComponent: () => import('./pages/admin/admin-dashboard.component').then((m) => m.AdminDashboardComponent) },
+      { path: 'oyuncular', loadComponent: () => import('./pages/admin/admin-users.component').then((m) => m.AdminUsersComponent) },
+      { path: 'urunler', loadComponent: () => import('./pages/admin/admin-items.component').then((m) => m.AdminItemsComponent) },
+      { path: 'paketler', loadComponent: () => import('./pages/admin/admin-packages.component').then((m) => m.AdminPackagesComponent) },
+      { path: 'kampanyalar', loadComponent: () => import('./pages/admin/admin-campaigns.component').then((m) => m.AdminCampaignsComponent) },
+      { path: 'ceviriler', loadComponent: () => import('./pages/admin/admin-i18n.component').then((m) => m.AdminI18nComponent) },
+      { path: 'gorseller', loadComponent: () => import('./pages/admin/admin-assets.component').then((m) => m.AdminAssetsComponent) },
+      { path: 'ayarlar', loadComponent: () => import('./pages/admin/admin-settings.component').then((m) => m.AdminSettingsComponent) },
+      { path: 'gorevler', loadComponent: () => import('./pages/admin/admin-quests.component').then((m) => m.AdminQuestsComponent) },
+      { path: 'satin-almalar', loadComponent: () => import('./pages/admin/admin-purchases.component').then((m) => m.AdminPurchasesComponent) },
+      { path: 'kayitlar', loadComponent: () => import('./pages/admin/admin-logs.component').then((m) => m.AdminLogsComponent) },
     ],
   },
   // PixiJS is only loaded when a match starts (separate lazy chunk).

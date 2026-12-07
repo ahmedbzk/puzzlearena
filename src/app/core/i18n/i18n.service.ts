@@ -1,13 +1,24 @@
-import { Injectable, Pipe, PipeTransform, inject, signal } from '@angular/core';
+import { Injectable, Pipe, PipeTransform, computed, inject, signal } from '@angular/core';
 import { BUNDLES } from './strings';
 
-export type Lang = 'tr' | 'en' | 'de' | 'es' | 'it' | 'ru';
+/** Languages built into the app. */
+export type BuiltinLang = 'tr' | 'en' | 'de' | 'es' | 'it' | 'ru';
+/** A built-in language or one added in the admin panel ("pt-BR", "fr" …). */
+export type Lang = BuiltinLang | (string & {});
 
 /** Source languages are bundled; the others are fetched on demand (see EXTRA_LOADERS). */
-type ExtraLang = Exclude<Lang, 'tr' | 'en'>;
+type ExtraLang = Exclude<BuiltinLang, 'tr' | 'en'>;
+
+export interface LanguageInfo {
+  id: Lang;
+  label: string;
+  english: string;
+  locale: string;
+  rtl?: boolean;
+}
 
 /** label: the language's own name; english: shown under it so anyone can find their way back. */
-export const LANGUAGES: { id: Lang; label: string; english: string; locale: string }[] = [
+export const LANGUAGES: LanguageInfo[] = [
   { id: 'tr', label: 'Türkçe', english: 'Turkish', locale: 'tr-TR' },
   { id: 'en', label: 'English', english: 'English', locale: 'en-GB' },
   { id: 'de', label: 'Deutsch', english: 'German', locale: 'de-DE' },
@@ -16,9 +27,34 @@ export const LANGUAGES: { id: Lang; label: string; english: string; locale: stri
   { id: 'ru', label: 'Русский', english: 'Russian', locale: 'ru-RU' },
 ];
 
-const LANG_IDS = LANGUAGES.map((l) => l.id);
+/** Languages added in the admin panel and built-in ones it hides (see LiveService). */
+const remoteLanguages = signal<LanguageInfo[]>([]);
+const disabledLanguages = signal<string[]>([]);
+
+/** What the language picker offers. */
+export const availableLanguages = computed<LanguageInfo[]>(() => [
+  ...LANGUAGES.filter((l) => !disabledLanguages().includes(l.id)),
+  ...remoteLanguages().filter((r) => !LANGUAGES.some((l) => l.id === r.id)),
+]);
+
+export function setPanelLanguages(extra: LanguageInfo[], disabled: string[]): void {
+  remoteLanguages.set(extra);
+  disabledLanguages.set(disabled);
+  document.documentElement.dir = availableLanguages().find((l) => l.id === currentLang())?.rtl ? 'rtl' : 'ltr';
+}
+
+const LANG_RE = /^[a-z]{2}(-[A-Z]{2})?$/;
+/** Built-in ids, plus any well-formed code (a panel language may not be known yet at startup). */
 export function isLang(v: unknown): v is Lang {
-  return typeof v === 'string' && (LANG_IDS as string[]).includes(v);
+  return typeof v === 'string' && LANG_RE.test(v);
+}
+const isBuiltin = (v: string): v is BuiltinLang => LANGUAGES.some((l) => l.id === v);
+
+/** Texts changed in the admin panel, per language: they win over the built-in texts. */
+const overrides = signal<Record<string, Dict>>({});
+
+export function setTranslationOverrides(lang: string, dict: Dict): void {
+  overrides.update((all) => ({ ...all, [lang]: dict }));
 }
 
 /** Each extra language is its own lazy chunk, so players only download the one they pick. */
@@ -80,7 +116,7 @@ const TR: Dict = {
   'games.last': 'Son oynadığın',
   // settings
   'settings.title': 'Ayarlar',
-  'settings.subtitle': 'Ayarların hesabına kaydedilir; hangi bilgisayardan girersen gir seninle gelir.',
+  'common.close': 'Kapat',
   'settings.sound': 'Ses',
   'settings.master': 'Ana ses',
   'settings.masterHint': 'Oyundaki tüm seslerin genel seviyesi.',
@@ -94,9 +130,7 @@ const TR: Dict = {
   'settings.display': 'Görüntü',
   'settings.fullscreen': 'Tam ekran',
   'settings.language': 'Oyun dili',
-  'settings.languageHint': 'Menüler ve lobi bu dilde gösterilir.',
   'settings.saving': 'Kaydediliyor…',
-  'settings.saved': '✓ Kaydedildi',
   // daily
   'daily.title': 'Günlük Ödül',
   'daily.subtitle': 'Her gün gir, seriyi bozma! 7. gün büyük ödül seni bekliyor.',
@@ -177,7 +211,7 @@ const EN: Dict = {
   'games.soon': 'Soon',
   'games.last': 'Last played',
   'settings.title': 'Settings',
-  'settings.subtitle': 'Saved to your account, so they follow you to any computer.',
+  'common.close': 'Close',
   'settings.sound': 'Sound',
   'settings.master': 'Master volume',
   'settings.masterHint': 'Overall level of every sound in the game.',
@@ -191,9 +225,7 @@ const EN: Dict = {
   'settings.display': 'Display',
   'settings.fullscreen': 'Full screen',
   'settings.language': 'Game language',
-  'settings.languageHint': 'Menus and the lobby are shown in this language.',
   'settings.saving': 'Saving…',
-  'settings.saved': '✓ Saved',
   'daily.title': 'Daily Reward',
   'daily.subtitle': 'Log in every day and keep your streak! A big reward waits on day 7.',
   'daily.day': 'Day {n}',
@@ -236,6 +268,14 @@ for (const bundle of BUNDLES) {
   Object.assign(EN, bundle.en);
 }
 
+/** The built-in texts of a language (admin panel: shows them next to the overrides). Empty for panel languages. */
+export async function loadBuiltinDict(lang: string): Promise<Readonly<Dict>> {
+  if (lang === 'tr') return TR;
+  if (lang === 'en') return EN;
+  if (!isBuiltin(lang)) return {};
+  return EXTRA_LOADERS[lang as ExtraLang]();
+}
+
 /** Exposed for the key-parity spec. */
 export const DICTIONARIES: Record<'tr' | 'en', Readonly<Dict>> = { tr: TR, en: EN };
 const STORAGE_KEY = 'pa.lang';
@@ -252,22 +292,29 @@ const currentLang = signal<Lang>(readLang());
 void ensureLoaded(currentLang());
 document.documentElement.lang = currentLang();
 
+/** The active language as a plain function (reading it inside an effect tracks it). */
+export function currentLangSignal(): Lang {
+  return currentLang();
+}
+
 function dictFor(lang: Lang): Dict | undefined {
   if (lang === 'tr') return TR;
   if (lang === 'en') return EN;
-  return extraDicts()[lang];
+  return extraDicts()[lang as ExtraLang];
 }
 
 function ensureLoaded(lang: Lang): Promise<void> {
-  if (lang === 'tr' || lang === 'en' || extraDicts()[lang]) return Promise.resolve();
-  let p = pending.get(lang);
+  // Panel languages have no bundle: their texts come with the live settings.
+  if (lang === 'tr' || lang === 'en' || !isBuiltin(lang) || extraDicts()[lang as ExtraLang]) return Promise.resolve();
+  const extra = lang as ExtraLang;
+  let p = pending.get(extra);
   if (!p) {
-    p = EXTRA_LOADERS[lang]()
-      .then((d) => extraDicts.update((all) => ({ ...all, [lang]: d })))
+    p = EXTRA_LOADERS[extra]()
+      .then((d) => extraDicts.update((all) => ({ ...all, [extra]: d })))
       .catch(() => {
-        pending.delete(lang);
+        pending.delete(extra);
       });
-    pending.set(lang, p);
+    pending.set(extra, p);
   }
   return p;
 }
@@ -275,14 +322,27 @@ function ensureLoaded(lang: Lang): Promise<void> {
 type Params = Record<string, string | number>;
 
 /**
+ * Values the admin panel can change that appear inside texts ({passPrice}, {passXp}…).
+ * Filled from /api/live; used for any placeholder the caller didn't pass.
+ */
+const globalParams = signal<Params>({ passPrice: 600, passXp: 150 });
+export function setGlobalParams(p: Params): void {
+  globalParams.set({ ...globalParams(), ...p });
+}
+function fill(text: string, params?: Params): string {
+  if (params) for (const [k, v] of Object.entries(params)) text = text.split(`{${k}}`).join(String(v));
+  if (text.includes('{')) for (const [k, v] of Object.entries(globalParams())) text = text.split(`{${k}}`).join(String(v));
+  return text;
+}
+
+/**
  * Translate a key; {name} placeholders are replaced from params. Reads a signal,
  * so templates, computed() and effects re-run when the language changes.
  */
 export function translate(key: string, params?: Params): string {
   const lang = currentLang();
-  let text = dictFor(lang)?.[key] ?? (lang === 'tr' ? undefined : EN[key]) ?? TR[key] ?? key;
-  if (params) for (const [k, v] of Object.entries(params)) text = text.split(`{${k}}`).join(String(v));
-  return text;
+  let text = overrides()[lang]?.[key] ?? dictFor(lang)?.[key] ?? (lang === 'tr' ? undefined : (overrides()['en']?.[key] ?? EN[key])) ?? TR[key] ?? key;
+  return fill(text, params);
 }
 
 /**
@@ -291,9 +351,8 @@ export function translate(key: string, params?: Params): string {
  */
 export function translateOr(key: string, fallback: string, params?: Params): string {
   const lang = currentLang();
-  let text = lang === 'tr' ? fallback : (dictFor(lang)?.[key] ?? EN[key] ?? fallback);
-  if (params) for (const [k, v] of Object.entries(params)) text = text.split(`{${k}}`).join(String(v));
-  return text;
+  let text = overrides()[lang]?.[key] ?? (lang === 'tr' ? fallback : (dictFor(lang)?.[key] ?? overrides()['en']?.[key] ?? EN[key] ?? fallback));
+  return fill(text, params);
 }
 
 /** Server messages (strings/errors.ts): exact Turkish text -> key, plus patterns for {placeholders}. */
@@ -332,7 +391,7 @@ export function translateServer(message: string): string {
 /** The active locale for number/date formatting ('tr-TR', 'en-GB', 'de-DE'...). */
 export function currentLocale(): string {
   const lang = currentLang();
-  return LANGUAGES.find((l) => l.id === lang)?.locale ?? 'tr-TR';
+  return availableLanguages().find((l) => l.id === lang)?.locale ?? 'tr-TR';
 }
 
 /**
@@ -367,6 +426,7 @@ export class I18nService {
     void ensureLoaded(lang);
     currentLang.set(lang);
     document.documentElement.lang = lang;
+    document.documentElement.dir = availableLanguages().find((l) => l.id === lang)?.rtl ? 'rtl' : 'ltr';
     try {
       localStorage.setItem(STORAGE_KEY, lang);
     } catch {

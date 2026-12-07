@@ -61,6 +61,8 @@ export interface UserProfile {
   nextLevelXp: number;
   games: Record<GameId, GameRating>;
   steamLinked: boolean;
+  /** player | admin (admin sees the management panel). */
+  role?: string;
   createdAt: string;
 }
 
@@ -282,6 +284,10 @@ export interface CoinPackage {
   bonus: number;
   priceCents: number;
   badge?: string;
+  /** Extra percent from a running campaign (already in bonus). */
+  campaignPct?: number;
+  /** Picture uploaded in the admin panel (else the built-in pile). */
+  image?: string | null;
 }
 
 export interface GemPackage {
@@ -291,6 +297,8 @@ export interface GemPackage {
   bonus: number;
   priceCents: number;
   badge?: string;
+  campaignPct?: number;
+  image?: string | null;
 }
 
 /** Gold bought with gems. */
@@ -337,6 +345,10 @@ export interface ShopItem {
   rarity: 'common' | 'rare' | 'epic' | 'legendary';
   owned: boolean;
   equipped: boolean;
+  /** Running campaign discount (percent) and the prices before it. */
+  salePct?: number;
+  basePrice?: number;
+  baseGemPrice?: number | null;
 }
 
 export type QuestPeriod = 'daily' | 'weekly' | 'monthly';
@@ -398,7 +410,9 @@ export interface DailyChallengeReward {
   gems: number;
 }
 
-export interface DailyChallengeState extends DailyChallenge {
+export interface DailyChallengeState extends Omit<DailyChallenge, 'seed'> {
+  /** Hidden (null) until today's attempt is started: the board is revealed by startDailyChallenge(). */
+  seed: number | null;
   nextResetAt: number;
   finishCoins: number;
   rewards: { label: string; coins: number; gems: number }[];
@@ -406,6 +420,8 @@ export interface DailyChallengeState extends DailyChallenge {
   me: DailyChallengeRun | null;
   rows: { position: number; userId: number; username: string; avatar: string; timeMs: number; mistakes: number }[];
   pending: DailyChallengeReward[];
+  /** Earlier days' results become final (and claimable) at this time; null if nothing is waiting. */
+  resultsAt: number | null;
 }
 
 export interface DailyChallengeFinish {
@@ -528,10 +544,10 @@ export class ApiService {
     return this.http.get<CoinStore>(`${API_URL}/shop/coins`);
   }
 
-  buyCoins(packageId: string): Observable<{ orderId: string; coinsAdded: number; user: UserProfile }> {
+  buyCoins(packageId: string, requestId?: string): Observable<{ orderId: string; coinsAdded: number; user: UserProfile }> {
     return this.http.post<{ orderId: string; coinsAdded: number; user: UserProfile }>(
       `${API_URL}/shop/coins/${packageId}/purchase`,
-      {},
+      { requestId },
     );
   }
 
@@ -549,7 +565,8 @@ export class ApiService {
     return this.http.post<DailyChallenge & { startedAt: number }>(`${API_URL}/daily-challenge/start`, {});
   }
 
-  finishDailyChallenge(body: { timeMs: number; mistakes: number; moves: number }): Observable<DailyChallengeFinish> {
+  /** sudoku: send the solved `grid` (81 digits) · memory: send `flips`, every turn as [card, card]. */
+  finishDailyChallenge(body: { timeMs: number; mistakes: number; moves: number; grid?: number[]; flips?: number[][] }): Observable<DailyChallengeFinish> {
     return this.http.post<DailyChallengeFinish>(`${API_URL}/daily-challenge/finish`, body);
   }
 
@@ -589,13 +606,14 @@ export class ApiService {
     return this.http.get<ShopItem[]>(`${API_URL}/shop`);
   }
 
-  buy(itemId: string, currency: 'coins' | 'gems' = 'coins'): Observable<UserProfile> {
-    return this.http.post<UserProfile>(`${API_URL}/shop/${itemId}/buy`, { currency });
+  /** expectedCost: the price shown to the player; the server refuses if it changed meanwhile. */
+  buy(itemId: string, currency: 'coins' | 'gems' = 'coins', expectedCost?: number): Observable<UserProfile> {
+    return this.http.post<UserProfile>(`${API_URL}/shop/${itemId}/buy`, { currency, expectedCost });
   }
 
   /** Gem packages use the same purchase endpoint as coin packages. */
-  buyGems(packageId: string): Observable<{ orderId: string; gemsAdded: number; user: UserProfile }> {
-    return this.http.post<{ orderId: string; gemsAdded: number; user: UserProfile }>(`${API_URL}/shop/coins/${packageId}/purchase`, {});
+  buyGems(packageId: string, requestId?: string): Observable<{ orderId: string; gemsAdded: number; user: UserProfile }> {
+    return this.http.post<{ orderId: string; gemsAdded: number; user: UserProfile }>(`${API_URL}/shop/coins/${packageId}/purchase`, { requestId });
   }
 
   buyEnergy(offer: 'coins' | 'gems'): Observable<UserProfile> {

@@ -13,6 +13,8 @@ import { TranslatePipe } from '../../core/i18n/i18n.service';
 import { GameGuideComponent } from './game-guide.component';
 import { JigsawSetupComponent } from './jigsaw-setup.component';
 import { MemorySetupComponent } from './memory-setup.component';
+import { IconsPipe } from '../../shared/icons.pipe';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 /** play: the game's lobby (OYNA → game → modes) · ranking / guide: opened from the lobby. */
 export type HubView = 'play' | 'ranking' | 'guide';
@@ -21,7 +23,7 @@ export type HubView = 'play' | 'ranking' | 'guide';
 @Component({
   selector: 'app-game-hub',
   standalone: true,
-  imports: [FaceComponent, JigsawSetupComponent, MemorySetupComponent, SudokuSetupComponent, GameGuideComponent, TranslatePipe],
+  imports: [GameIconComponent, FaceComponent, JigsawSetupComponent, MemorySetupComponent, SudokuSetupComponent, GameGuideComponent, TranslatePipe, IconsPipe],
   templateUrl: './game-hub.component.html',
   styleUrl: './game-hub.component.scss',
 })

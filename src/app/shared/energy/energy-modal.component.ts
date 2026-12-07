@@ -3,20 +3,22 @@ import { AuthService } from '../../core/services/auth.service';
 import { EnergyService, clock } from '../../core/services/energy.service';
 import { MODAL_STYLES } from '../modals/modal.styles';
 import { TranslatePipe } from '../../core/i18n/i18n.service';
+import { IconsPipe } from '../icons.pipe';
+import { GameIconComponent } from '../game-icon.component';
 
 /** Energy window: how it works, buy more, or (before a match) play as practice. */
 @Component({
   selector: 'app-energy-modal',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [GameIconComponent, TranslatePipe, IconsPipe],
   template: `
     @if (energy.modal(); as mode) {
       @if (energy.view(); as v) {
         <div class="backdrop" (click)="energy.close()">
           <div class="panel-box" style="--w: 470px" (click)="$event.stopPropagation()">
-            <button class="close" (click)="energy.close()">✕</button>
+            <button class="close" (click)="energy.close()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
             <div class="hero">
-              <span class="big-bolt" [class.empty]="v.current === 0">⚡</span>
+              <span class="big-bolt" [class.empty]="v.current === 0"><app-icon name="energy" /></span>
               <div class="count"><b>{{ v.current }}</b>/{{ v.max }}</div>
             </div>
             @if (mode === 'gate') {
@@ -28,12 +30,12 @@ import { TranslatePipe } from '../../core/i18n/i18n.service';
             }
 
             <div class="facts">
-              <div class="fact">⏱️ <span [innerHTML]="'energy.regen' | t: { max: v.max }"></span>
+              <div class="fact"><app-icon name="hourglass" /> <span [innerHTML]="'energy.regen' | t: { max: v.max }"></span>
                 @if (energy.nextIn(); as ms) {
                   <em>{{ 'energy.next' | t: { t: clock(ms) } }}</em>
                 }
               </div>
-              <div class="fact">🌙 <span [innerHTML]="'energy.refill' | t: { max: v.max }"></span><em>{{ clock(energy.resetIn()) }}</em></div>
+              <div class="fact"><app-icon name="hourglass" /> <span [innerHTML]="'energy.refill' | t: { max: v.max }"></span><em>{{ clock(energy.resetIn()) }}</em></div>
             </div>
 
             <div class="offers">
@@ -45,8 +47,8 @@ import { TranslatePipe } from '../../core/i18n/i18n.service';
                   [disabled]="energy.busy() || !canAfford(o)"
                   (click)="energy.buy(o.id)"
                 >
-                  <span class="o-amount">+{{ o.energy }} ⚡</span>
-                  <span class="o-price">{{ o.id === 'coins' ? '🪙 ' + o.coins : '💎 ' + o.gems }}</span>
+                  <span class="o-amount">+{{ o.energy }} <app-icon name="energy" /></span>
+                  <span class="o-price"><app-icon [name]="o.id === 'coins' ? 'coin' : 'gem'" /> {{ o.id === 'coins' ? o.coins : o.gems }}</span>
                 </button>
               }
             </div>
@@ -54,7 +56,7 @@ import { TranslatePipe } from '../../core/i18n/i18n.service';
               <p class="error">{{ e }}</p>
             }
             @if (mode === 'gate') {
-              <button class="practice" (click)="energy.practice()">{{ 'energy.practice' | t }}</button>
+              <button class="practice" (click)="energy.practice()"><span class="itx" [innerHTML]="'energy.practice' | t  | icons"></span></button>
             }
             <p class="fine">{{ 'energy.fine' | t }}</p>
           </div>

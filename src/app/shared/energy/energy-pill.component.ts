@@ -1,18 +1,21 @@
 import { Component, Input, inject } from '@angular/core';
 import { EnergyService, clock } from '../../core/services/energy.service';
 import { TranslatePipe } from '../../core/i18n/i18n.service';
+import { FxTargetDirective } from '../currency-fx.component';
+import { GameIconComponent } from '../game-icon.component';
+import { CurrencyFxService } from '../../core/services/currency-fx.service';
 
 /** HUD counter: ⚡ 3/5 and the time to the next point. Click opens the energy window. */
 @Component({
   selector: 'app-energy-pill',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, FxTargetDirective, GameIconComponent],
   template: `
     @if (energy.view(); as v) {
-      <button class="pill" [class.big]="big" [class.empty]="v.current === 0" (click)="energy.open()" [title]="'energy.pillTitle' | t">
-        <span class="bolt">⚡</span>
+      <button class="pill" fxTarget="energy" [class.big]="big" [class.empty]="v.current === 0" (click)="energy.open()" [title]="'energy.pillTitle' | t">
+        <span class="bolt"><app-icon name="energy" /></span>
         <span class="txt">
-          <b>{{ v.current }}<small>/{{ v.max }}</small></b>
+          <b>{{ fx.value('energy') }}<small>/{{ v.max }}</small></b>
           @if (energy.nextIn(); as ms) {
             <em>+1 · {{ clock(ms) }}</em>
           } @else {
@@ -53,6 +56,7 @@ import { TranslatePipe } from '../../core/i18n/i18n.service';
   ],
 })
 export class EnergyPillComponent {
+  readonly fx = inject(CurrencyFxService);
   readonly energy = inject(EnergyService);
   readonly clock = clock;
   /** Lobby HUD size. */

@@ -1,6 +1,6 @@
 <header class="head">
   <div>
-    <h1>{{ learn() ? '📘' : '🎮' }} {{ (learn() ? 'games.titleLearn' : 'games.titlePlay') | t }}</h1>
+    <h1><app-icon [name]="learn() ? 'bulb' : 'trophy'" /> {{ (learn() ? 'games.titleLearn' : 'games.titlePlay') | t }}</h1>
     <p>{{ (learn() ? 'games.subLearn' : 'games.subPlay') | t }}</p>
   </div>
 </header>
@@ -11,7 +11,7 @@
       <div class="art">
         <span class="glyph g1">{{ g.glyphs[0] }}</span>
         <span class="glyph g2">{{ g.glyphs[1] }}</span>
-        <span class="big-icon">{{ g.icon }}</span>
+        <span class="big-icon"><app-icon [name]="g.id" /></span>
         @if (!g.available) {
           <span class="ribbon">{{ 'games.soon' | t }}</span>
         } @else if (!learn() && selected.game().id === g.id) {
@@ -29,8 +29,8 @@
             }
           </div>
         }
-        <span class="cta">
-          {{ (learn() ? 'games.learn' : g.available ? 'games.play' : 'games.view') | t }}
+        <span class="cta candy gold">
+          <span class="itx" [innerHTML]="(learn() ? 'games.learn' : g.available ? 'games.play' : 'games.view') | t  | icons"></span>
         </span>
       </div>
     </button>

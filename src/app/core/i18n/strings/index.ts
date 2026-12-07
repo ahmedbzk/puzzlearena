@@ -11,7 +11,8 @@ import { PLAY } from './play';
 import { REPLAY } from './replay';
 import { SHARED } from './shared';
 import { SOCIAL } from './social';
+import { LIVE } from './live';
 
 export type { Bundle } from './bundle';
 
-export const BUNDLES: Bundle[] = [CORE, ACCOUNT, ARENA, GUIDE, HUB, MATCH, PLAY, REPLAY, SHARED, MARKET, SOCIAL, ERRORS];
+export const BUNDLES: Bundle[] = [CORE, ACCOUNT, ARENA, GUIDE, HUB, MATCH, PLAY, REPLAY, SHARED, MARKET, SOCIAL, ERRORS, LIVE];

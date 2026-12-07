@@ -1,5 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { FaceComponent } from './faces/face.component';
+import { FrameArt, faceArt, frameArt } from './faces/art';
+import { AutoSizesDirective } from './auto-sizes.directive';
 
 /** Animated frames: a frame value "fx:<id>" (market items); anything else is a CSS background. */
 export const FRAME_FX_PREFIX = 'fx:';
@@ -12,8 +14,14 @@ export const FRAME_FX_PREFIX = 'fx:';
 @Component({
   selector: 'app-avatar',
   standalone: true,
-  imports: [FaceComponent],
+  imports: [AutoSizesDirective, FaceComponent],
   template: `
+    @if (art(); as fa) {
+      <span class="ring framed artf" [style.--size.px]="size" [style.--hole]="fa.hole">
+        <span class="face"><app-face [value]="emoji" [fill]="isFill()" /></span>
+        <span class="fwrap" [class]="'fwrap fa-' + fa.anim" [style.--m]="'url(' + fa.src + ')'"><img [src]="fa.src" [attr.srcset]="fa.srcset" sizes="96px" autoSizes loading="lazy" decoding="async" alt="" draggable="false" /></span>
+      </span>
+    } @else {
     <span
       class="ring"
       [class]="fxClass()"
@@ -34,8 +42,9 @@ export const FRAME_FX_PREFIX = 'fx:';
       @if (fx() === 'toxic') {
         <i class="bubble u1"></i><i class="bubble u2"></i><i class="bubble u3"></i><i class="bubble u4"></i>
       }
-      <span class="face"><app-face [value]="emoji" [fill]="isSvg()" /></span>
+      <span class="face"><app-face [value]="emoji" [fill]="isFill()" /></span>
     </span>
+    }
   `,
   styles: [
     `
@@ -66,6 +75,56 @@ export const FRAME_FX_PREFIX = 'fx:';
       }
       .ring:not(.framed) .face { background: transparent; }
       .face .pa-face.fill { width: 92%; height: 92%; }
+      /* the face fills its circle: give app-face a real box so drawn portraits size to it */
+      .face app-face { display: grid; place-items: center; width: 100%; height: 100%; }
+
+      /* ---------- drawn frames (src/assets/art/frames): the picture sits over the face ---------- */
+      .artf { background: none; padding: 0; box-shadow: none; overflow: visible; }
+      .artf .face {
+        /* the frame picture is 1.3x the box; the face fills its hole (and tucks under the ring) */
+        width: calc(var(--size) * 1.3 * var(--hole) * 1.06);
+        height: calc(var(--size) * 1.3 * var(--hole) * 1.06);
+        font-size: calc(var(--size) * 1.3 * var(--hole) * 0.62);
+      }
+      .fwrap { position: absolute; z-index: 3; left: -15%; top: -15%; width: 130%; height: 130%; pointer-events: none; }
+      .fwrap img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+      .fwrap::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.75) 50%, transparent 60%) no-repeat;
+        background-size: 260% 100%;
+        background-position: 160% 0;
+        -webkit-mask: var(--m) center / contain no-repeat;
+        mask: var(--m) center / contain no-repeat;
+        animation: fa-sweep 3.6s ease-in-out infinite;
+      }
+      .fa-blaze { animation: fa-blaze 0.5s ease-in-out infinite alternate; }
+      .fa-zap { animation: fa-zap 1.3s steps(1) infinite; }
+      .fa-spin img { animation: spin 7s linear infinite; }
+      .fa-spin::after { display: none; }
+      .fa-sway { animation: fa-sway 3.4s ease-in-out infinite; }
+      .fa-shine { animation: fa-glow-gold 2.4s ease-in-out infinite; }
+      .fa-neon { animation: fa-neon 1.8s ease-in-out infinite; }
+      .fa-glow { animation: fa-glow 2.6s ease-in-out infinite; }
+      @keyframes fa-sweep { 0%, 55% { background-position: 160% 0; } 85%, 100% { background-position: -60% 0; } }
+      @keyframes fa-blaze {
+        from { transform: scale(0.99); filter: brightness(1) drop-shadow(0 0 2px rgba(249, 115, 22, 0.4)); }
+        to { transform: scale(1.035); filter: brightness(1.25) drop-shadow(0 0 8px rgba(249, 115, 22, 0.8)); }
+      }
+      @keyframes fa-zap {
+        0%, 100% { filter: brightness(1); transform: translate(0, 0); }
+        10% { filter: brightness(1.7) drop-shadow(0 0 8px #93c5fd); transform: translate(1px, -1px); }
+        14% { filter: brightness(1); transform: translate(0, 0); }
+        18% { filter: brightness(1.5) drop-shadow(0 0 6px #93c5fd); transform: translate(-1px, 1px); }
+        22% { filter: brightness(1); transform: translate(0, 0); }
+        60% { filter: brightness(1.3) drop-shadow(0 0 5px #93c5fd); }
+        64% { filter: brightness(1); }
+      }
+      @keyframes fa-sway { 0%, 100% { transform: rotate(-5deg) scale(1); } 50% { transform: rotate(5deg) scale(1.03); } }
+      @keyframes fa-glow-gold { 0%, 100% { filter: drop-shadow(0 0 2px rgba(251, 191, 36, 0.3)); } 50% { filter: brightness(1.15) drop-shadow(0 0 9px rgba(251, 191, 36, 0.85)); } }
+      @keyframes fa-neon { 0%, 100% { filter: drop-shadow(0 0 3px rgba(236, 72, 153, 0.5)); } 50% { filter: brightness(1.25) drop-shadow(0 0 10px rgba(34, 211, 238, 0.9)); } }
+      @keyframes fa-glow { 0%, 100% { filter: drop-shadow(0 0 2px rgba(186, 230, 253, 0.4)); } 50% { filter: brightness(1.18) drop-shadow(0 0 10px rgba(186, 230, 253, 0.95)); } }
 
       /* ---------- animated frames: shared layers ---------- */
       .fx { isolation: isolate; background: none; padding: calc(var(--size) * 0.08); }
@@ -169,7 +228,7 @@ export const FRAME_FX_PREFIX = 'fx:';
       @keyframes twinkle { 0%, 100% { opacity: 0.1; scale: 0.4; } 50% { opacity: 1; scale: 1.1; } }
       @keyframes flicker { 0%, 62%, 100% { opacity: 0; } 64%, 70% { opacity: 1; } 72% { opacity: 0.2; } 74%, 78% { opacity: 1; } }
       @keyframes rise { 0% { transform: translateY(0) scale(0.5); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(calc(var(--size) * -0.9)) scale(1.1); opacity: 0; } }
-      @media (prefers-reduced-motion: reduce) { .fx::before, .fx::after, i { animation: none !important; } }
+      @media (prefers-reduced-motion: reduce) { .fx::before, .fx::after, i, .fwrap, .fwrap img, .fwrap::after { animation: none !important; } }
     `,
   ],
 })
@@ -181,13 +240,19 @@ export class AvatarComponent {
   /** Angles of the flames around the fire frame (0 = straight up). */
   readonly flames = [-150, -110, -75, -40, -12, 12, 40, 75, 110, 150];
 
-  isSvg(): boolean {
-    return !!this.emoji?.startsWith('svg:');
+  /** Animated characters and drawn portraits fill the face circle; emoji are sized as text. */
+  isFill(): boolean {
+    return !!this.emoji?.startsWith('svg:') || !!faceArt(this.emoji)?.round;
+  }
+
+  /** A drawn frame picture for this frame value, if there is one. */
+  art(): FrameArt | null {
+    return frameArt(this.frame);
   }
 
   /** Id of an animated frame ("fire", "gold" …), or null for a plain one. */
   fx(): string | null {
-    return this.frame?.startsWith(FRAME_FX_PREFIX) ? this.frame.slice(FRAME_FX_PREFIX.length) : null;
+    return this.frame?.startsWith(FRAME_FX_PREFIX) && !this.art() ? this.frame.slice(FRAME_FX_PREFIX.length) : null;
   }
 
   fxClass(): string {

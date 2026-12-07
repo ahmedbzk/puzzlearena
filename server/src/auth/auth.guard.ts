@@ -1,4 +1,5 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException, createParamDecorator } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException, createParamDecorator } from '@nestjs/common';
+import { BANNED } from '../live/live-config';
 import { JwtService } from '@nestjs/jwt';
 
 export interface AuthUser {
@@ -27,6 +28,7 @@ export class AuthGuard implements CanActivate {
     if (!req.headers.authorization) throw new UnauthorizedException('Giriş yapmanız gerekiyor.');
     const user = await readUser(this.jwt, req.headers.authorization);
     if (!user) throw new UnauthorizedException('Oturum süresi doldu, tekrar giriş yapın.');
+    if (BANNED.has(user.id)) throw new ForbiddenException('Hesabın askıya alındı.');
     req.user = user;
     return true;
   }

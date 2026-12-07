@@ -1,6 +1,8 @@
+import { LIVE } from '../live/live-config';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -16,9 +18,6 @@ import { applyCoins } from '../users/coin-ledger';
 import { UsersService } from '../users/users.service';
 import { LoginDto, RegisterDto } from './auth.dto';
 
-/** Coins every new player starts with (written to the coin ledger). */
-const SIGNUP_COINS = 100;
-
 @Injectable()
 export class AuthService {
   constructor(
@@ -28,6 +27,10 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
+    if (!LIVE.flags.registration) throw new ForbiddenException('Yeni kayıtlar şu an kapalı.');
+    // Names in ADMIN_USERNAMES are reserved: whoever registered one would be made admin at the next restart.
+    const reserved = (process.env.ADMIN_USERNAMES ?? '').split(',').map((n) => n.trim().toLowerCase()).filter(Boolean);
+    if (reserved.includes(dto.username.trim().toLowerCase())) throw new BadRequestException('Bu kullanıcı adı alınamaz.');
     const email = dto.email?.toLowerCase().trim() || null;
     // Market avatars must be bought; only the free set can be picked at sign-up.
     if (dto.avatar && !FREE_AVATAR_VALUES.includes(dto.avatar)) {
@@ -70,7 +73,7 @@ export class AuthService {
           lastLoginAt: new Date(),
         },
       });
-      await applyCoins(tx, created.id, SIGNUP_COINS, 'signup', null, 'Hoş geldin hediyesi');
+      await applyCoins(tx, created.id, LIVE.economy.signupCoins, 'signup', null, 'Hoş geldin hediyesi');
       return tx.user.findUniqueOrThrow({ where: { id: created.id } });
     });
   }
@@ -95,6 +98,7 @@ export class AuthService {
     }
     this.failures.delete(accountKey);
     this.forgiveOne(ipKey);
+    if (user.bannedAt) throw new ForbiddenException('Hesabın askıya alındı.');
     const updated = await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     return this.session(updated);
   }

@@ -442,3 +442,62 @@
 .package.gem { --gem: 1; }
 .package.gem .p-coins { color: #a5f3fc; }
 
+
+// ------------------------------------------------------------ "bought!" pop-up
+.modal.bought {
+  position: relative;
+  overflow: hidden;
+  width: min(380px, 92vw);
+  border: 2px solid var(--r, var(--panel-border));
+  box-shadow: 0 0 40px color-mix(in srgb, var(--r, #fbbf24) 45%, transparent), 0 30px 70px rgba(0, 0, 0, 0.6);
+  animation: boughtPop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1);
+  > :not(.b-rays) { position: relative; }
+  h3 { font-size: 24px; font-weight: 900; }
+  .use { background: linear-gradient(135deg, #4ade80, #16a34a); color: #fff; }
+}
+.b-rays {
+  position: absolute;
+  inset: -50%;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--r, #fbbf24) 9%, transparent) 0 10deg, transparent 10deg 20deg);
+  animation: boughtSpin 14s linear infinite;
+  pointer-events: none;
+}
+.b-stage {
+  position: relative;
+  overflow: hidden;
+  height: 150px;
+  margin: -6px -6px 10px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.05);
+}
+@keyframes boughtPop { from { opacity: 0; transform: scale(0.7); } }
+@keyframes boughtSpin { to { transform: rotate(360deg); } }
+
+// Running campaign (admin panel): sale tag on items, extra bonus on packages, uploaded pack art.
+.tag-sale {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(180deg, #f43f5e, #be123c);
+  box-shadow: 0 3px 8px rgba(190, 18, 60, 0.45);
+}
+.btn s { opacity: 0.6; font-size: 0.85em; margin-right: 2px; }
+.camp {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+  background: #e11d48;
+}
+.pack-img { width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.4)); }

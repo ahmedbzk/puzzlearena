@@ -20,23 +20,23 @@
           (dblclick)="next()"
         >
           @if (m.id === 'ranked') {
-            <span class="t-ribbon" [title]="'hub.leaguePoints' | t">🏅</span>
+            <span class="t-ribbon" [title]="'hub.leaguePoints' | t"><app-icon name="trophy" /></span>
           }
           <span class="t-info" [title]="m.text">?</span>
           <span class="t-art">
-            <span class="t-icon">{{ m.icon }}</span>
+            <span class="t-icon">@if (m.art) {<app-icon [name]="m.art!" />} @else { {{ m.icon }} }</span>
           </span>
           <strong>{{ m.name }}</strong>
           <span class="t-chip" [class.off]="!m.online"><i></i>{{ (m.online ? 'hub.online' : 'hub.offline') | t }}</span>
           <small>{{ m.text }}</small>
           <span class="t-tags">
-            @for (t of m.tags; track t) {
-              <span class="t-tag">{{ t }}</span>
+            @for (t of m.tags; track t; let i = $index) {
+              <span class="t-tag"><app-icon [name]="m.tagArt[i]" /> {{ t | noEmoji }}</span>
             }
           </span>
           @if (m.id === 'ranked' && rankedLocked()) {
             <span class="t-lock">
-              {{ 'hub.lockedMatches' | t: { played: rankedPlayed(), required: rankedRequired() } }}
+              <span class="itx" [innerHTML]="'hub.lockedMatches' | t: { played: rankedPlayed(), required: rankedRequired() }  | icons"></span>
               <span class="t-bar"><i [style.width.%]="(rankedPlayed() / rankedRequired()) * 100"></i></span>
             </span>
           } @else if (m.id === 'daily' && daily()?.me) {
@@ -60,9 +60,9 @@
           />
           <button class="join-go" [disabled]="joinCode().trim().length < 4" (click)="joinRoom()">{{ 'hub.join' | t }}</button>
         } @else {
-          <button class="join-open" (click)="joinOpen.set(true)">{{ 'hub.joinByCode' | t }}</button>
+          <button class="join-open" (click)="joinOpen.set(true)"><app-icon name="key" /> {{ 'hub.joinByCode' | t | noEmoji }}</button>
         }
-        <p class="foot-note"><span class="medal">🏅</span> {{ 'hub.medalNote' | t }}</p>
+        <p class="foot-note"><span class="medal"><app-icon name="trophy" /></span> {{ 'hub.medalNote' | t }}</p>
       </div>
       <button class="go-btn" (click)="next()">{{ 'hub.continue' | t }}</button>
     </footer>
@@ -88,16 +88,16 @@
             (click)="switchMode(m.id)"
             [title]="m.online && m.id !== 'daily' && m.id !== 'rush' ? ('hub.opensRoom' | t: { text: m.text }) : m.text"
           >
-            <span class="mt-icon">{{ m.icon }}</span><span class="mt-label">{{ m.name }}</span>
+            <span class="mt-icon">@if (m.art) {<app-icon [name]="m.art!" />} @else { {{ m.icon }} }</span><span class="mt-label">{{ m.name }}</span>
           </button>
         }
       </nav>
       <div class="mode-strip">
-        <span class="ms-big">{{ card().icon }}</span>
+        <span class="ms-big">@if (card().art) {<app-icon [name]="card().art!" />} @else { {{ card().icon }} }</span>
         <span><strong>{{ card().name }}</strong><span class="txt">{{ card().text }}</span></span>
         <span class="tags">
-          @for (t of card().tags; track t) {
-            <span class="tag">{{ t }}</span>
+          @for (t of card().tags; track t; let i = $index) {
+            <span class="tag"><app-icon [name]="card().tagArt[i]" /> {{ t | noEmoji }}</span>
           }
         </span>
       </div>
@@ -105,30 +105,30 @@
       <header class="pc-head">
         <div class="pc-title">
           <h2>{{ 'hub.lobbyOf' | t: { name: auth.user()?.username ?? '' } }}</h2>
-          <span class="code-pill local">{{ (playMode() === 'bots' ? 'hub.offlineLobby' : 'hub.solo') | t }}</span>
+          <span class="code-pill local"><app-icon [name]="playMode() === 'bots' ? 'bot' : 'friends'" /> {{ (playMode() === 'bots' ? 'hub.offlineLobby' : 'hub.solo') | t | noEmoji }}</span>
         </div>
         <div class="pc-head-right">
-          <button class="invite-btn" (click)="switchMode('private')" [title]="'hub.inviteTitle' | t">{{ 'hub.invite' | t }}</button>
+          <button class="invite-btn" (click)="switchMode('private')" [title]="'hub.inviteTitle' | t"><span class="itx" [innerHTML]="'hub.invite' | t  | icons"></span></button>
         </div>
       </header>
 
       <!-- Players | Match settings -->
       <div class="lb2">
         <section class="lb2-panel">
-          <h3 class="lb2-title">{{ 'hub.players' | t }} <small>{{ seatsFilled() }}/{{ playMode() === 'bots' ? 4 : 1 }}</small></h3>
+          <h3 class="lb2-title"><app-icon name="friends" /> {{ 'hub.players' | t | noEmoji }} <small>{{ seatsFilled() }}/{{ playMode() === 'bots' ? 4 : 1 }}</small></h3>
           @for (s of seats(); track s.key; let i = $index) {
             @switch (s.kind) {
               @case ('me') {
                 <div class="pl-row me" style="--c: #7c5cff">
                   <app-avatar [emoji]="auth.user()?.avatar" [frame]="auth.user()?.frame?.value" [size]="46" />
-                  <span class="pl-info"><b>{{ 'hub.you' | t: { name: auth.user()?.username ?? '' } }}</b><small>{{ 'hub.level' | t: { n: auth.user()?.level ?? '' } }}</small></span>
+                  <span class="pl-info"><b>{{ 'hub.you' | t: { name: auth.user()?.username ?? '' } }}</b><small><span class="itx" [innerHTML]="'hub.level' | t: { n: auth.user()?.level ?? '' }  | icons"></span></small></span>
                   <span class="pl-ready">{{ 'hub.ready' | t }}</span>
                 </div>
               }
               @case ('bot') {
                 <div class="pl-row" [style.--c]="s.color" [style.animation-delay.ms]="i * 50">
                   <app-avatar [emoji]="s.avatar" [frame]="look(s.name).frame" [size]="46" />
-                  <span class="pl-info"><b>{{ s.name }}</b><small>🤖 Bot</small></span>
+                  <span class="pl-info"><b>{{ s.name }}</b><small><app-icon name="bot" /> Bot</small></span>
                   <select class="lvl-select" [style.--lc]="levelInfo(levels()[i - 1]).color" [value]="levels()[i - 1]" (change)="setLevel(i - 1, $any($event.target).value)" [title]="'hub.botLevel' | t">
                     @for (l of botLevels; track l.id) {
                       <option [value]="l.id" [selected]="l.id === (levels()[i - 1])">{{ l.icon }} {{ l.name }}</option>
@@ -143,7 +143,7 @@
           }
           @if (playMode() === 'bots' && players() < 4) {
             <div class="pl-add">
-              <span class="pl-add-label">{{ 'hub.addBot' | t }}</span>
+              <span class="pl-add-label"><app-icon name="bot" /> {{ 'hub.addBot' | t | noEmoji }}</span>
               <select class="lvl-select" [style.--lc]="levelInfo(newBotLevel()).color" [value]="newBotLevel()" (change)="newBotLevel.set($any($event.target).value)" [title]="'hub.newBotLevel' | t">
                 @for (l of botLevels; track l.id) {
                   <option [value]="l.id" [selected]="l.id === (newBotLevel())">{{ l.icon }} {{ l.name }}</option>
@@ -156,10 +156,10 @@
         </section>
 
         <section class="lb2-panel">
-          <h3 class="lb2-title">{{ 'hub.matchSettings' | t }}</h3>
+          <h3 class="lb2-title"><app-icon name="gear" /> {{ 'hub.matchSettings' | t | noEmoji }}</h3>
           @if (sizes().length) {
             <div class="st-row" style="--oc: #f59e0b">
-              <span class="st-ico">🧩</span>
+              <span class="st-ico"><app-icon name="jigsaw" /></span>
               <span class="st-label">{{ 'hub.pieceCount' | t }}</span>
               <div class="choices">
                 @for (m of sizes(); track m.pieces) {
@@ -171,31 +171,31 @@
             </div>
           } @else if (playMode() === 'daily') {
             <div class="st-row" style="--oc: #f59e0b">
-              <span class="st-ico">🧩</span>
+              <span class="st-ico"><app-icon name="jigsaw" /></span>
               <span class="st-label">{{ 'hub.pieceCount' | t }} <small>{{ 'hub.sameForAll' | t }}</small></span>
               <span class="st-fixed">{{ 'hub.dailyPieces' | t: { n: daily()?.pieceCount ?? '…' } }}</span>
             </div>
           } @else if (playMode() === 'rush') {
             <div class="st-row" style="--oc: #fb923c">
-              <span class="st-ico">⏱️</span>
+              <span class="st-ico"><app-icon name="hourglass" /></span>
               <span class="st-label">{{ 'hub.duration' | t }}</span>
               <span class="st-fixed">{{ 'hub.rushFixed' | t }}</span>
             </div>
           }
           @if (showVariant()) {
             <div class="st-row" style="--oc: #8b5cf6">
-              <span class="st-ico">📜</span>
+              <span class="st-ico"><app-icon name="scroll" /></span>
               <span class="st-label">{{ 'hub.rules' | t }}</span>
               <div class="choices">
-                <button class="ch" [class.on]="variant() === 'classic'" (click)="variant.set('classic')">{{ 'hub.classic' | t }}</button>
-                <button class="ch" [class.on]="variant() === 'rotate'" (click)="variant.set('rotate')" [title]="'hub.rotatingTitle' | t">{{ 'hub.rotating' | t }}</button>
+                <button class="ch" [class.on]="variant() === 'classic'" (click)="variant.set('classic')"><span class="itx" [innerHTML]="'hub.classic' | t  | icons"></span></button>
+                <button class="ch" [class.on]="variant() === 'rotate'" (click)="variant.set('rotate')" [title]="'hub.rotatingTitle' | t"><span class="itx" [innerHTML]="'hub.rotating' | t  | icons"></span></button>
               </div>
             </div>
           }
           @if (showPictures()) {
             <div class="st-row tall" style="--oc: #ec4899">
               <span class="st-ico">🖼️</span>
-              <span class="st-label">{{ 'hub.picture' | t }} <small>{{ pictureLabel() }}</small> <button class="mini-link" (click)="shufflePreviews()">{{ 'hub.shuffle' | t }}</button></span>
+              <span class="st-label">{{ 'hub.picture' | t }} <small>{{ pictureLabel() }}</small> <button class="mini-link" (click)="shufflePreviews()"><span class="itx" [innerHTML]="'hub.shuffle' | t  | icons"></span></button></span>
               <div class="choices">
                 @for (t of themes(); track t.id) {
                   <button class="ch pic" [class.on]="selectedPicture() === t.id" (click)="pickPicture(t.id)" [title]="'art.' + t.id + '.name' | t">
@@ -220,7 +220,7 @@
             @case ('daily') {
               @if (daily(); as d) {
                 <div class="st-row tall" style="--oc: #34d399">
-                  <span class="st-ico">📅</span>
+                  <span class="st-ico"><app-icon name="calendar" /></span>
                   <span class="st-label">{{ 'hub.today' | t }} <small>{{ 'hub.solvedBy' | t: { n: d.total } }}</small></span>
                   <ol class="st-board">
                     @for (r of d.rows; track r.userId) {
@@ -235,7 +235,7 @@
             @case ('rush') {
               @if (rush(); as r) {
                 <div class="st-row tall" style="--oc: #fb923c">
-                  <span class="st-ico">🏅</span>
+                  <span class="st-ico"><app-icon name="trophy" /></span>
                   <span class="st-label">{{ 'hub.records' | t }} <small>{{ r.me ? ('hub.myRecord' | t: { n: r.me.score }) : ('hub.noMyRecord' | t) }}</small></span>
                   <ol class="st-board">
                     @for (row of r.rows; track row.userId) {
@@ -252,11 +252,11 @@
       </div>
       <footer class="pc-foot">
         <div class="count-box">
-          <span class="ico">👥</span>
+          <span class="ico"><app-icon name="friends" /></span>
           <span><small>{{ 'hub.playersCaps' | t }}</small><strong><b>{{ seatsFilled() }}</b> / {{ playMode() === 'bots' ? players() : 1 }}</strong></span>
         </div>
-        <button class="go" (click)="start()" [disabled]="!canStart()">{{ startLabel() }}</button>
-        <p class="foot-msg">{{ playMode() === 'bots' ? ('hub.botsNote' | t) : '' }}</p>
+        <button class="go" (click)="start()" [disabled]="!canStart()">@if (startIcon(); as ic) {<app-icon [name]="ic" /> }{{ startLabel() }}</button>
+        <p class="foot-msg"><span class="itx" [innerHTML]="playMode() === 'bots' ? ('hub.botsNote' | t) : ''  | icons"></span></p>
       </footer>
     </div>
   </div>

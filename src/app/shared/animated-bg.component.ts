@@ -1,4 +1,9 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter, map } from 'rxjs';
+import { GameId } from '../core/api/api.service';
+import { BackgroundGameService } from '../core/background-game.service';
 
 interface Floater {
   glyph: string;
@@ -10,7 +15,21 @@ interface Floater {
   opacity: number;
 }
 
-const GLYPHS = ['🧩', '🧩', '🧩', '7', '3', '9', '🃏', '🧩', '5', '🂡'];
+/** Mixed symbols for screens that belong to no single game (lobby, market, profile). */
+const MIXED = ['🧩', '🧩', '🧩', '7', '3', '9', '🃏', '🧩', '5', '🂡'];
+/** Per-game symbols, so a memory screen never shows sudoku digits and so on. */
+const GAME_GLYPHS: Record<GameId, string[]> = {
+  jigsaw: ['🧩'],
+  sudoku: ['7', '3', '9', '5', '1', '8', '2', '6', '4'],
+  memory: ['🃏', '🂡', '🂱', '🃁', '🂾'],
+};
+/** Routes whose second segment names the game: /oyun/memory, /siralama/sudoku, /egitim/jigsaw. */
+const GAME_ROUTES = ['oyun', 'siralama', 'egitim'];
+
+function gameFromUrl(url: string): GameId | null {
+  const [, first, second] = url.split('?')[0].split('/');
+  return GAME_ROUTES.includes(first) && second && second in GAME_GLYPHS ? (second as GameId) : null;
+}
 
 /**
  * Slow, calm moving background for the menu screens: drifting colour blobs
@@ -25,7 +44,7 @@ const GLYPHS = ['🧩', '🧩', '🧩', '7', '3', '9', '🃏', '🧩', '5', '�
     <div class="blob b1"></div>
     <div class="blob b2"></div>
     <div class="blob b3"></div>
-    @for (f of floaters; track $index) {
+    @for (f of floaters(); track $index) {
       <span
         class="floater"
         [style.left.%]="f.left"
@@ -110,12 +129,29 @@ const GLYPHS = ['🧩', '🧩', '🧩', '7', '3', '9', '🃏', '🧩', '5', '�
   ],
 })
 export class AnimatedBgComponent {
-  readonly floaters: Floater[] = Array.from({ length: 16 }, (_, i) => {
+  private router = inject(Router);
+  private override = inject(BackgroundGameService).game;
+  private readonly urlGame = toSignal(
+    this.router.events.pipe(
+      filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+      map((e) => gameFromUrl(e.urlAfterRedirects)),
+    ),
+    { initialValue: gameFromUrl(this.router.url) },
+  );
+  /** The game this screen belongs to: set by the page (match result, daily game) or read from the URL. */
+  private readonly glyphs = computed(() => {
+    const game = this.override() ?? this.urlGame();
+    return game ? GAME_GLYPHS[game] : MIXED;
+  });
+
+  readonly floaters = computed(() => this.layout.map((f, i) => ({ ...f, glyph: this.glyphs()[i % this.glyphs().length] })));
+
+  private readonly layout: Floater[] = Array.from({ length: 16 }, (_, i) => {
     // Deterministic spread so the layout is the same every visit.
     const r = (n: number) => (Math.sin(i * 12.9898 + n * 78.233) * 43758.5453) % 1;
     const rand = (n: number) => Math.abs(r(n));
     return {
-      glyph: GLYPHS[i % GLYPHS.length],
+      glyph: '',
       left: rand(1) * 96,
       size: 26 + rand(2) * 46,
       duration: 26 + rand(3) * 24,

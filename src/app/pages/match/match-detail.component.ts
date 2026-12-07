@@ -1,16 +1,20 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ApiService, MatchDetail, errorMessage } from '../../core/api/api.service';
+import { ApiService, GameId, MatchDetail, errorMessage } from '../../core/api/api.service';
 import { ART_THEMES, ArtThemeId, createArtCanvas } from '../../core/art/procedural-art';
 import { formatTime } from '../../core/format';
 import { gameInfo, sizeLabel } from '../../core/games';
 import { TranslatePipe, currentLocale } from '../../core/i18n/i18n.service';
 import { KIND_LABELS, PICTURE_NAMES, formatDateTime, medal } from '../../core/tiers';
+import { FaceComponent } from '../../shared/faces/face.component';
+import { useBackgroundGame } from '../../core/background-game.service';
+import { IconsPipe } from '../../shared/icons.pipe';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 @Component({
   selector: 'app-match-detail',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [GameIconComponent, TranslatePipe, FaceComponent, IconsPipe],
   templateUrl: './match-detail.component.html',
   styleUrl: './match-detail.component.scss',
 })
@@ -18,6 +22,7 @@ export class MatchDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private api = inject(ApiService);
   private router = inject(Router);
+  private setBgGame = useBackgroundGame();
   readonly kindLabel = (k: string) => KIND_LABELS[k] ?? k;
 
   watch(userId: number | null): void {
@@ -48,6 +53,7 @@ export class MatchDetailComponent implements OnInit {
     this.api.match(id).subscribe({
       next: (m) => {
         this.match.set(m);
+        this.setBgGame(m.gameType as GameId);
         // Re-create the exact picture from its seed (procedural themes only).
         if (ART_THEMES.some((t) => t.id === m.picture)) {
           this.picture.set(createArtCanvas(480, 360, m.picture as ArtThemeId, m.seed).toDataURL('image/jpeg', 0.85));

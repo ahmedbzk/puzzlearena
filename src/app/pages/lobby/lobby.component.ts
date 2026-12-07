@@ -1,3 +1,5 @@
+import { CampaignsComponent } from '../../shared/campaigns.component';
+import { LiveService } from '../../core/live/live.service';
 import { EnergyPillComponent } from '../../shared/energy/energy-pill.component';
 import { FriendsService } from '../../core/services/friends.service';
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
@@ -14,6 +16,10 @@ import { DailyRewardModalComponent } from '../../shared/modals/daily-reward-moda
 import { QuestsModalComponent } from '../../shared/modals/quests-modal.component';
 import { SeasonPassModalComponent } from '../../shared/modals/season-pass-modal.component';
 import { SettingsModalComponent } from '../../shared/modals/settings-modal.component';
+import { FxTargetDirective } from '../../shared/currency-fx.component';
+import { GameIconComponent } from '../../shared/game-icon.component';
+import { CurrencyFxService } from '../../core/services/currency-fx.service';
+import { LevelBarComponent } from '../../shared/level-bar.component';
 
 /**
  * Game-style lobby HUD: profile top-left, coins + menu top-right, side buttons,
@@ -22,7 +28,7 @@ import { SettingsModalComponent } from '../../shared/modals/settings-modal.compo
 @Component({
   selector: 'app-lobby',
   standalone: true,
-  imports: [EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent],
+  imports: [LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent],
   templateUrl: './lobby.component.html',
   styleUrl: './lobby.component.scss',
 })
@@ -30,6 +36,7 @@ export class LobbyComponent implements OnInit {
   readonly friends = inject(FriendsService);
   private router = inject(Router);
   readonly auth = inject(AuthService);
+  readonly fx = inject(CurrencyFxService);
   readonly games = GAMES;
   readonly tier = tierStyle;
   readonly menuOpen = signal(false);
@@ -38,6 +45,9 @@ export class LobbyComponent implements OnInit {
   readonly modal = signal<'daily' | 'quests' | 'season' | 'settings' | null>(null);
 
   readonly daily = inject(DailyChallengeService);
+  private live = inject(LiveService);
+  /** Günün Oyunu card hides when the panel closes it or the day's game. */
+  readonly dailyOpen = computed(() => this.live.isModeOpen('dailyChallenge') && (!this.daily.state()?.game || this.live.isGameOpen(this.daily.state()!.game)));
   readonly dailyGame = computed(() => gameInfo(this.daily.state()?.game));
   /** Under the Günün Oyunu button: today's game, my rank, or a reward waiting. */
   readonly dailyHint = computed(() => {
@@ -77,7 +87,7 @@ export class LobbyComponent implements OnInit {
   }
 
   private calcHeroSize(): number {
-    return Math.round(Math.min(220, Math.max(110, window.innerHeight * 0.21)));
+    return Math.round(Math.min(250, Math.max(120, window.innerHeight * 0.25)));
   }
 
   go(path: string, query?: Record<string, string>): void {

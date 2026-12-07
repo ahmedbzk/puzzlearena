@@ -1,3 +1,6 @@
+import { Throttle } from '@nestjs/throttler';
+import { LIMIT } from '../common/throttle';
+import { LIVE } from '../live/live-config';
 import {
   BadRequestException,
   Controller,
@@ -10,6 +13,7 @@ import {
   Param,
   Post,
   Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
@@ -21,10 +25,7 @@ import { tierFor } from '../users/progression';
 import { UsersService } from '../users/users.service';
 import {
   PASS_TIERS,
-  PREMIUM_PRICE,
-  SEASON_END_COINS,
   Track,
-  XP_PER_TIER,
   describeReward,
   rewardFor,
   seasonName,
@@ -70,7 +71,7 @@ export class SeasonsService implements OnApplicationBootstrap, OnModuleDestroy {
       }),
     ]);
     const xp = progress?.xp ?? 0;
-    const tier = Math.min(PASS_TIERS, Math.floor(xp / XP_PER_TIER));
+    const tier = Math.min(PASS_TIERS, Math.floor(xp / LIVE.economy.passXpPerTier));
     const claimed = new Set(claims.map((c) => `${c.tier}:${c.track}`));
     return {
       key,
@@ -79,9 +80,9 @@ export class SeasonsService implements OnApplicationBootstrap, OnModuleDestroy {
       xp,
       tier,
       maxTier: PASS_TIERS,
-      xpPerTier: XP_PER_TIER,
+      xpPerTier: LIVE.economy.passXpPerTier,
       premium: progress?.premium ?? false,
-      premiumPrice: PREMIUM_PRICE,
+      premiumPrice: LIVE.economy.passPremiumPrice,
       tiers: Array.from({ length: PASS_TIERS }, (_, i) => {
         const t = i + 1;
         return {
@@ -110,6 +111,7 @@ export class SeasonsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   async buyPremium(userId: number) {
+    if (!LIVE.flags.market) throw new ServiceUnavailableException('Market şu an kapalı.');
     const seasonKey = currentSeasonKey();
     const already = 'Premium sezon biletin zaten açık.';
     await this.prisma.$transaction(async (tx) => {
@@ -125,7 +127,7 @@ export class SeasonsService implements OnApplicationBootstrap, OnModuleDestroy {
       });
       if (flipped.count === 0) throw new BadRequestException(already);
       // Throws 400 "Yeterli altının yok." and rolls everything back.
-      await applyCoins(tx, userId, -PREMIUM_PRICE, 'season_pass', seasonKey, `${seasonName(seasonKey)} premium bilet`);
+      await applyCoins(tx, userId, -LIVE.economy.passPremiumPrice, 'season_pass', seasonKey, `${seasonName(seasonKey)} premium bilet`);
     });
     return this.withProfile(userId);
   }
@@ -220,7 +222,7 @@ export class SeasonsService implements OnApplicationBootstrap, OnModuleDestroy {
           // Fresh read inside the transaction, so a match finishing right now isn't overwritten.
           const r = await tx.userRating.findUniqueOrThrow({ where: { userId_gameType: { userId, gameType } } });
           const tier = tierFor(r.rating).tier;
-          const rewardCoins = active.has(id) ? (SEASON_END_COINS[tier] ?? 0) : 0;
+          const rewardCoins = active.has(id) ? (LIVE.economy.seasonEndCoins[tier] ?? 0) : 0;
           const reset = softResetRating(r.rating);
           // Primary key (user, season, game) makes a second run fail here and roll back.
           await tx.seasonResult.create({
@@ -253,11 +255,13 @@ export class SeasonsController {
     return this.seasons.current(user.id);
   }
 
+  @Throttle(LIMIT.spend)
   @Post('premium')
   premium(@CurrentUser() user: AuthUser) {
     return this.seasons.buyPremium(user.id);
   }
 
+  @Throttle(LIMIT.claim)
   @Post('claim/:tier')
   claim(@CurrentUser() user: AuthUser, @Param('tier') tier: string, @Query('track') track?: string) {
     if (track !== undefined && track !== 'free' && track !== 'premium') throw new BadRequestException('Geçersiz ödül yolu.');

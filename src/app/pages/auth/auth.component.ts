@@ -5,11 +5,12 @@ import { Router } from '@angular/router';
 import { errorMessage } from '../../core/api/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 @Component({
   selector: 'app-auth',
   standalone: true,
-  imports: [FormsModule, TranslatePipe, FaceComponent],
+  imports: [GameIconComponent, FormsModule, TranslatePipe, FaceComponent],
   templateUrl: './auth.component.html',
   styleUrl: './auth.component.scss',
 })

@@ -17,7 +17,7 @@ export class LeaderboardService {
       JOIN matches m ON m.id = mp.match_id
       JOIN users u ON u.id = mp.user_id
       WHERE m.game_type = ${game} AND m.mode = ${mode} AND mp.finish_time_ms IS NOT NULL
-        AND m.kind NOT IN ('rush', 'royale')
+        AND m.kind NOT IN ('rush', 'royale') AND mp.practice = 0 AND m.variant = 'classic'
       GROUP BY u.id, u.username, u.avatar
       ORDER BY bestMs ASC
       LIMIT ${limit}

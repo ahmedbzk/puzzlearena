@@ -5,22 +5,35 @@ import { SoundService } from '../../core/services/sound.service';
 import { I18nService, TranslateOrPipe, TranslatePipe } from '../../core/i18n/i18n.service';
 import { forkJoin } from 'rxjs';
 import { MODAL_STYLES } from './modal.styles';
+import { GameIconComponent } from '../game-icon.component';
+import { IconsPipe } from '../icons.pipe';
+
+const QUEST_ICONS: Record<string, string> = {
+  '🏁': 'energy', // finish matches
+  '🥇': 'trophy', // win
+  '🏅': 'art/emotes/party', // podium
+  '🏆': 'shieldlevel', // ranked
+  '👑': 'crown', // ranked wins
+  '🧩': 'jigsaw', // pieces
+  '🧠': 'bulb', // no help
+  '🎮': 'sudoku', // different games
+};
 
 /** Daily / weekly / monthly quests in one panel; the tab decides which board is shown. */
 @Component({
   selector: 'app-quests-modal',
   standalone: true,
-  imports: [TranslatePipe, TranslateOrPipe],
+  imports: [GameIconComponent, TranslatePipe, TranslateOrPipe, IconsPipe],
   template: `
     <div class="backdrop" (click)="closed.emit()">
       <div class="panel-box" style="--w: 640px" (click)="$event.stopPropagation()">
-        <button class="close" (click)="closed.emit()">✕</button>
-        <h2 class="title">📜 {{ 'quests.title' | t }}</h2>
+        <button class="close" (click)="closed.emit()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
+        <h2 class="title"><app-icon name="scroll" /> {{ 'quests.title' | t }}</h2>
 
         <nav class="tabs">
           @for (t of tabs; track t.id) {
             <button [class.active]="period() === t.id" (click)="select(t.id)">
-              {{ t.icon }} {{ 'quests.' + t.id | t }}
+              <app-icon [name]="t.icon" /> {{ 'quests.' + t.id | t }}
               @if (ready && ready[t.id]) {
                 <span class="dot">{{ ready[t.id] }}</span>
               }
@@ -33,11 +46,11 @@ import { MODAL_STYLES } from './modal.styles';
           <div class="list" [class.stale]="refreshing()">
             @for (q of b.quests; track q.id) {
               <div class="quest" [class.done]="q.claimed" [class.ready]="q.completed && !q.claimed">
-                <span class="q-icon">{{ q.icon }}</span>
+                <span class="q-icon"><app-icon [name]="questIcon(q.icon)" /></span>
                 <div class="q-body">
                   <strong>{{ 'quest.' + q.id + '.title' | tOr: q.title : { n: q.target } }}</strong>
                   <div class="bar"><div [style.width.%]="(q.progress / q.target) * 100"></div></div>
-                  <small>{{ q.progress }} / {{ q.target }} · {{ 'quests.reward' | t }}: 🪙 {{ q.coins }} · ⭐ {{ q.xp }} XP</small>
+                  <small>{{ q.progress }} / {{ q.target }} · {{ 'quests.reward' | t }}: <app-icon name="coin" /> {{ q.coins }} · <app-icon name="shieldlevel" /> {{ q.xp }} XP</small>
                 </div>
                 @if (q.claimed) {
                   <span class="state">{{ 'quests.claimed' | t }}</span>
@@ -59,7 +72,7 @@ import { MODAL_STYLES } from './modal.styles';
           </div>
         }
         @if (flash(); as f) {
-          <div class="flash">{{ f }}</div>
+          <div class="flash" [innerHTML]="f | icons"></div>
         }
         @if (error(); as e) {
           <p class="error">{{ e }}</p>
@@ -163,10 +176,14 @@ export class QuestsModalComponent implements OnInit, OnDestroy {
 
   /** label/text are i18n keys. */
   readonly tabs: { id: QuestPeriod; label: string; icon: string; text: string }[] = [
-    { id: 'daily', label: 'quests.daily', icon: '☀️', text: 'quests.dailyText' },
-    { id: 'weekly', label: 'quests.weekly', icon: '📅', text: 'quests.weeklyText' },
-    { id: 'monthly', label: 'quests.monthly', icon: '🏆', text: 'quests.monthlyText' },
+    { id: 'daily', label: 'quests.daily', icon: 'calendar', text: 'quests.dailyText' },
+    { id: 'weekly', label: 'quests.weekly', icon: 'scroll', text: 'quests.weeklyText' },
+    { id: 'monthly', label: 'quests.monthly', icon: 'trophy', text: 'quests.monthlyText' },
   ];
+  /** The server sends an emoji per quest; show the matching drawn icon. */
+  questIcon(emoji: string): string {
+    return QUEST_ICONS[emoji] ?? 'jigsaw';
+  }
   readonly period = signal<QuestPeriod>('daily');
   /** One board per tab, loaded together when the panel opens. */
   private boards = signal<Partial<Record<QuestPeriod, QuestBoard>>>({});

@@ -211,6 +211,18 @@ Hepsi sunucuda, `~/puzzlearena` klasöründe çalıştırılır (`cd ~/puzzleare
 
 > ⚠️ `docker compose down -v` komutundaki **`-v` veritabanını siler.** Kullanma.
 
+### Gece yedeği (bir kez kur)
+
+Veritabanı her gece 03:30'da `~/backups` klasörüne yedeklenir, son 14 gün saklanır:
+
+```bash
+chmod +x ~/puzzlearena/deploy/backup.sh && mkdir -p ~/backups
+(crontab -l 2>/dev/null; echo "30 3 * * * $HOME/puzzlearena/deploy/backup.sh >> $HOME/backups/backup.log 2>&1") | crontab -
+~/puzzlearena/deploy/backup.sh   # hemen bir tane al, çalıştığını gör
+```
+
+Geri yüklemek için komut `deploy/backup.sh` dosyasının başında yazıyor.
+
 ### phpMyAdmin (veritabanını görmek)
 
 phpMyAdmin güvenlik için internete kapalı. Bilgisayarından **tünel** açarak girersin. PowerShell'de:

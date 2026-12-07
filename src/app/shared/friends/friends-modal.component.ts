@@ -3,18 +3,19 @@ import { FriendsService } from '../../core/services/friends.service';
 import { AvatarComponent } from '../avatar.component';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { MODAL_STYLES } from '../modals/modal.styles';
+import { GameIconComponent } from '../game-icon.component';
 
 /** Friends window: list (online first), requests, and adding by username. */
 @Component({
   selector: 'app-friends-modal',
   standalone: true,
-  imports: [AvatarComponent, TranslatePipe],
+  imports: [GameIconComponent, AvatarComponent, TranslatePipe],
   template: `
     @if (fs.open()) {
       <div class="backdrop" (click)="fs.open.set(false)">
         <div class="panel-box" style="--w: 520px" (click)="$event.stopPropagation()">
-          <button class="close" (click)="fs.open.set(false)">✕</button>
-          <h2 class="title">👥 {{ 'social.friends' | t }}</h2>
+          <button class="close" (click)="fs.open.set(false)" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
+          <h2 class="title"><app-icon name="friends" /> {{ 'social.friends' | t }}</h2>
           <p class="subtitle">{{ 'social.subtitle' | t }}</p>
 
           <div class="tabs">

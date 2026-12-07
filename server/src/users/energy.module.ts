@@ -1,9 +1,14 @@
+import { Throttle } from '@nestjs/throttler';
+import { LIMIT } from '../common/throttle';
 import { BadRequestException, Body, Controller, Get, Injectable, Module, Post, UseGuards } from '@nestjs/common';
 import { IsIn } from 'class-validator';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { applyCoins } from './coin-ledger';
-import { ENERGY_HARD_CAP, ENERGY_OFFERS, EnergyOfferId, addEnergy, energyView, settleEnergy } from './energy';
+import { ENERGY_OFFERS, EnergyOfferId, addEnergy, energyOffers, energyView, settleEnergy } from './energy';
+import { LIVE } from '../live/live-config';
+import { lockUser } from './lock';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { applyGems } from './gem-ledger';
 import { UsersService } from './users.service';
 
@@ -25,12 +30,14 @@ export class EnergyService {
   }
 
   async buy(userId: number, offerId: EnergyOfferId) {
-    const offer = ENERGY_OFFERS[offerId];
+    if (!LIVE.flags.market) throw new ServiceUnavailableException('Market şu an kapalı.');
+    const offer = energyOffers()[offerId];
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId);
       const u = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { energy: true, energyAt: true, energyDay: true } });
       const current = settleEnergy({ energy: u.energy, at: u.energyAt, day: u.energyDay }, now);
-      if (current.energy + offer.energy > ENERGY_HARD_CAP) throw new BadRequestException('Bu kadar enerji biriktiremezsin.');
+      if (current.energy + offer.energy > LIVE.economy.energyHardCap) throw new BadRequestException('Bu kadar enerji biriktiremezsin.');
       // The ledgers refuse to go below zero, so this fails cleanly without enough gold/gems.
       const note = `+${offer.energy} enerji`;
       if (offer.coins) await applyCoins(tx, userId, -offer.coins, 'energy_purchase', offerId, note);
@@ -52,6 +59,7 @@ export class EnergyController {
     return this.energy.get(user.id);
   }
 
+  @Throttle(LIMIT.spend)
   @Post('buy')
   buy(@CurrentUser() user: AuthUser, @Body() dto: BuyEnergyDto) {
     return this.energy.buy(user.id, dto.offer);

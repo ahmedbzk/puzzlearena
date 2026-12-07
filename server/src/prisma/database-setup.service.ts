@@ -21,8 +21,14 @@ export class DatabaseSetupService implements OnApplicationBootstrap {
   }
 
   private async syncCatalog() {
+    // Items edited or created in the admin panel (managed = 'admin') belong to the panel:
+    // the code catalogue never overwrites or hides them.
+    const adminIds = new Set(
+      (await this.prisma.item.findMany({ where: { managed: 'admin' }, select: { id: true } })).map((i) => i.id),
+    );
+    const fromCode = CATALOG.map((item, i) => ({ item, i })).filter(({ item }) => !adminIds.has(item.id));
     await this.prisma.$transaction(
-      CATALOG.map((item, i) =>
+      fromCode.map(({ item, i }) =>
         this.prisma.item.upsert({
           where: { id: item.id },
           create: { ...item, gemPrice: item.gemPrice ?? null, sortOrder: i },
@@ -32,10 +38,10 @@ export class DatabaseSetupService implements OnApplicationBootstrap {
     );
     // Items removed from the catalogue stay in the DB (owners keep them) but leave the market.
     await this.prisma.item.updateMany({
-      where: { id: { notIn: CATALOG.map((c) => c.id) } },
+      where: { managed: 'code', id: { notIn: CATALOG.map((c) => c.id) } },
       data: { active: false },
     });
-    this.log.log(`Market kataloğu senkronize edildi (${CATALOG.length} ürün).`);
+    this.log.log(`Market kataloğu senkronize edildi (${fromCode.length} ürün koddan, ${adminIds.size} ürün panelden).`);
   }
 
   private async createViews() {

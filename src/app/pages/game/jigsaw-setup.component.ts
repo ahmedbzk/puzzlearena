@@ -11,9 +11,13 @@ import { AuthService } from '../../core/services/auth.service';
 import { GAME_MODES, GameMode, GameSetupService } from '../../core/services/game-setup.service';
 import { randomSeed } from '../../games/jigsaw/core/rng';
 import { BotRace } from '../../core/race/bot-race';
+import { LiveService } from '../../core/live/live.service';
 import { BOT_LEVELS, BotLevel, PLAYER_OPTIONS, PLAY_MODES, PlayMode, SEATS_NOTE, botLevel, isPartyMode, modeCard, pieceOptions } from '../../core/play-modes';
 import { PartyBgComponent } from '../../shared/party-bg';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
+import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
+import { IconsPipe } from '../../shared/icons.pipe';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 export { PLAY_MODES } from '../../core/play-modes';
 export type { PlayMode } from '../../core/play-modes';
@@ -46,11 +50,12 @@ const byId = (...ids: PlayMode[]) => ids.map(modeCard);
 @Component({
   selector: 'app-jigsaw-setup',
   standalone: true,
-  imports: [AvatarComponent, FaceComponent, PartyBgComponent, TranslatePipe],
+  imports: [GameIconComponent, AvatarComponent, FaceComponent, PartyBgComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
   templateUrl: './jigsaw-setup.component.html',
   styleUrls: ['./setup.styles.scss', './jigsaw-setup.component.scss'],
 })
 export class JigsawSetupComponent implements OnInit {
+  readonly live = inject(LiveService);
   private energy = inject(EnergyService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -60,7 +65,11 @@ export class JigsawSetupComponent implements OnInit {
 
   /** Game types, left to right. */
   /** Lobby tabs: local modes first, then the online ones (they open a room). */
-  readonly tabModes = byId('bots', 'rush', 'quick', 'ranked', 'duel', 'royale', 'private');
+  private readonly allTabModes = byId('bots', 'rush', 'quick', 'ranked', 'duel', 'royale', 'private');
+  /** Modes switched off in the admin panel are left out. */
+  get tabModes() {
+    return this.allTabModes.filter((m) => this.live.isModeOpen(m.id));
+  }
   readonly botLevels = BOT_LEVELS;
   /** Difficulty of each bot (index = bot order in the lobby). */
   readonly levels = signal<BotLevel[]>(['normal', 'normal', 'normal']);
@@ -85,7 +94,10 @@ export class JigsawSetupComponent implements OnInit {
     this.levels.set(next);
     this.players.set(this.players() - 1);
   }
-  readonly playModes = byId('bots', 'quick', 'ranked', 'duel', 'royale', 'rush', 'private');
+  private readonly allPlayModes = byId('bots', 'quick', 'ranked', 'duel', 'royale', 'rush', 'private');
+  get playModes() {
+    return this.allPlayModes.filter((m) => this.live.isModeOpen(m.id));
+  }
   readonly step = signal<'modes' | 'options'>('modes');
   readonly pop = signal<Pop>(null);
   readonly playMode = signal<PlayMode>('bots');
@@ -141,12 +153,13 @@ export class JigsawSetupComponent implements OnInit {
     const id = this.selectedPicture();
     return id === 'custom' ? this.setup.customImageUrl() : (this.themes().find((t) => t.id === id)?.preview ?? null);
   });
+  readonly startIcon = computed(() => (this.playMode() === 'daily' ? 'calendar' : this.playMode() === 'rush' ? 'hourglass' : null));
   readonly startLabel = computed(() => {
     switch (this.playMode()) {
       case 'daily':
-        return '📅 ' + translate('hub.start');
+        return translate('hub.start');
       case 'rush':
-        return '⏱️ ' + translate('hub.start');
+        return translate('hub.start');
       default:
         return translate('hub.startRace');
     }
@@ -267,7 +280,7 @@ export class JigsawSetupComponent implements OnInit {
   async start(): Promise<void> {
     if (!this.canStart()) return;
     // No energy left: buy more, or play as practice (no XP/gold).
-    if (!(await this.energy.gate())) return;
+    if (!(await this.energy.gate(this.playMode() === 'bots' ? 'jigsaw' : undefined))) return;
     const mode = this.playMode();
     if (mode === 'bots') {
       this.router.navigate(['/play'], {

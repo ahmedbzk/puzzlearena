@@ -80,6 +80,8 @@ export const SOCIAL: Bundle = {
     'dailyGame.rewardNote': 'Bitiren herkese anında +{n} 🪙. Sıra ödülü ertesi gün buradan alınır.',
     'dailyGame.played': '✓ BUGÜN OYNADIN',
     'dailyGame.start': '▶ BAŞLA',
+    'dailyGame.calculating': 'Dünkü sonuçlar hesaplanıyor…',
+    'dailyGame.calculatingText': 'Geç başlayan denemeler bitince sıralama kesinleşir: ödülün {time} sonra alınabilir.',
     'dailyGame.loadFailed': 'Günün Oyunu yüklenemedi. Sunucu çalışıyor mu?',
     'dailyGame.confirmTitle': 'Hazır mısın?',
     'dailyGame.confirmWarn': 'Tek hakkın var. Geri sayımdan sonra süre başlar ve oyundan çıkarsan bugünkü hakkın yanar.',

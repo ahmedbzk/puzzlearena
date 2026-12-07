@@ -13,6 +13,8 @@ export type PartyMode = 'private' | 'quick' | 'ranked' | 'duel' | 'royale';
 export interface ModeCard {
   id: PlayMode;
   icon: string;
+  /** Drawn icon (src/assets/icons) shown instead of the emoji, when there is one. */
+  art?: string;
   name: string;
   text: string;
   online: boolean;
@@ -21,41 +23,43 @@ export interface ModeCard {
   gradient: string;
   /** Short facts shown as chips on the card. */
   tags: string[];
+  /** Drawn icon for each tag (the tag text's own emoji is dropped). */
+  tagArt: string[];
 }
 
 export const PLAY_MODES: ModeCard[] = (
   [
   {
-    id: 'bots', icon: '🤖', name: 'Botlara Karşı', text: 'Botlara karşı pratik. Çevrimdışı, istediğin resimle.', online: false,
-    color: '#4ade80', gradient: 'linear-gradient(135deg, #16a34a, #0d9488)', tags: ['🖼️ Kendi resmin', '🎯 Pratik'],
+    id: 'bots', icon: '🤖', art: 'bot', name: 'Botlara Karşı', text: 'Botlara karşı pratik. Çevrimdışı, istediğin resimle.', online: false,
+    color: '#4ade80', gradient: 'linear-gradient(135deg, #16a34a, #0d9488)', tags: ['🖼️ Kendi resmin', '🎯 Pratik'], tagArt: ['jigsaw', 'bulb'],
   },
   {
-    id: 'quick', icon: '⚡', name: 'Hızlı Maç', text: 'Online yarış. Kimse gelmezse botlar katılır, beklemek yok.', online: true,
-    color: '#22d3ee', gradient: 'linear-gradient(135deg, #0891b2, #2563eb 60%, #4f46e5)', tags: ['👥 2-4 oyuncu', '⚡ Anında eşleşme'],
+    id: 'quick', icon: '⚡', art: 'energy', name: 'Hızlı Maç', text: 'Online yarış. Kimse gelmezse botlar katılır, beklemek yok.', online: true,
+    color: '#22d3ee', gradient: 'linear-gradient(135deg, #0891b2, #2563eb 60%, #4f46e5)', tags: ['👥 2-4 oyuncu', '⚡ Anında eşleşme'], tagArt: ['friends', 'energy'],
   },
   {
-    id: 'ranked', icon: '🏆', name: 'Dereceli', text: 'Sadece gerçek oyuncular. Puzzle lig puanın değişir.', online: true,
-    color: '#fbbf24', gradient: 'linear-gradient(135deg, #f59e0b, #b45309 55%, #7c2d12)', tags: ['👥 2-4 oyuncu', '📈 Lig puanı'],
+    id: 'ranked', icon: '🏆', art: 'trophy', name: 'Dereceli', text: 'Sadece gerçek oyuncular. Puzzle lig puanın değişir.', online: true,
+    color: '#fbbf24', gradient: 'linear-gradient(135deg, #f59e0b, #b45309 55%, #7c2d12)', tags: ['👥 2-4 oyuncu', '📈 Lig puanı'], tagArt: ['friends', 'shieldlevel'],
   },
   {
-    id: 'duel', icon: '⚔️', name: 'Düello', text: '1v1 sabotajlı yarış: enerji topla, rakibine saldır.', online: true,
-    color: '#fb7185', gradient: 'linear-gradient(135deg, #e11d48, #7e22ce)', tags: ['⚔️ 1v1', '🌪️ Sabotaj'],
+    id: 'duel', icon: '⚔️', art: 'swords', name: 'Düello', text: '1v1 sabotajlı yarış: enerji topla, rakibine saldır.', online: true,
+    color: '#fb7185', gradient: 'linear-gradient(135deg, #e11d48, #7e22ce)', tags: ['⚔️ 1v1', '🌪️ Sabotaj'], tagArt: ['swords', 'art/emotes/fire'],
   },
   {
-    id: 'royale', icon: '👑', name: 'Eleme', text: '8 kişiye kadar. Her turda en yavaşlar elenir.', online: true,
-    color: '#a78bfa', gradient: 'linear-gradient(135deg, #7c3aed, #4338ca)', tags: ['👥 4-8 oyuncu', '🔁 6 tur'],
+    id: 'royale', icon: '👑', art: 'crown', name: 'Eleme', text: '8 kişiye kadar. Her turda en yavaşlar elenir.', online: true,
+    color: '#a78bfa', gradient: 'linear-gradient(135deg, #7c3aed, #4338ca)', tags: ['👥 4-8 oyuncu', '🔁 6 tur'], tagArt: ['friends', 'hourglass'],
   },
   {
-    id: 'private', icon: '🔑', name: 'Özel Oda', text: 'Sadece arkadaşların ve botlar. Kuralları sen seç.', online: true,
-    color: '#f472b6', gradient: 'linear-gradient(135deg, #db2777, #9333ea)', tags: ['🔑 Kodla katıl', '⚙️ Senin kuralların'],
+    id: 'private', icon: '🔑', art: 'key', name: 'Özel Oda', text: 'Sadece arkadaşların ve botlar. Kuralları sen seç.', online: true,
+    color: '#f472b6', gradient: 'linear-gradient(135deg, #db2777, #9333ea)', tags: ['🔑 Kodla katıl', '⚙️ Senin kuralların'], tagArt: ['key', 'gear'],
   },
   {
-    id: 'daily', icon: '📅', name: 'Günün Bulmacası', text: 'Herkese aynı bulmaca. Günlük sıralamaya gir.', online: true,
-    color: '#34d399', gradient: 'linear-gradient(135deg, #059669, #0e7490)', tags: ['🌍 Herkes aynı', '📊 Günlük sıra'],
+    id: 'daily', icon: '📅', art: 'calendar', name: 'Günün Bulmacası', text: 'Herkese aynı bulmaca. Günlük sıralamaya gir.', online: true,
+    color: '#34d399', gradient: 'linear-gradient(135deg, #059669, #0e7490)', tags: ['🌍 Herkes aynı', '📊 Günlük sıra'], tagArt: ['flag-world', 'trophy'],
   },
   {
-    id: 'rush', icon: '⏱️', name: 'Hız Modu', text: '3 dakikada art arda olabildiğince çok bulmaca çöz.', online: true,
-    color: '#fb923c', gradient: 'linear-gradient(135deg, #ea580c, #be123c)', tags: ['⏱️ 3 dakika', '🔥 Rekor'],
+    id: 'rush', icon: '⏱️', art: 'hourglass', name: 'Hız Modu', text: '3 dakikada art arda olabildiğince çok bulmaca çöz.', online: true,
+    color: '#fb923c', gradient: 'linear-gradient(135deg, #ea580c, #be123c)', tags: ['⏱️ 3 dakika', '🔥 Rekor'], tagArt: ['hourglass', 'art/emotes/fire'],
   },
   ] as ModeCard[]
 ).map((m) =>

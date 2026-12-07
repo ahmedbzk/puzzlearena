@@ -417,7 +417,7 @@ export function faceSvg(value: string | null | undefined): string | null {
 
 /** For plain text (toasts, share text): emoji as is, animated avatars dropped. */
 export function avatarText(value: string | null | undefined): string {
-  return value && !value.startsWith(FACE_PREFIX) ? value : '';
+  return value && !value.startsWith(FACE_PREFIX) && !value.startsWith('art:') ? value : '';
 }
 
 export const ALL_FACES = FACES;

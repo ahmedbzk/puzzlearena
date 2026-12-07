@@ -34,6 +34,8 @@ import { NavbarComponent } from './navbar.component';
         position: relative;
         z-index: 1;
       }
+      /* Above the page: the settings pop-up opens from the bar and must cover the page. */
+      app-navbar { z-index: 2; }
       .page {
         flex: 1;
         min-height: 0;

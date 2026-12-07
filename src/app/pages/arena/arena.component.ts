@@ -7,7 +7,7 @@ import { avatarText } from '../../shared/faces/faces';
 import { FaceComponent } from '../../shared/faces/face.component';
 import { HudCornerComponent } from '../../shared/hud-corner.component';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
 import { ApiService, GameId, Variant } from '../../core/api/api.service';
 import {
   ArenaClient,
@@ -37,10 +37,13 @@ import { Spectator } from './spectator';
 import { MatchExitComponent } from '../../shared/match-exit.component';
 import { BOT_LEVELS, BotLevel, PARTY_MODES, PLAYER_OPTIONS, PlayMode, SEATS_NOTE, botLevel, isPartyMode, modeCard, pieceOptions } from '../../core/play-modes';
 import { PartyBgComponent } from '../../shared/party-bg';
+import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 type LobbyPop = 'mode' | 'pieces' | 'rules' | 'picture' | 'invite' | null;
 import { JigsawEngine } from '../../games/jigsaw/render/jigsaw-engine';
 import { EmoteBarComponent } from '../../shared/emote-bar.component';
+import { IconsPipe } from '../../shared/icons.pipe';
 import { CurtainService } from '../../shared/curtain/curtain.service';
 
 type Screen = 'connecting' | 'queue' | 'lobby' | 'loading' | 'countdown' | 'playing' | 'waiting' | 'between' | 'out' | 'result' | 'error';
@@ -55,6 +58,7 @@ export const KIND_INFO: Record<ArenaKind, { name: string; icon: string }> = {
   daily: { name: 'Günün Bulmacası', icon: '📅' },
   rush: { name: 'Hız Modu', icon: '⏱️' },
 };
+const KIND_ART: Record<string, string> = { quick: 'energy', ranked: 'trophy', duel: 'swords', royale: 'crown', private: 'key', daily: 'calendar', rush: 'hourglass' };
 for (const [id, info] of Object.entries(KIND_INFO)) localized(info, { name: `arena.kind.${id}` });
 
 const ATTACK_INFO: Record<AttackKind, { name: string; icon: string; hint: string }> = {
@@ -65,6 +69,10 @@ const ATTACK_INFO: Record<AttackKind, { name: string; icon: string; hint: string
 for (const [id, info] of Object.entries(ATTACK_INFO)) localized(info, { name: `arena.attack.${id}.name`, hint: `arena.attack.${id}.hint` });
 const ATTACK_COST = 6;
 const ACTIONS_KEY = 'pa.arena.actions';
+/** Modes where rivals' boards open only once your own puzzle is done (server: room.ts NO_PEEKING). */
+const NO_PEEKING: ReadonlySet<ArenaKind> = new Set<ArenaKind>(['ranked', 'duel', 'royale']);
+/** Server text for a party trying ranked (translated through the server-message table). */
+const RANKED_SOLO = 'Dereceli tek başına oynanır; partiyle oynanamaz.';
 /** Countdown value for the final "go" beat (shown translated). */
 const GO = 'GO';
 
@@ -75,7 +83,7 @@ const GO = 'GO';
 @Component({
   selector: 'app-arena',
   standalone: true,
-  imports: [AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent],
+  imports: [AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe],
   templateUrl: './arena.component.html',
   styleUrls: ['../play/play.component.scss', './arena.component.scss'],
 })
@@ -109,7 +117,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly queue = signal<QueueStatus | null>(null);
   readonly room = signal<RoomView | null>(null);
   readonly round = signal<RoundInfo | null>(null);
-  readonly countdown = signal('3');
+  readonly countdown = signal('5');
   readonly elapsed = signal(0);
   readonly connectedSteps = signal(0);
   readonly totalSteps = signal(1);
@@ -158,6 +166,13 @@ export class ArenaComponent implements OnInit, OnDestroy {
     if (!r || r.settings.party === 'private') return translate(r && r.participants.length < 2 ? 'arena.startBotCaps' : 'arena.startCaps');
     return translate(this.hasBots() ? 'arena.startBotsCaps' : 'arena.findRivalsCaps');
   });
+  /** Drawn icon in front of the host's start button (null: plain "START!"). */
+  readonly hostIcon = computed(() => {
+    const r = this.room();
+    if (!r) return null;
+    if (r.settings.party === 'private') return r.participants.length < 2 ? 'bot' : null;
+    return this.hasBots() ? 'bot' : 'flag-world';
+  });
   // ---- party lobby
   readonly partyTabs = PARTY_MODES.map(modeCard);
   readonly soloTabs = (['bots', 'rush'] as PlayMode[]).map(modeCard);
@@ -166,6 +181,15 @@ export class ArenaComponent implements OnInit, OnDestroy {
   /** Difficulty of the next bot the host adds. */
   readonly newBotLevel = signal<BotLevel>('normal');
   readonly hasBots = computed(() => !!this.room()?.participants.some((p) => p.isBot));
+  /** Ranked is solo only: a lobby with more than one player can't pick it. */
+  readonly rankedLocked = computed(() => (this.room()?.participants.filter((p) => !p.isBot && !p.left).length ?? 0) > 1);
+  readonly rankedSoloText = RANKED_SOLO;
+  /** Competitive modes: rivals' boards can be watched only once you are done yourself. */
+  readonly canWatchRivals = computed(() => {
+    const me = this.me();
+    if (!NO_PEEKING.has(this.kind()) || !me) return true;
+    return me.finishedAt !== null || me.knockedOut !== null || me.left || this.screen() === 'result';
+  });
   readonly canAddBot = computed(() => {
     const r = this.room();
     return !!r && this.isHost() && r.settings.party !== 'ranked' && r.participants.length < r.settings.maxPlayers;
@@ -225,8 +249,13 @@ export class ArenaComponent implements OnInit, OnDestroy {
   /** Own moves not yet sent to the server (for whoever watches us). */
   private outbox: (string | number)[][] = [];
   private lastFlush = 0;
+  /** Every link of the current puzzle, resent after a reconnect (the server ignores repeats). */
+  private sentLinks: [number, number][] = [];
+  /** Server time when this screen first saw the match running (to find its result after a lost connection). */
+  private matchSeenAt: number | null = null;
 
   readonly kindInfo = KIND_INFO;
+  readonly kindArt = computed(() => KIND_ART[this.kind()] ?? 'jigsaw');
   readonly attacks = Object.entries(ATTACK_INFO) as [AttackKind, (typeof ATTACK_INFO)[AttackKind]][];
   readonly attackCost = ATTACK_COST;
   readonly themes = ART_THEMES;
@@ -429,9 +458,101 @@ export class ArenaComponent implements OnInit, OnDestroy {
         break;
       case 'reconnected':
         this.lostConnection.set(false);
-        // Re-bind this new socket to the match on the server.
-        void this.arena.request('arena:resume');
+        void this.onReconnected();
         break;
+    }
+  }
+
+  /**
+   * The socket came back: re-bind it to the match on the server and catch up on what
+   * happened meanwhile (missed rounds, links the server never got, or the match ending).
+   */
+  private async onReconnected(): Promise<void> {
+    const ack = await this.arena.request<ResumeResult>('arena:resume');
+    if (!ack.ok || this.destroyed) return;
+    const screen = this.screen();
+    if (screen === 'result' || screen === 'error') return;
+    if (ack.inRoom && ack.room) {
+      const room = ack.room;
+      this.room.set(room);
+      if (room.kind !== this.kind()) this.kind.set(room.kind);
+      if (room.phase === 'lobby') {
+        this.screen.set('lobby');
+        return;
+      }
+      const info = ack.round;
+      const cur = this.round();
+      // A round (royale) or puzzle (rush) started while we were away: build it now.
+      if (info && (!cur || cur.seed !== info.seed || cur.round !== info.round)) {
+        this.stopWatching();
+        await this.startRound(info, true);
+        return;
+      }
+      if (info) this.arena.syncClock(info.serverNow);
+      // Same puzzle: resend our links; the ones the server already has are ignored.
+      for (const [a, b] of this.sentLinks) this.arena.send('play:link', { a, b });
+      const me = room.participants.find((p) => p.isMe);
+      if (me && me.knockedOut !== null && screen !== 'out') {
+        this.onRoundEnd(me.knockedOut, [me.id]);
+      } else if (room.phase === 'between' && screen !== 'between' && screen !== 'out') {
+        this.engine?.setInteractive(false);
+        this.screen.set('between');
+      } else if (me && me.finishedAt !== null && this.kind() !== 'rush' && screen === 'playing') {
+        this.screen.set('waiting');
+      }
+      return;
+    }
+    if (ack.queued || screen === 'queue' || screen === 'lobby' || screen === 'connecting') return;
+    // The match ended while we were offline: its result is in the match history.
+    await this.recoverResult();
+  }
+
+  /** Shows the end screen from the saved match (we missed the live match:end). */
+  private async recoverResult(): Promise<void> {
+    const since = (this.matchSeenAt ?? this.arena.serverNow()) - 30 * 60_000;
+    try {
+      const game = (this.room()?.game ?? 'jigsaw') as GameId;
+      const list = await firstValueFrom(this.api.history(5, game));
+      const mine = list.find((m) => m.kind === this.kind() && new Date(m.startedAt).getTime() >= since);
+      if (!mine) return this.onMatchEnd({ error: 'Maç sonucu kaydedilemedi.', standings: [] });
+      const detail = await firstValueFrom(this.api.match(mine.matchId));
+      if (this.destroyed || this.screen() === 'result') return;
+      const colors = new Map((this.room()?.participants ?? []).map((p) => [p.name, p] as const));
+      const me = detail.players.find((p) => p.isMe);
+      this.onMatchEnd({
+        matchId: detail.id,
+        kind: detail.kind as ArenaKind,
+        standings: detail.players.map((p, i) => ({
+          placement: p.placement,
+          id: p.isMe ? this.myId() : (colors.get(p.name)?.id ?? `x${i}`),
+          userId: p.userId,
+          name: p.name,
+          avatar: p.avatar,
+          color: colors.get(p.name)?.color ?? '#888',
+          isBot: p.isBot,
+          finishedAt: p.finishTimeMs,
+          progress: p.progress,
+          left: false,
+          knockedOut: null,
+          solved: null,
+        })),
+        me: me
+          ? {
+              placement: me.placement,
+              xpGained: me.xpGained,
+              coinsGained: me.coinsGained,
+              ratingChange: me.ratingChange,
+              ratingAfter: (me.ratingBefore ?? 0) + (me.ratingChange ?? 0),
+              tierChanged: null,
+              levelUp: null,
+              personalBest: false,
+              practice: me.xpGained === 0 && me.coinsGained === 0,
+            }
+          : null,
+      });
+      this.auth.refresh();
+    } catch {
+      if (!this.destroyed && this.screen() !== 'result') this.onMatchEnd({ error: 'Maç sonucu kaydedilemedi.', standings: [] });
     }
   }
 
@@ -449,6 +570,10 @@ export class ArenaComponent implements OnInit, OnDestroy {
     this.roundNote.set(null);
     // Moves of the previous puzzle must not land on the new one.
     this.outbox = [];
+    this.sentLinks = [];
+    this.matchSeenAt ??= this.arena.serverNow();
+    // Back in the race (royale's next round): rivals' boards close in competitive modes.
+    if (NO_PEEKING.has(info.kind)) this.stopWatching();
     const token = ++this.engineToken;
     const continuingRush = this.kind() === 'rush' && !!this.engine && !resuming;
     if (!continuingRush) this.screen.set('loading');
@@ -467,7 +592,10 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
     const engine = new JigsawEngine(layout, canvas, {
       onProgress: (connected) => this.zone.run(() => this.connectedSteps.set(connected)),
-      onLink: (a, b) => this.arena.send('play:link', { a, b }),
+      onLink: (a, b) => {
+        this.sentLinks.push([a, b]);
+        this.arena.send('play:link', { a, b });
+      },
       onAction: (a) => this.onAction(a),
       onPickUp: () => {
         this.stats.moves++;
@@ -512,8 +640,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
       this.go();
       return;
     }
-    // At most 4-3-2-1; any extra time stays on the loading screen.
-    const whole = Math.min(4, Math.floor(wait / 1000));
+    // At most 5-4-3-2-1; any extra time stays on the loading screen.
+    const whole = Math.min(5, Math.floor(wait / 1000));
     const lead = wait - whole * 1000;
     const current = () => !this.destroyed && token === this.engineToken;
     for (let n = whole; n >= 1; n--) {
@@ -906,6 +1034,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
     if (p.isMe) return this.stopWatching();
     if (p.left) return;
     if (this.watchId() === p.id) return this.stopWatching();
+    if (!this.canWatchRivals()) return this.showToast(this.srvText('Rakipleri ancak kendi bulmacanı bitirince izleyebilirsin.'));
     this.stopWatching();
     this.watchId.set(p.id);
     this.watchLoading.set(true);

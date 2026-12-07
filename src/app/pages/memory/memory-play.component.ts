@@ -21,6 +21,8 @@ import { MemoryCard, createDeck, deckSize } from '../../games/memory/memory-deck
 import { CurtainService } from '../../shared/curtain/curtain.service';
 import { DailyChallengeService, DailyRunner } from '../../core/services/daily-challenge.service';
 import { DailyResultComponent } from '../../shared/daily-result.component';
+import { IconsPipe } from '../../shared/icons.pipe';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 type Phase = 'countdown' | 'playing' | 'finished';
 type SaveState =
@@ -35,7 +37,7 @@ const GAP = 10;
 @Component({
   selector: 'app-memory-play',
   standalone: true,
-  imports: [MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent],
+  imports: [GameIconComponent, MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, IconsPipe],
   templateUrl: './memory-play.component.html',
   styleUrls: ['../play/play.component.scss', './memory-play.component.scss'],
 })
@@ -55,7 +57,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private destroyed = false;
 
   readonly phase = signal<Phase>('countdown');
-  readonly countdown = signal('3');
+  readonly countdown = signal('5');
   readonly deck = signal<MemoryCard[]>([]);
   readonly open = signal<number[]>([]);
   readonly matched = signal<Set<number>>(new Set());
@@ -179,12 +181,16 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.open().includes(i) || this.matched().has(i);
   }
 
+  /** Every turn's two cards, in order: the Günün Oyunu server replays it to check the board was cleared. */
+  private flipLog: number[][] = [];
+
   flip(card: MemoryCard): void {
     if (this.phase() !== 'playing' || this.paused() || this.locked || this.isUp(card.index)) return;
     const open = [...this.open(), card.index];
     this.open.set(open);
     this.sound.pickUp();
     if (open.length < 2) return;
+    this.flipLog.push([open[0], open[1]]);
 
     this.moves.update((m) => m + 1);
     const [a, b] = open.map((i) => this.deck()[i]);
@@ -228,7 +234,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async playAgain(): Promise<void> {
-    if (!(await this.energy.gate())) return;
+    if (!(await this.energy.gate('memory'))) return;
     const params = this.route.snapshot.queryParams;
     this.router
       .navigateByUrl('/', { skipLocationChange: true })
@@ -242,12 +248,13 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private runCountdown(): void {
     // The match music starts with the countdown (not behind the tutorial or loading).
     this.sound.music('match');
-    const steps = ['3', '2', '1', 'BAŞLA!'];
+    const steps = ['HAZIR', '5', '4', '3', '2', '1', 'BAŞLA!'];
     steps.forEach((label, i) =>
       this.timeouts.push(
         setTimeout(() => {
           this.countdown.set(label);
-          this.sound.countdown(i === steps.length - 1);
+          if (i === 0) this.sound.matchIntro();
+          else this.sound.countdown(i === steps.length - 1);
           if (i === steps.length - 1) this.begin();
         }, i * 800),
       ),
@@ -263,7 +270,11 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
           this.auth.setUser(r.user);
           resolve(r.ticketId);
         },
-        error: () => resolve(undefined),
+        // No ticket (mode closed, offline…): say why; the result will not be saved.
+        error: (err) => {
+          this.showToast(errorMessage(err));
+          resolve(undefined);
+        },
       }),
     );
   }
@@ -306,7 +317,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     const standings = this.refreshRacers(timeMs);
     const placement = standings.findIndex((r) => r.isPlayer) + 1;
     this.phase.set('finished');
-    if (this.daily) this.daily.finish(timeMs, 0, this.moves());
+    if (this.daily) this.daily.finish(timeMs, 0, this.moves(), { flips: this.flipLog });
     else this.submit(standings, timeMs);
     this.timeouts.push(
       setTimeout(() => {
@@ -383,7 +394,8 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Before a player's very first match of this game: a short how-to, then the countdown. */
   private firstTime(game: 'jigsaw' | 'memory' | 'sudoku'): Promise<void> {
     const uid = this.auth.user()?.id;
-    if (!needsTutorial(game, uid)) return Promise.resolve();
+    // Günün Oyunu is timed from BAŞLA, so no tutorial in the middle of it.
+    if (this.daily || !needsTutorial(game, uid)) return Promise.resolve();
     this.tutorialSteps.set(this.daily ? dailyTutorial(TUTORIALS[game]) : TUTORIALS[game]);
     return new Promise((resolve) => {
       this.tutorialEnd = () => {

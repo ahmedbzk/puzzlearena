@@ -19,6 +19,7 @@
     "@nestjs/jwt": "10.2.0",
     "@nestjs/platform-express": "10.4.15",
     "@nestjs/platform-socket.io": "10.4.15",
+    "@nestjs/throttler": "^6.8.0",
     "@nestjs/websockets": "10.4.15",
     "@prisma/client": "5.22.0",
     "bcryptjs": "2.4.3",

@@ -5,10 +5,14 @@ import { BotRace } from '../../core/race/bot-race';
 import { botLook } from '../../core/race/bot-looks';
 import { AuthService } from '../../core/services/auth.service';
 import { EnergyService } from '../../core/services/energy.service';
+import { LiveService } from '../../core/live/live.service';
 import { randomSeed } from '../../games/jigsaw/core/rng';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { PartyBgComponent } from '../../shared/party-bg';
 import { TranslatePipe } from '../../core/i18n/i18n.service';
+import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
+import { IconsPipe } from '../../shared/icons.pipe';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 export interface LobbySize {
   value: number;
@@ -33,7 +37,7 @@ export interface LobbyStart {
 @Component({
   selector: 'app-bot-lobby',
   standalone: true,
-  imports: [AvatarComponent, PartyBgComponent, TranslatePipe],
+  imports: [GameIconComponent, AvatarComponent, PartyBgComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
   template: `
     <div class="party-screen">
       <app-party-bg [accent]="color" [theme]="theme" />
@@ -41,29 +45,29 @@ export interface LobbyStart {
       <div class="party-card compact" [style.--c]="color" [style.--g]="gradient">
         <button class="pc-back" (click)="exit()" [title]="'hub.backToGames' | t">‹</button>
         <div class="mode-strip" style="border-radius: 26px 26px 0 0">
-          <span class="ms-big">{{ icon }}</span>
-          <span><strong>{{ gameName }}</strong><span class="txt">{{ 'hub.botsStrip' | t }}</span></span>
+          <span class="ms-big"><app-icon [name]="icon" /></span>
+          <span><strong>{{ gameName }}</strong><span class="txt"><app-icon name="bot" /> {{ 'hub.botsStrip' | t | noEmoji }}</span></span>
         </div>
 
         <header class="pc-head">
           <div class="pc-title">
             <h2>{{ 'hub.lobbyOf' | t: { name: auth.user()?.username ?? '' } }}</h2>
-            <span class="code-pill local">{{ 'hub.offlineLobby' | t }}</span>
+            <span class="code-pill local"><app-icon name="bot" /> {{ 'hub.offlineLobby' | t | noEmoji }}</span>
           </div>
         </header>
 
         <div class="lb2">
           <section class="lb2-panel">
-            <h3 class="lb2-title">{{ 'hub.players' | t }} <small>{{ rivals() + 1 }}/4</small></h3>
+            <h3 class="lb2-title"><app-icon name="friends" /> {{ 'hub.players' | t | noEmoji }} <small>{{ rivals() + 1 }}/4</small></h3>
             <div class="pl-row me" style="--c: #7c5cff">
               <app-avatar [emoji]="auth.user()?.avatar" [frame]="auth.user()?.frame?.value" [size]="46" />
-              <span class="pl-info"><b>{{ 'hub.you' | t: { name: auth.user()?.username ?? '' } }}</b><small>{{ 'hub.level' | t: { n: auth.user()?.level ?? '' } }}</small></span>
+              <span class="pl-info"><b>{{ 'hub.you' | t: { name: auth.user()?.username ?? '' } }}</b><small><span class="itx" [innerHTML]="'hub.level' | t: { n: auth.user()?.level ?? '' }  | icons"></span></small></span>
               <span class="pl-ready">{{ 'hub.ready' | t }}</span>
             </div>
             @for (b of bots(); track b.id; let i = $index) {
               <div class="pl-row" [style.--c]="b.color" [style.animation-delay.ms]="(i + 1) * 50">
                 <app-avatar [emoji]="b.avatar" [frame]="look(b.name).frame" [size]="46" />
-                <span class="pl-info"><b>{{ b.name }}</b><small>🤖 Bot</small></span>
+                <span class="pl-info"><b>{{ b.name }}</b><small><app-icon name="bot" /> Bot</small></span>
                 <select class="lvl-select" [style.--lc]="levelInfo(levels()[i]).color" [value]="levels()[i]" (change)="setLevel(i, $any($event.target).value)" [title]="'hub.botLevel' | t">
                   @for (l of botLevels; track l.id) {
                     <option [value]="l.id" [selected]="l.id === (levels()[i])">{{ l.icon }} {{ l.name }}</option>
@@ -76,7 +80,7 @@ export interface LobbyStart {
             }
             @if (rivals() < 3) {
               <div class="pl-add">
-                <span class="pl-add-label">{{ 'hub.addBot' | t }}</span>
+                <span class="pl-add-label"><app-icon name="bot" /> {{ 'hub.addBot' | t | noEmoji }}</span>
                 <select class="lvl-select" [style.--lc]="levelInfo(newBotLevel()).color" [value]="newBotLevel()" (change)="newBotLevel.set($any($event.target).value)" [title]="'hub.newBotLevel' | t">
                   @for (l of botLevels; track l.id) {
                     <option [value]="l.id" [selected]="l.id === (newBotLevel())">{{ l.icon }} {{ l.name }}</option>
@@ -89,9 +93,9 @@ export interface LobbyStart {
           </section>
 
           <section class="lb2-panel">
-            <h3 class="lb2-title">{{ 'hub.matchSettings' | t }}</h3>
+            <h3 class="lb2-title"><app-icon name="gear" /> {{ 'hub.matchSettings' | t | noEmoji }}</h3>
             <div class="st-row" style="--oc: #f59e0b">
-              <span class="st-ico">{{ sizeIcon }}</span>
+              <span class="st-ico"><app-icon [name]="sizeIcon" /></span>
               <span class="st-label">{{ sizeTitle }}</span>
               <div class="choices">
                 @for (s of sizes; track s.value) {
@@ -102,19 +106,19 @@ export interface LobbyStart {
               </div>
             </div>
             <div class="st-row" style="--oc: #10b981">
-              <span class="st-ico">🎁</span>
+              <span class="st-ico"><app-icon name="gift" /></span>
               <span class="st-label">{{ 'quests.reward' | t }}</span>
-              <span class="st-fixed">{{ 'hub.rewardFixed' | t }}</span>
+              <span class="st-fixed"><span class="itx" [innerHTML]="'hub.rewardFixed' | t  | icons"></span></span>
             </div>
           </section>
         </div>
 
         <footer class="pc-foot">
           <div class="count-box">
-            <span class="ico">👥</span>
+            <span class="ico"><app-icon name="friends" /></span>
             <span><small>{{ 'hub.playersCaps' | t }}</small><strong><b>{{ rivals() + 1 }}</b> / 4</strong></span>
           </div>
-          <button class="go" (click)="go()">{{ 'hub.startRace' | t }}</button>
+          <button class="go" (click)="go()" [disabled]="closed()">@if (closed()) {<span class="itx">{{ 'live.closed' | t }}</span>} @else {<span class="itx" [innerHTML]="'hub.startRace' | t  | icons"></span>}</button>
           <p class="foot-msg">{{ 'hub.pauseHint' | t }}</p>
         </footer>
       </div>
@@ -128,14 +132,15 @@ export class BotLobbyComponent {
   readonly auth = inject(AuthService);
 
   @Input() gameName = '';
-  @Input() icon = '🎮';
+  /** Drawn icon name (src/assets/icons). */
+  @Input() icon = 'jigsaw';
   @Input() color = '#7c5cff';
   @Input() gradient = 'linear-gradient(135deg, #7c3aed, #4338ca)';
   /** Floating things in the background. */
   @Input() theme: 'jigsaw' | 'sudoku' | 'memory' | 'mix' = 'mix';
   /** Already translated by the parent. */
   @Input() sizeTitle = '';
-  @Input() sizeIcon = '🧩';
+  @Input() sizeIcon = 'jigsaw';
   @Input() rules = '';
   @Input() set sizeOptions(list: LobbySize[]) {
     this.sizes = list;
@@ -144,6 +149,9 @@ export class BotLobbyComponent {
   @Output() start = new EventEmitter<LobbyStart>();
 
   sizes: LobbySize[] = [];
+  private live = inject(LiveService);
+  /** The panel closed this game or bot matches: the lobby can't start. */
+  readonly closed = computed(() => !this.live.isModeOpen('bots') || (this.theme !== 'mix' && !this.live.isGameOpen(this.theme)));
   readonly botLevels = BOT_LEVELS;
   readonly levelInfo = botLevel;
   readonly look = botLook;
@@ -181,7 +189,8 @@ export class BotLobbyComponent {
   }
 
   async go(): Promise<void> {
-    if (!(await this.energy.gate())) return;
+    if (this.closed()) return;
+    if (!(await this.energy.gate(this.theme === 'mix' ? undefined : this.theme))) return;
     this.start.emit({ size: this.size(), rivals: this.rivals(), levels: this.levels().slice(0, this.rivals()), seed: this.seed });
   }
 }

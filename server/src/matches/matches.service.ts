@@ -1,16 +1,20 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { takeEnergy } from '../users/energy-store';
+import { lockUser } from '../users/lock';
 import { PrismaService } from '../prisma/prisma.service';
-import { gameById } from '../users/progression';
+import { UNRANKED_REQUIRED, gameById } from '../users/progression';
 import { MatchRecorder } from './match-recorder.service';
 import { UsersService } from '../users/users.service';
 import { SubmitMatchDto } from './matches.dto';
 
-/** Faster than this per piece is not humanly possible → reject as invalid. */
 /** A started match's ticket is valid this long (the longest puzzles take a while). */
 const TICKET_TTL_MS = 6 * 60 * 60 * 1000;
-const MIN_MS_PER_PIECE = 250;
+/**
+ * Faster than this per piece (jigsaw), empty cell (sudoku) or card (memory) is not humanly
+ * possible, so the result is refused. Kept below the fastest client bots (Usta).
+ */
+const MIN_MS_PER_PIECE: Record<string, number> = { jigsaw: 650, sudoku: 650, memory: 300 };
 /** Jigsaw builds the nearest grid to the requested count (e.g. 100 → 99), so allow some drift. */
 const PIECE_COUNT_TOLERANCE = 0.2;
 /** Clock jitter allowed when checking that two matches of one player don't overlap in time. */
@@ -35,20 +39,39 @@ export class MatchesService {
    * Until then the checks below keep forged results within what a real match
    * could produce (valid mode/size, plausible times, no overlapping matches).
    */
-  /** Starts a bot match: takes one energy and hands out a single-use ticket for the result. */
+  /**
+   * Starts a bot match: takes one energy and hands out a single-use ticket for the result.
+   * The warm-up matches of a game (the UNRANKED_REQUIRED unranked ones that unlock ranked)
+   * cost no energy and still pay XP and gold. Open tickets count too, so starting several
+   * matches at once can't make more than that many free.
+   */
   async start(userId: number, gameType: string) {
     const game = gameById(gameType);
     if (!game?.available) throw new BadRequestException('Bu oyun henüz açılmadı.');
     const ticket = await this.prisma.$transaction(async (tx) => {
-      const rewarded = await takeEnergy(tx, userId, new Date());
+      // One start at a time per player: otherwise parallel starts all see the same energy and warm-up count.
+      await lockUser(tx, userId);
+      const now = new Date();
+      const [played, open] = await Promise.all([
+        tx.matchPlayer.count({ where: { userId, match: { gameType, ranked: false } } }),
+        tx.matchTicket.count({ where: { userId, gameType, usedAt: null, createdAt: { gte: new Date(now.getTime() - TICKET_TTL_MS) } } }),
+      ]);
+      const warmUp = played + open < UNRANKED_REQUIRED;
+      const rewarded = warmUp || (await takeEnergy(tx, userId, now));
       return tx.matchTicket.create({ data: { id: randomUUID(), userId, gameType, rewarded } });
     });
     return { ticketId: ticket.id, rewarded: ticket.rewarded, user: await this.users.publicProfile(userId) };
   }
 
-  /** Uses the ticket of this match (once). No valid ticket: practice. */
-  private async redeem(userId: number, gameType: string, ticketId?: string): Promise<boolean> {
-    if (!ticketId) return false;
+  /**
+   * Uses the ticket of this match (once). A used or expired ticket makes the match practice.
+   * The ticket must be at least as old as the race the client reports, so a result can't
+   * claim more time than really passed since the match started.
+   */
+  private async redeem(userId: number, gameType: string, ticketId: string, raceMs: number): Promise<boolean> {
+    const t0 = await this.prisma.matchTicket.findFirst({ where: { id: ticketId, userId, gameType }, select: { createdAt: true } });
+    if (!t0) throw new BadRequestException('Maç bileti bulunamadı.');
+    if (Date.now() - t0.createdAt.getTime() < raceMs - OVERLAP_SLACK_MS) throw new BadRequestException('Geçersiz süre.');
     const used = await this.prisma.matchTicket.updateMany({
       where: { id: ticketId, userId, gameType, usedAt: null, createdAt: { gte: new Date(Date.now() - TICKET_TTL_MS) } },
       data: { usedAt: new Date() },
@@ -89,7 +112,8 @@ export class MatchesService {
     const finished = me.finishedAt !== null && me.finishedAt !== undefined;
 
     // Standings must be in race order: finishers by time, then the rest by progress.
-    const minFinishMs = dto.pieceCount * MIN_MS_PER_PIECE;
+    if (!dto.ticketId) throw new BadRequestException('Maç bileti bulunamadı.');
+    const minFinishMs = dto.pieceCount * (MIN_MS_PER_PIECE[dto.gameType] ?? 650);
     for (let i = 0; i < dto.standings.length; i++) {
       const s = dto.standings[i];
       const done = s.finishedAt ?? null;
@@ -129,7 +153,7 @@ export class MatchesService {
     // Clamp an obviously wrong client clock to something sensible.
     const safeStart = Math.abs(now.getTime() - startedAt.getTime()) > 6 * 3600_000 ? now : startedAt;
 
-    const rewarded = await this.redeem(userId, dto.gameType, dto.ticketId);
+    const rewarded = await this.redeem(userId, dto.gameType, dto.ticketId, raceMs);
     const { matchId, outcomes } = await this.recorder.record({
       gameType: dto.gameType,
       kind: 'bots',

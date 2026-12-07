@@ -12,11 +12,11 @@ import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
   template: `
     <app-bot-lobby
       [gameName]="'game.sudoku.name' | t"
-      icon="🔢"
+      icon="sudoku"
       color="#38bdf8"
       gradient="linear-gradient(135deg, #0ea5e9, #2563eb 50%, #4f46e5)"
       [sizeTitle]="'hub.difficulty' | t"
-      sizeIcon="🔢"
+      sizeIcon="sudoku"
       [rules]="'hub.sudokuRules' | t"
       theme="sudoku"
       [sizeOptions]="levels()"

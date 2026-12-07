@@ -4,17 +4,19 @@ import { AuthService } from '../../core/services/auth.service';
 import { SoundService } from '../../core/services/sound.service';
 import { I18nService, TranslatePipe } from '../../core/i18n/i18n.service';
 import { MODAL_STYLES } from './modal.styles';
+import { IconsPipe } from '../icons.pipe';
+import { GameIconComponent } from '../game-icon.component';
 
 /** 7-day login reward track with a claim button. */
 @Component({
   selector: 'app-daily-reward-modal',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [GameIconComponent, TranslatePipe, IconsPipe],
   template: `
     <div class="backdrop" (click)="closed.emit()">
       <div class="panel-box" style="--w: 640px" (click)="$event.stopPropagation()">
-        <button class="close" (click)="closed.emit()">✕</button>
-        <h2 class="title">🎁 {{ 'daily.title' | t }}</h2>
+        <button class="close" (click)="closed.emit()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
+        <h2 class="title"><app-icon name="gift" /> {{ 'daily.title' | t }}</h2>
         <p class="subtitle">{{ 'daily.subtitle' | t }}</p>
 
         @if (state(); as s) {
@@ -27,7 +29,7 @@ import { MODAL_STYLES } from './modal.styles';
                 [class.big]="i === s.rewards.length - 1"
               >
                 <small>{{ 'daily.day' | t: { n: i + 1 } }}</small>
-                <span class="coin">{{ i === s.rewards.length - 1 ? '💰' : '🪙' }}</span>
+                <span class="coin"><app-icon [name]="i === s.rewards.length - 1 ? 'chest' : 'coin'" /></span>
                 <strong>{{ coins }}</strong>
                 @if (i < s.dayIndex || (i === s.dayIndex && !s.canClaim)) {
                   <span class="tick">✓</span>
@@ -35,13 +37,13 @@ import { MODAL_STYLES } from './modal.styles';
               </div>
             }
           </div>
-          <p class="streak">🔥 {{ 'daily.streak' | t }}: <b>{{ s.streak }}</b> {{ 'daily.days' | t }}</p>
+          <p class="streak"><app-icon name="art/emotes/fire" /> {{ 'daily.streak' | t }}: <b>{{ s.streak }}</b> {{ 'daily.days' | t }}</p>
 
           @if (claimedCoins(); as c) {
-            <div class="claimed">{{ 'daily.claimed' | t: { n: c } }}</div>
+            <div class="claimed"><span class="itx" [innerHTML]="'daily.claimed' | t: { n: c }  | icons"></span></div>
           } @else if (s.canClaim) {
             <button class="chunky gold claim" (click)="claim()" [disabled]="busy()">
-              {{ busy() ? ('daily.claiming' | t) : '🪙 ' + ('daily.claim' | t: { n: s.todayCoins }) }}
+              @if (busy()) { {{ 'daily.claiming' | t }} } @else {<app-icon name="coin" /> {{ 'daily.claim' | t: { n: s.todayCoins } }}}
             </button>
           } @else {
             <p class="wait">{{ 'daily.wait' | t: { t: countdown() } }}</p>

@@ -1,6 +1,7 @@
-import { BadRequestException, Body, Controller, Get, Injectable, Module, Post, UseGuards } from '@nestjs/common';
+import { closedReason } from '../live/live-config';
+import { BadRequestException, Body, Controller, Get, Injectable, Module, Post, UseGuards, ForbiddenException } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsInt, Max, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { DAY_MS, localDayKey, nextLocalMidnight } from '../common/time';
 import { isUniqueViolation } from '../prisma/prisma-errors';
@@ -8,7 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { applyCoins } from '../users/coin-ledger';
 import { applyGems } from '../users/gem-ledger';
 import { UsersService } from '../users/users.service';
-import { DailyChallengeGame, dailyChallengeFor, rankReward } from './daily-challenge.rules';
+import { createSudoku, deckPairs, isSolvedSudoku, replayMemory } from './board-gen';
+import { DailyChallengeGame, MAX_RUN_MS, claimableAt, dailyChallengeFor, finishDeadline, minTimeMs, rankReward } from './daily-challenge.rules';
 
 export { dailyChallengeFor, rankReward } from './daily-challenge.rules';
 
@@ -18,7 +20,13 @@ export const FINISH_COINS = 30;
 const SUDOKU_PENALTY_MS = 10_000;
 /** The client's own clock may be this much lower than the server's (network delay). */
 const CLOCK_TOLERANCE_MS = 2_000;
-const MAX_RUN_MS = 6 * 3600_000;
+/**
+ * The server clock starts when the board is revealed (start); the client's clock only after
+ * the play screen loaded and counted down (5 s). The client's time is trusted within this gap.
+ */
+const START_ALLOWANCE_MS = 8_000;
+/** The play screen calls start again when its countdown ends: the open run is reused, not restarted. */
+const START_REUSE_MS = 10 * 60_000;
 
 const GAME_LABEL: Record<DailyChallengeGame, string> = { jigsaw: 'Puzzle', sudoku: 'Sudoku', memory: 'Hafıza Kartları' };
 
@@ -41,6 +49,21 @@ export class FinishChallengeDto {
   @Min(0)
   @Max(1_000_000)
   moves: number;
+
+  /** Sudoku: the solved grid (81 digits, row by row). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(81)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(9, { each: true })
+  grid?: number[];
+
+  /** Memory: every turn in order, as the two card positions turned up. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  flips?: number[][];
 }
 
 @Injectable()
@@ -53,19 +76,23 @@ export class DailyChallengeService {
   /** Today's game, the leaderboard, my run and any rewards waiting from earlier days. */
   async state(userId: number, now = new Date()) {
     const challenge = dailyChallengeFor(localDayKey(now));
-    const [mine, total, rows, pending] = await Promise.all([
+    const [mine, total, rows, unclaimed] = await Promise.all([
       this.prisma.dailyChallengeRun.findUnique({ where: { userId_day: { userId, day: challenge.day } } }),
       this.finishedCount(challenge.day),
       this.prisma.dailyChallengeRun.findMany({
         where: { day: challenge.day, timeMs: { not: null } },
-        orderBy: [{ timeMs: 'asc' }, { finishedAt: 'asc' }],
+        orderBy: [{ timeMs: 'asc' }, { finishedAt: 'asc' }, { userId: 'asc' }],
         take: 20,
         include: { user: { select: { username: true, avatar: true } } },
       }),
-      this.pending(userId, challenge.day),
+      this.unclaimed(userId, challenge.day),
     ]);
+    const nowMs = now.getTime();
+    const waiting = unclaimed.filter((r) => claimableAt(r.day) > nowMs);
     return {
       ...challenge,
+      // The board stays secret until the attempt is started (one try a day).
+      seed: mine ? challenge.seed : null,
       nextResetAt: nextLocalMidnight(now).getTime(),
       finishCoins: FINISH_COINS,
       rewards: REWARD_TABLE,
@@ -79,41 +106,71 @@ export class DailyChallengeService {
         timeMs: r.timeMs!,
         mistakes: r.mistakes,
       })),
-      pending,
+      pending: await Promise.all(unclaimed.filter((r) => claimableAt(r.day) <= nowMs).map((r) => this.rewardOf(r))),
+      /** Finished days whose ranks aren't final yet (late runs may still finish): rewards open then. */
+      resultsAt: waiting.length ? Math.max(...waiting.map((r) => claimableAt(r.day))) : null,
     };
   }
 
-  /** The run starts now: one attempt per day, the clock is on the server. */
-  async start(userId: number) {
-    const now = new Date();
+  /**
+   * The run starts now and the board (seed) is revealed: one attempt per day, the clock is on
+   * the server. Calling it again shortly after (the play screen does) returns the same open run.
+   */
+  async start(userId: number, now = new Date()) {
     const challenge = dailyChallengeFor(localDayKey(now));
     try {
       await this.prisma.dailyChallengeRun.create({ data: { userId, day: challenge.day, gameType: challenge.game, startedAt: now } });
     } catch (e) {
-      if (isUniqueViolation(e)) throw new BadRequestException('Bugünkü hakkını kullandın. Yarın yeni bir oyun gelecek!');
-      throw e;
+      if (!isUniqueViolation(e)) throw e;
+      const open = await this.prisma.dailyChallengeRun.findUnique({ where: { userId_day: { userId, day: challenge.day } } });
+      if (open && !open.finishedAt && now.getTime() - open.startedAt.getTime() < START_REUSE_MS) {
+        return { ...challenge, startedAt: open.startedAt.getTime() };
+      }
+      throw new BadRequestException('Bugünkü hakkını kullandın. Yarın yeni bir oyun gelecek!');
     }
     return { ...challenge, startedAt: now.getTime() };
   }
 
-  async finish(userId: number, dto: FinishChallengeDto) {
-    const now = new Date();
+  async finish(userId: number, dto: FinishChallengeDto, now = new Date()) {
     // The open run is the latest unfinished one (a run started at 23:59 may end after midnight).
     const run = await this.prisma.dailyChallengeRun.findFirst({
       where: { userId, finishedAt: null, startedAt: { gte: new Date(now.getTime() - MAX_RUN_MS) } },
       orderBy: { startedAt: 'desc' },
     });
     if (!run) throw new BadRequestException('Açık bir Günün Oyunu denemen yok.');
+    // A run counts for the day it started; that day's ranks become final a little after midnight.
+    if (now.getTime() > finishDeadline(run.day, run.startedAt.getTime())) throw new BadRequestException('Bu denemenin süresi doldu.');
+
+    const challenge = dailyChallengeFor(run.day);
+    const game = run.gameType as DailyChallengeGame;
+    let mistakes = dto.mistakes;
+    let moves = dto.moves;
+    // Proof that the board was really solved (jigsaw: only the time floor below).
+    if (game === 'sudoku') {
+      if (!isSolvedSudoku(createSudoku(challenge.seed, challenge.size).puzzle, dto.grid)) throw new BadRequestException('Çözüm doğrulanamadı.');
+    } else if (game === 'memory') {
+      const replay = replayMemory(deckPairs(challenge.seed, challenge.size), dto.flips);
+      if (!replay) throw new BadRequestException('Çözüm doğrulanamadı.');
+      mistakes = replay.mistakes;
+      moves = replay.turns;
+    }
 
     const elapsed = now.getTime() - run.startedAt.getTime();
-    const penalty = run.gameType === 'sudoku' ? dto.mistakes * SUDOKU_PENALTY_MS : 0;
+    const floor = minTimeMs(game, challenge.size, mistakes);
+    // Nobody solves the board this fast (the server clock even includes the countdown).
+    if (elapsed < floor) throw new BadRequestException('Bu süre gerçekçi değil.');
+    // Sudoku mistakes are self-reported: they can only make the time longer.
+    const penalty = game === 'sudoku' ? mistakes * SUDOKU_PENALTY_MS : 0;
     // The client's time is used when it agrees with the server; it can never be much faster.
-    const timeMs = Math.min(MAX_RUN_MS, Math.round(Math.max(dto.timeMs, elapsed + penalty - CLOCK_TOLERANCE_MS)));
+    const timeMs = Math.min(
+      MAX_RUN_MS,
+      Math.round(Math.max(dto.timeMs, elapsed + penalty - START_ALLOWANCE_MS - CLOCK_TOLERANCE_MS, floor + penalty)),
+    );
 
     const done = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.dailyChallengeRun.updateMany({
         where: { userId, day: run.day, finishedAt: null },
-        data: { finishedAt: now, timeMs, mistakes: dto.mistakes, moves: dto.moves, finishCoins: FINISH_COINS },
+        data: { finishedAt: now, timeMs, mistakes, moves, finishCoins: FINISH_COINS },
       });
       if (updated.count === 0) return false;
       await applyCoins(tx, userId, FINISH_COINS, 'daily_challenge', run.day, `Günün Oyunu · ${GAME_LABEL[run.gameType as DailyChallengeGame] ?? run.gameType} bitirildi`);
@@ -126,13 +183,18 @@ export class DailyChallengeService {
   }
 
   /** Rank rewards of finished days (usually yesterday) that weren't collected yet. */
-  async claim(userId: number) {
-    const today = localDayKey();
-    const runs = await this.prisma.dailyChallengeRun.findMany({
+  async claim(userId: number, now = new Date()) {
+    const today = localDayKey(now);
+    const unclaimed = await this.prisma.dailyChallengeRun.findMany({
       where: { userId, day: { lt: today }, timeMs: { not: null }, claimedAt: null },
       orderBy: { day: 'asc' },
     });
-    if (!runs.length) throw new BadRequestException('Alınacak bir Günün Oyunu ödülün yok.');
+    // Ranks of a day are final only once its last run can no longer finish.
+    const runs = unclaimed.filter((r) => claimableAt(r.day) <= now.getTime());
+    if (!runs.length) {
+      if (unclaimed.length) throw new BadRequestException('Sonuçlar henüz kesinleşmedi. Biraz sonra tekrar dene.');
+      throw new BadRequestException('Alınacak bir Günün Oyunu ödülün yok.');
+    }
     const claimed: PendingReward[] = [];
     for (const run of runs) {
       const reward = await this.rewardOf(run);
@@ -158,13 +220,27 @@ export class DailyChallengeService {
     return this.prisma.dailyChallengeRun.count({ where: { day, timeMs: { not: null } } });
   }
 
-  private async rankOf(day: string, timeMs: number) {
-    return (await this.prisma.dailyChallengeRun.count({ where: { day, timeMs: { lt: timeMs } } })) + 1;
+  /** 1-based rank among the day's finishers; equal times go to whoever finished first. */
+  private async rankOf(run: RankedRun) {
+    const { day, userId } = run;
+    const timeMs = run.timeMs!;
+    const finishedAt = run.finishedAt!;
+    const ahead = await this.prisma.dailyChallengeRun.count({
+      where: {
+        day,
+        OR: [
+          { timeMs: { lt: timeMs } },
+          { timeMs, finishedAt: { lt: finishedAt } },
+          { timeMs, finishedAt, userId: { lt: userId } },
+        ],
+      },
+    });
+    return ahead + 1;
   }
 
-  private async runView(run: { day: string; gameType: string; startedAt: Date; finishedAt: Date | null; timeMs: number | null; mistakes: number; finishCoins: number }) {
+  private async runView(run: RankedRun & { gameType: string; startedAt: Date; mistakes: number; finishCoins: number }) {
     const finished = run.timeMs !== null;
-    const [rank, total] = finished ? await Promise.all([this.rankOf(run.day, run.timeMs!), this.finishedCount(run.day)]) : [null, null];
+    const [rank, total] = finished ? await Promise.all([this.rankOf(run), this.finishedCount(run.day)]) : [null, null];
     return {
       day: run.day,
       game: run.gameType,
@@ -178,18 +254,25 @@ export class DailyChallengeService {
     };
   }
 
-  private async rewardOf(run: { day: string; gameType: string; timeMs: number | null }): Promise<PendingReward> {
-    const [rank, total] = await Promise.all([this.rankOf(run.day, run.timeMs!), this.finishedCount(run.day)]);
+  private async rewardOf(run: RankedRun & { gameType: string }): Promise<PendingReward> {
+    const [rank, total] = await Promise.all([this.rankOf(run), this.finishedCount(run.day)]);
     return { day: run.day, game: run.gameType, timeMs: run.timeMs!, rank, total, ...rankReward(rank, total) };
   }
 
-  private async pending(userId: number, today: string): Promise<PendingReward[]> {
-    const runs = await this.prisma.dailyChallengeRun.findMany({
+  /** Finished runs of the last 30 days whose rank reward wasn't collected yet. */
+  private unclaimed(userId: number, today: string) {
+    return this.prisma.dailyChallengeRun.findMany({
       where: { userId, day: { lt: today, gte: new Date(new Date(`${today}T00:00:00Z`).getTime() - 30 * DAY_MS).toISOString().slice(0, 10) }, timeMs: { not: null }, claimedAt: null },
       orderBy: { day: 'asc' },
     });
-    return Promise.all(runs.map((r) => this.rewardOf(r)));
   }
+}
+
+interface RankedRun {
+  userId: number;
+  day: string;
+  timeMs: number | null;
+  finishedAt: Date | null;
 }
 
 interface PendingReward {
@@ -223,6 +306,9 @@ export class DailyChallengeController {
 
   @Post('start')
   start(@CurrentUser() user: AuthUser) {
+    // Closing today's game (e.g. sudoku) closes its Günün Oyunu too.
+    const why = closedReason(dailyChallengeFor(localDayKey()).game, 'dailyChallenge');
+    if (why) throw new ForbiddenException(why);
     return this.challenge.start(user.id);
   }
 

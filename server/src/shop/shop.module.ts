@@ -1,3 +1,5 @@
+import { Throttle } from '@nestjs/throttler';
+import { LIMIT } from '../common/throttle';
 import {
   BadRequestException,
   Controller,
@@ -10,7 +12,7 @@ import {
   Body,
   UseGuards,
 } from '@nestjs/common';
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { isUniqueViolation } from '../prisma/prisma-errors';
 import { randomUUID } from 'crypto';
 import { AuthGuard, AuthUser, CurrentUser, OptionalAuthGuard } from '../auth/auth.guard';
@@ -19,7 +21,20 @@ import { applyCoins } from '../users/coin-ledger';
 import { applyGems } from '../users/gem-ledger';
 import { UsersService } from '../users/users.service';
 import { SEASON_ONLY_IDS, isFreeItem } from './catalog';
-import { COIN_PACKAGES, GEM_PACKAGES, GOLD_OFFERS } from './coin-packages';
+import { LIVE, PackageDef, discounted, itemDiscountPct, packageBonusPct } from '../live/live-config';
+
+/** A real-money package as the client sees it: extra currency from a running campaign included. */
+function packageView(p: PackageDef) {
+  const campaignPct = packageBonusPct(p.id);
+  const campaignBonus = Math.round(((p.amount + p.bonus) * campaignPct) / 100);
+  return { id: p.id, name: p.name, bonus: p.bonus + campaignBonus, campaignPct, priceCents: p.priceCents, badge: p.badge, image: p.image || null };
+}
+
+const findPackage = (list: PackageDef[], id: string) => list.find((p) => p.id === id && p.active);
+
+function marketOpen(): void {
+  if (!LIVE.flags.market) throw new ServiceUnavailableException('Market şu an kapalı.');
+}
 
 /**
  * Real-money coin purchases.
@@ -40,44 +55,83 @@ export class CoinStoreService {
     return {
       devPurchases: process.env.ALLOW_DEV_PURCHASES === 'true',
       currency: 'USD',
-      packages: COIN_PACKAGES,
-      gemPackages: GEM_PACKAGES,
-      goldOffers: GOLD_OFFERS,
+      packages: LIVE.store.coinPackages.filter((p) => p.active).map((p) => ({ ...packageView(p), coins: p.amount })),
+      gemPackages: LIVE.store.gemPackages.filter((p) => p.active).map((p) => ({ ...packageView(p), gems: p.amount })),
+      goldOffers: LIVE.store.goldOffers.filter((o) => o.active).map((o) => ({ id: o.id, name: o.name, coins: o.coins, gems: o.gems, badge: o.badge, image: o.image || null })),
     };
   }
 
+  /**
+   * The same request sent twice (double tap, network retry) credits once: the client's
+   * request id is the order's externalId, unique per provider. Returns the earlier order.
+   */
+  private async earlierOrder(userId: number, requestId: string | undefined) {
+    if (!requestId) return null;
+    const p = await this.prisma.purchase.findFirst({ where: { provider: 'dev', externalId: requestId } });
+    if (p && p.userId !== userId) throw new BadRequestException('Geçersiz istek.');
+    return p;
+  }
+
+  /**
+   * After a failed insert with a request id: a unique violation or a deadlock (P2034) means
+   * the twin request is creating the same order. Wait briefly for it to commit and return it.
+   */
+  private async concurrentOrder(e: unknown, userId: number, requestId: string) {
+    const code = (e as { code?: string })?.code;
+    if (!isUniqueViolation(e) && code !== 'P2034') return null;
+    for (let i = 0; i < 10; i++) {
+      const p = await this.earlierOrder(userId, requestId);
+      if (p) return p;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return null;
+  }
+
   /** Real-money gem package (premium currency). Same order flow as coins. */
-  async purchaseGems(userId: number, packageId: string) {
-    const pkg = GEM_PACKAGES.find((p) => p.id === packageId);
+  async purchaseGems(userId: number, packageId: string, requestId?: string) {
+    marketOpen();
+    const pkg = findPackage(LIVE.store.gemPackages, packageId);
     if (!pkg) throw new NotFoundException('Paket bulunamadı.');
     if (process.env.ALLOW_DEV_PURCHASES !== 'true') {
       throw new ServiceUnavailableException('Elmas satın alma Steam sürümünde Steam cüzdanı ile yapılacak.');
     }
-    const gems = pkg.gems + pkg.bonus;
-    const order = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.purchase.create({
-        data: {
-          id: randomUUID(),
-          userId,
-          packageId: pkg.id,
-          coins: 0,
-          gems,
-          priceCents: pkg.priceCents,
-          currency: 'USD',
-          provider: 'dev',
-          status: 'completed',
-          completedAt: new Date(),
-        },
+    const before = await this.earlierOrder(userId, requestId);
+    if (before) return { orderId: before.id, gemsAdded: before.gems, user: await this.users.publicProfile(userId) };
+    const gems = pkg.amount + packageView(pkg).bonus;
+    let order;
+    try {
+      order = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.purchase.create({
+          data: {
+            id: randomUUID(),
+            userId,
+            packageId: pkg.id,
+            coins: 0,
+            gems,
+            priceCents: pkg.priceCents,
+            currency: 'USD',
+            provider: 'dev',
+            externalId: requestId ?? null,
+            status: 'completed',
+            completedAt: new Date(),
+          },
+        });
+        await applyGems(tx, userId, gems, 'gem_purchase', created.id, `${pkg.name} (${(pkg.priceCents / 100).toFixed(2)} USD)`);
+        return created;
       });
-      await applyGems(tx, userId, gems, 'gem_purchase', created.id, `${pkg.name} (${(pkg.priceCents / 100).toFixed(2)} USD)`);
-      return created;
-    });
+    } catch (e) {
+      // The same request id arrived twice at once: the other request created the order.
+      const earlier = requestId ? await this.concurrentOrder(e, userId, requestId) : null;
+      if (!earlier) throw e;
+      return { orderId: earlier.id, gemsAdded: earlier.gems, user: await this.users.publicProfile(userId) };
+    }
     return { orderId: order.id, gemsAdded: gems, user: await this.users.publicProfile(userId) };
   }
 
   /** Gold bought with gems (in-game exchange): both ledgers get a row with the same reference. */
   async exchangeGold(userId: number, offerId: string) {
-    const offer = GOLD_OFFERS.find((o) => o.id === offerId);
+    marketOpen();
+    const offer = LIVE.store.goldOffers.find((o) => o.id === offerId && o.active);
     if (!offer) throw new NotFoundException('Teklif bulunamadı.');
     const ref = randomUUID();
     await this.prisma.$transaction(async (tx) => {
@@ -87,31 +141,44 @@ export class CoinStoreService {
     return { coinsAdded: offer.coins, user: await this.users.publicProfile(userId) };
   }
 
-  async purchase(userId: number, packageId: string) {
-    if (packageId.startsWith('gems-')) return this.purchaseGems(userId, packageId);
-    const pkg = COIN_PACKAGES.find((p) => p.id === packageId);
+  async purchase(userId: number, packageId: string, requestId?: string) {
+    if (requestId !== undefined && !/^[A-Za-z0-9-]{8,64}$/.test(requestId)) throw new BadRequestException('Geçersiz istek.');
+    if (packageId.startsWith('gems-')) return this.purchaseGems(userId, packageId, requestId);
+    marketOpen();
+    const pkg = findPackage(LIVE.store.coinPackages, packageId);
     if (!pkg) throw new NotFoundException('Paket bulunamadı.');
     if (process.env.ALLOW_DEV_PURCHASES !== 'true') {
       throw new ServiceUnavailableException('Altın satın alma Steam sürümünde Steam cüzdanı ile yapılacak.');
     }
-    const coins = pkg.coins + pkg.bonus;
-    const order = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.purchase.create({
-        data: {
-          id: randomUUID(),
-          userId,
-          packageId: pkg.id,
-          coins,
-          priceCents: pkg.priceCents,
-          currency: 'USD',
-          provider: 'dev',
-          status: 'completed',
-          completedAt: new Date(),
-        },
+    const before = await this.earlierOrder(userId, requestId);
+    if (before) return { orderId: before.id, coinsAdded: before.coins, user: await this.users.publicProfile(userId) };
+    const coins = pkg.amount + packageView(pkg).bonus;
+    let order;
+    try {
+      order = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.purchase.create({
+          data: {
+            id: randomUUID(),
+            userId,
+            packageId: pkg.id,
+            coins,
+            priceCents: pkg.priceCents,
+            currency: 'USD',
+            provider: 'dev',
+            externalId: requestId ?? null,
+            status: 'completed',
+            completedAt: new Date(),
+          },
+        });
+        await applyCoins(tx, userId, coins, 'coin_purchase', created.id, `${pkg.name} (${(pkg.priceCents / 100).toFixed(2)} USD)`);
+        return created;
       });
-      await applyCoins(tx, userId, coins, 'coin_purchase', created.id, `${pkg.name} (${(pkg.priceCents / 100).toFixed(2)} USD)`);
-      return created;
-    });
+    } catch (e) {
+      // The same request id arrived twice at once: the other request created the order.
+      const earlier = requestId ? await this.concurrentOrder(e, userId, requestId) : null;
+      if (!earlier) throw e;
+      return { orderId: earlier.id, coinsAdded: earlier.coins, user: await this.users.publicProfile(userId) };
+    }
     return { orderId: order.id, coinsAdded: coins, user: await this.users.publicProfile(userId) };
   }
 
@@ -142,13 +209,19 @@ export class ShopService {
     const ownedIds = new Set(owned.map((o) => o.itemId));
     // Season-pass items are never for sale: only their owners see them (to equip them).
     const visible = items.filter((i) => !SEASON_ONLY_IDS.has(i.id) || ownedIds.has(i.id));
-    return visible.map((i) => ({
+    return visible.map((i) => {
+      const sale = itemDiscountPct(i.id, i.type);
+      return {
       id: i.id,
       type: i.type,
       name: i.name,
       description: i.description,
-      price: i.price,
-      gemPrice: i.gemPrice,
+      price: discounted(i.price, sale),
+      gemPrice: i.gemPrice === null ? null : discounted(i.gemPrice, sale),
+      /** Running campaign discount (percent) and the prices before it. */
+      salePct: sale,
+      basePrice: i.price,
+      baseGemPrice: i.gemPrice,
       /** Gem-only (premium) item. */
       premium: i.price === 0 && i.gemPrice !== null,
       value: i.value,
@@ -161,19 +234,24 @@ export class ShopService {
         ((i.type === 'avatar' && user.avatar === i.value) ||
           (i.type === 'frame' && user.frameItemId === i.id) ||
           (i.type === 'table' && user.tableItemId === i.id)),
-    }));
+      };
+    });
   }
 
   /** Buy with gold (default) or gems; an item may allow one or both. */
-  async buy(userId: number, itemId: string, rawCurrency?: string) {
+  async buy(userId: number, itemId: string, rawCurrency?: string, expectedCost?: number) {
     const item = await this.prisma.item.findUnique({ where: { id: itemId } });
     if (!item || !item.active) throw new NotFoundException('Ürün bulunamadı.');
     if (isFreeItem(item)) throw new BadRequestException('Bu ürün zaten ücretsiz.');
     const currency = rawCurrency === 'gems' ? 'gems' : 'coins';
     if (currency === 'coins' && item.price === 0) throw new BadRequestException('Bu ürün sadece elmasla alınır.');
     if (currency === 'gems' && item.gemPrice === null) throw new BadRequestException('Bu ürün elmasla alınamaz.');
-    const cost = currency === 'gems' ? item.gemPrice! : item.price;
+    marketOpen();
+    const sale = itemDiscountPct(item.id, item.type);
+    const cost = discounted(currency === 'gems' ? item.gemPrice! : item.price, sale);
     if (SEASON_ONLY_IDS.has(item.id)) throw new BadRequestException('Bu ürün satılmaz; sadece sezon biletinden kazanılır.');
+    // The price the player saw: a campaign that started or ended meanwhile must not change the charge silently.
+    if (typeof expectedCost === 'number' && expectedCost !== cost) throw new ConflictException('Fiyat değişti. Marketi yenileyip tekrar dene.');
 
     const owned = 'Bu ürün zaten sende.';
     try {
@@ -233,12 +311,14 @@ export class ShopController {
     return this.coinStore.packages();
   }
 
+  @Throttle(LIMIT.spend)
   @Post('coins/:id/purchase')
   @UseGuards(AuthGuard)
-  purchaseCoins(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.coinStore.purchase(user.id, id);
+  purchaseCoins(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body?: { requestId?: string }) {
+    return this.coinStore.purchase(user.id, id, body?.requestId);
   }
 
+  @Throttle(LIMIT.spend)
   @Post('gold/:id/exchange')
   @UseGuards(AuthGuard)
   exchangeGold(@CurrentUser() user: AuthUser, @Param('id') id: string) {
@@ -257,10 +337,11 @@ export class ShopController {
     return this.shop.list(user?.id);
   }
 
+  @Throttle(LIMIT.spend)
   @Post(':id/buy')
   @UseGuards(AuthGuard)
-  buy(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body?: { currency?: string }) {
-    return this.shop.buy(user.id, id, body?.currency);
+  buy(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body?: { currency?: string; expectedCost?: number }) {
+    return this.shop.buy(user.id, id, body?.currency, body?.expectedCost);
   }
 
   @Post(':id/equip')

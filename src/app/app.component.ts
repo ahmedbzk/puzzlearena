@@ -6,25 +6,31 @@ import { CurtainComponent } from './shared/curtain/curtain.component';
 import { EnergyModalComponent } from './shared/energy/energy-modal.component';
 import { FriendsModalComponent } from './shared/friends/friends-modal.component';
 import { InviteToastComponent } from './shared/friends/invite-toast.component';
+import { CurrencyFxComponent } from './shared/currency-fx.component';
+import { LiveGateComponent } from './shared/live-gate.component';
+import { LiveService } from './core/live/live.service';
 
 /** Screens that play the match music; everything else plays the menu music. */
 const MATCH_PATHS = ['play', 'arena', 'hafiza', 'sudoku', 'tekrar'];
 /**
  * These screens switch to the match music themselves when the countdown starts, so the
  * first-match tutorial and loading don't sound like the game already began behind them.
+ * Until then they are silent (no menu music behind the info screens).
  */
 const COUNTDOWN_MUSIC_PATHS = ['play', 'hafiza', 'sudoku'];
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, CurtainComponent, EnergyModalComponent, FriendsModalComponent, InviteToastComponent],
+  imports: [RouterOutlet, CurtainComponent, EnergyModalComponent, FriendsModalComponent, InviteToastComponent, CurrencyFxComponent, LiveGateComponent],
   template: `
     <router-outlet />
     <app-curtain />
     <app-energy-modal />
     <app-friends-modal />
     <app-invite-toast />
+    <app-currency-fx />
+    <app-live-gate />
   `,
 })
 export class AppComponent {
@@ -34,10 +40,15 @@ export class AppComponent {
   private onLogin = false;
 
   constructor() {
+    // Admin-panel settings (texts, icons, switches, campaigns) stay live while the game is open.
+    inject(LiveService).start();
     this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((e) => {
       const path = e.urlAfterRedirects.replace(/^\/+/, '').split(/[/?#]/)[0];
       this.onLogin = path === 'giris';
-      if (COUNTDOWN_MUSIC_PATHS.includes(path)) return;
+      if (COUNTDOWN_MUSIC_PATHS.includes(path)) {
+        this.sound.music(null);
+        return;
+      }
       // The sign-in screen plays the menu music too; matches have their own loop.
       this.sound.music(MATCH_PATHS.includes(path) ? 'match' : 'menu');
     });

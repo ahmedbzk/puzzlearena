@@ -7,23 +7,23 @@
       @if (picture(); as src) {
         <img [src]="src" [alt]="pictureName(m.picture)" />
       } @else {
-        <span>{{ m.gameType === 'memory' ? '🃏' : '🖼️' }}</span>
+        <span><app-icon [name]="m.gameType === 'memory' ? 'memory' : m.gameType === 'sudoku' ? 'sudoku' : 'jigsaw'" /></span>
       }
     </div>
     <div class="head-body">
       <small>{{ 'match.number' | t: { id: m.id } }}</small>
-      <h1>{{ gameOf(m.gameType)?.icon }} {{ gameOf(m.gameType)?.name }} · {{ sizeLabel(m.gameType, m.pieceCount) }}</h1>
+      <h1><app-icon [name]="m.gameType" /> {{ gameOf(m.gameType)?.name }} · {{ sizeLabel(m.gameType, m.pieceCount) }}</h1>
       <div class="chips">
         <span class="chip">{{ kindLabel(m.kind) }}</span>
-        <span class="chip" [class.ranked]="m.ranked">{{ (m.ranked ? 'match.ranked' : 'match.unranked') | t }}</span>
+        <span class="chip" [class.ranked]="m.ranked"><span class="itx" [innerHTML]="(m.ranked ? 'match.ranked' : 'match.unranked') | t  | icons"></span></span>
         @if (m.variant === 'rotate') {
-          <span class="chip">{{ 'match.rotate' | t }}</span>
+          <span class="chip"><span class="itx" [innerHTML]="'match.rotate' | t  | icons"></span></span>
         }
         @if (m.gameType === 'jigsaw') {
-          <span class="chip">🖼️ {{ pictureName(m.picture) }}</span>
+          <span class="chip">{{ 'arena.picture' | t }}: {{ pictureName(m.picture) }}</span>
         }
-        <span class="chip">{{ 'match.players' | t: { n: m.playerCount } }}</span>
-        <span class="chip">{{ 'match.seed' | t: { seed: m.seed } }}</span>
+        <span class="chip"><span class="itx" [innerHTML]="'match.players' | t: { n: m.playerCount }  | icons"></span></span>
+        <span class="chip"><span class="itx" [innerHTML]="'match.seed' | t: { seed: m.seed }  | icons"></span></span>
       </div>
     </div>
     @if (me(); as p) {
@@ -37,14 +37,14 @@
   <section class="facts">
     <div class="fact"><small>{{ 'match.started' | t }}</small><strong>{{ dateTime(m.startedAt) }}</strong></div>
     <div class="fact"><small>{{ 'match.ended' | t }}</small><strong>{{ dateTime(m.endedAt) }}</strong></div>
-    <div class="fact"><small>{{ 'match.winner' | t }}</small><strong>🏆 {{ m.winnerName ?? '-' }}</strong></div>
+    <div class="fact"><small>{{ 'match.winner' | t }}</small><strong><app-icon name="trophy" /> {{ m.winnerName ?? '-' }}</strong></div>
     <div class="fact"><small>{{ 'match.winnerTime' | t }}</small><strong>{{ m.durationMs !== null ? format(m.durationMs) : '-' }}</strong></div>
     <div class="fact"><small>{{ 'match.length' | t }}</small><strong>{{ format(realDuration()) }}</strong></div>
   </section>
 
   <div class="grid">
     <section class="panel">
-      <h2>{{ 'match.results' | t }}</h2>
+      <h2><span class="itx" [innerHTML]="'match.results' | t  | icons"></span></h2>
       <table>
         <thead>
           <tr>
@@ -61,7 +61,7 @@
             <tr [class.me]="p.isMe">
               <td class="place">{{ medal(p.placement) }}</td>
               <td>
-                <span class="av">{{ p.avatar || '🙂' }}</span>
+                <span class="av"><app-face [value]="p.avatar || '🙂'" /></span>
                 {{ p.name }}
                 @if (p.isBot) {
                   <span class="tag">{{ 'match.bot' | t }}</span>
@@ -70,7 +70,7 @@
                   <span class="tag me-tag">{{ 'match.you' | t }}</span>
                 }
                 @if (p.hasReplay) {
-                  <button class="tag replay" (click)="watch(p.userId)" [title]="'match.watchTitle' | t">{{ 'match.replay' | t }}</button>
+                  <button class="tag replay" (click)="watch(p.userId)" [title]="'match.watchTitle' | t"><span class="itx" [innerHTML]="'match.replay' | t  | icons"></span></button>
                 }
               </td>
               <td>
@@ -103,7 +103,7 @@
 
     @if (me(); as p) {
       <section class="panel mine">
-        <h2>{{ 'match.yourGame' | t }}</h2>
+        <h2><span class="itx" [innerHTML]="'match.yourGame' | t  | icons"></span></h2>
         <ul>
           <li><span>{{ (m.gameType === 'memory' ? 'match.movesMemory' : 'match.movesJigsaw') | t }}</span><strong>{{ p.moves ?? '-' }}</strong></li>
           @if (m.gameType === 'jigsaw') {

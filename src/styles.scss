@@ -12,7 +12,7 @@
   --bronze: #f59e6b;
   --radius: 16px;
   --gap: 16px;
-  --nav-h: 58px;
+  --nav-h: 70px;
   --font: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   --emoji-font: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
 }
@@ -95,4 +95,84 @@ button {
 ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.14);
   border-radius: 10px;
+}
+
+/* Animated HUD counters (CurrencyFxService): the counter swells and glows while its number counts. */
+.fx-up,
+.fx-down {
+  animation: fxPop 0.9s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.fx-up { box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.9), 0 0 24px rgba(253, 224, 71, 0.65) !important; }
+.fx-down { box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.9), 0 0 20px rgba(248, 113, 113, 0.55) !important; }
+@keyframes fxPop {
+  0% { transform: scale(1); }
+  25% { transform: scale(1.16); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+/* ------------------------------------------------------------------
+ * Candy buttons (same look as the lobby): bright fill, glossy top half,
+ * light rim and a solid 3D edge in a darker shade (--lip).
+ * Use: class="candy gold" / "candy green" ... ; "candy-text" for outlined labels.
+ * ------------------------------------------------------------------ */
+.candy {
+  --lip: rgba(0, 0, 0, 0.4);
+  --lift: 5px;
+  position: relative;
+  isolation: isolate;
+  border: none;
+  border-radius: 16px;
+  color: #fff;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.5),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.16),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.12),
+    0 var(--lift) 0 var(--lip),
+    0 calc(var(--lift) + 6px) 16px rgba(0, 0, 0, 0.3);
+  transition: transform 0.12s, filter 0.15s, box-shadow 0.12s;
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    left: 4px;
+    right: 4px;
+    top: 3px;
+    height: 46%;
+    border-radius: 12px 12px 60% 60% / 12px 12px 30% 30%;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.04));
+    pointer-events: none;
+  }
+  &:hover:not(:disabled) { filter: brightness(1.1) saturate(1.05); transform: translateY(-2px); }
+  &:active:not(:disabled) { transform: translateY(3px); --lift: 2px; }
+  &:disabled { filter: grayscale(0.6) brightness(0.8); cursor: not-allowed; }
+  &.gold { color: #fff7d1; background: linear-gradient(180deg, #fff27a, #ffd21f 45%, #ffb300 80%, #f59e0b); --lip: #b86200; -webkit-text-stroke: 4px #8a4300; paint-order: stroke fill; text-shadow: 0 3px 0 #6b3300; }
+  &.green { background: linear-gradient(180deg, #5ee35a, #2fbf3a 55%, #1fa52f); --lip: #13751f; }
+  &.blue { background: linear-gradient(180deg, #4cc3ff, #1e90ff 55%, #1667e8); --lip: #0f47a8; }
+  &.purple { background: linear-gradient(180deg, #b47bff, #8b5cf6 55%, #7340e6); --lip: #4c23a8; }
+  &.pink { background: linear-gradient(180deg, #ff7ad1, #ec4899 55%, #d6337f); --lip: #9d1d5a; }
+  &.orange { background: linear-gradient(180deg, #ffa646, #ff7b1c 55%, #ee5f0c); --lip: #b2410a; }
+  &.slate { background: linear-gradient(180deg, #8392a8, #5b6b82 55%, #46536a); --lip: #2b3445; }
+}
+.candy-text {
+  color: #fff;
+  -webkit-text-stroke: 4px rgba(20, 10, 40, 0.45);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+}
+
+// Drawn icons put into texts by the `icons` pipe (shared/emoji-icons.ts): same size and
+// baseline as <app-icon>, so a translated "🏆 Dereceli" lines up like the rest.
+img.pa-ico {
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  object-fit: contain;
+  vertical-align: -0.28em;
+  margin: 0 0.08em;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  user-select: none;
+  pointer-events: none;
 }

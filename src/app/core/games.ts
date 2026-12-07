@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { GameId } from './api/api.service';
 import { localized, translate } from './i18n/i18n.service';
+import { liveFlags } from './live/live.service';
 
 /** Presentation data for each game (rules live on the server). */
 export interface GameInfo {
@@ -45,7 +46,7 @@ export const GAMES: GameInfo[] = (
     accent: '#38bdf8',
     available: true,
     glyphs: ['7', '3', '9'],
-    facts: ['Kolay · Orta · Zor', 'Hata cezası +10 sn', 'Ayrı lig'],
+    facts: ['Kolay · Orta · Zor', 'Hata cezası +10 sn', 'Botlara karşı'],
   },
   {
     id: 'memory',
@@ -58,10 +59,15 @@ export const GAMES: GameInfo[] = (
     accent: '#34d399',
     available: true,
     glyphs: ['🂡', '🂱', '🃁'],
-    facts: ['16 – 64 kart', 'Aynı deste', 'Ayrı lig'],
+    facts: ['16 – 64 kart', 'Aynı deste', 'Botlara karşı'],
   },
   ] as GameInfo[]
-).map((g) =>
+).map((g) => {
+  // Switched off in the admin panel = shown as "soon" (locked) everywhere.
+  const built = g.available;
+  Object.defineProperty(g, 'available', { enumerable: true, get: () => built && liveFlags()?.games[g.id] !== false });
+  return g;
+}).map((g) =>
   localized(g, {
     name: `game.${g.id}.name`,
     short: `game.${g.id}.short`,

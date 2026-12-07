@@ -2,6 +2,8 @@ import { Component, EventEmitter, Input, Output, computed, signal } from '@angul
 import { formatTime } from '../core/format';
 import { DailyRunner } from '../core/services/daily-challenge.service';
 import { TranslatePipe } from '../core/i18n/i18n.service';
+import { IconsPipe } from './icons.pipe';
+import { GameIconComponent } from './game-icon.component';
 
 /**
  * End of a "Günün Oyunu" attempt (or the refusal when today's attempt is used up):
@@ -10,13 +12,13 @@ import { TranslatePipe } from '../core/i18n/i18n.service';
 @Component({
   selector: 'app-daily-result',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [GameIconComponent, TranslatePipe, IconsPipe],
   template: `
     <div class="overlay result">
       <div class="result-card daily-card">
         @switch (state().kind) {
           @case ('error') {
-            <div class="medal">📅</div>
+            <div class="medal"><app-icon name="calendar" /></div>
             <h2>{{ 'lobby.dailyGame' | t }}</h2>
             <p class="time">{{ errorText() }}</p>
           }
@@ -32,19 +34,19 @@ import { TranslatePipe } from '../core/i18n/i18n.service';
               <span class="r-of">{{ 'dailyGame.finishers' | t: { n: saved()!.run.total ?? 0 } }}</span>
             </div>
             <div class="save">
-              <span class="coin">{{ 'dailyGame.finishBonus' | t: { n: saved()!.coins } }}</span>
+              <span class="coin"><span class="itx" [innerHTML]="'dailyGame.finishBonus' | t: { n: saved()!.coins }  | icons"></span></span>
             </div>
             <p class="hint" [innerHTML]="'dailyGame.resultHint' | t"></p>
           }
           @default {
-            <div class="medal">⏱️</div>
+            <div class="medal"><app-icon name="hourglass" /></div>
             <h2>{{ 'settings.saving' | t }}</h2>
             <p class="time">{{ 'dailyGame.yourTime' | t }} <strong>{{ format(clientTimeMs) }}</strong></p>
           }
         }
         <div class="actions">
           <button class="secondary" (click)="lobby.emit()">{{ 'nav.backToLobby' | t }}</button>
-          <button class="primary" (click)="ranking.emit()">{{ 'dailyGame.leaderboard' | t }}</button>
+          <button class="primary" (click)="ranking.emit()"><span class="itx" [innerHTML]="'dailyGame.leaderboard' | t  | icons"></span></button>
         </div>
       </div>
     </div>

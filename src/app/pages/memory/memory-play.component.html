@@ -16,8 +16,8 @@
         <span>{{ found() }}/{{ pairs() }}</span>
       </div>
       <div class="match-chips">
-        <span class="chip">🃏 {{ 'memory.cardsMode' | t: { n: size().cards, mode: size().name } }}</span>
-        <span class="chip" [class.ranked]="ranked()">{{ daily ? '📅 ' + ('lobby.dailyGame' | t) : ((ranked() ? 'play.ranked' : 'play.unranked') | t) }}</span>
+        <span class="chip"><app-icon name="memory" /> {{ 'memory.cardsMode' | t: { n: size().cards, mode: size().name } }}</span>
+        <span class="chip" [class.ranked]="ranked()">@if (daily) {<app-icon name="calendar" /> {{ 'lobby.dailyGame' | t }}} @else { <span class="itx" [innerHTML]="(ranked() ? 'play.ranked' : 'play.unranked') | t  | icons"></span> }</span>
         <span class="chip dim">{{ 'memory.moves' | t: { n: moves() } }}</span>
       </div>
     </div>
@@ -66,7 +66,7 @@
           (click)="flip(card)"
         >
           <span class="inner">
-            <span class="face back"><span class="logo">🧩</span></span>
+            <span class="face back"><span class="logo"><app-icon name="jigsaw" /></span></span>
             <span class="face front" [style.font-size.px]="cardW() * 0.55">{{ card.face }}</span>
           </span>
         </button>
@@ -79,13 +79,13 @@
   }
 
   @if (toast(); as t) {
-    <div class="toast">{{ t }}</div>
+    <div class="toast" [innerHTML]="t | icons"></div>
   }
 
   @if (phase() === 'countdown') {
     <div class="overlay countdown">
       @for (c of [countdown()]; track c) {
-        <span class="count" [class.go]="c === 'BAŞLA!'">{{ c === 'BAŞLA!' ? ('play.go' | t) : c }}</span>
+        <span class="count" [class.go]="c === 'BAŞLA!'" [class.ready]="c === 'HAZIR'">{{ c === 'BAŞLA!' ? ('play.go' | t) : c === 'HAZIR' ? ('play.ready' | t) : c }}</span>
       }
     </div>
   }
@@ -102,10 +102,10 @@
         <div class="save">
           @if (savedResult(); as r) {
             @if (r.practice) {
-              <span class="muted">{{ 'play.practice' | t }}</span>
+              <span class="muted"><span class="itx" [innerHTML]="'play.practice' | t  | icons"></span></span>
             } @else {
               <span class="xp">+{{ r.xpGained }} XP</span>
-              <span class="coin">+{{ r.coinsGained }} 🪙</span>
+              <span class="coin">+{{ r.coinsGained }} <app-icon name="coin" /></span>
             }
             @if (r.ratingChange !== null) {
               <span class="rating" [class.up]="r.ratingChange >= 0" [class.down]="r.ratingChange < 0">
@@ -113,7 +113,7 @@
               </span>
             }
             @if (r.personalBest) {
-              <span class="pb">{{ 'play.personalBest' | t }}</span>
+              <span class="pb"><span class="itx" [innerHTML]="'play.personalBest' | t  | icons"></span></span>
             }
             @if (r.tierChanged; as t) {
               <span class="tier-change" [style.--c]="tier(t.to).color">{{ tier(t.to).icon }} {{ tier(t.from).name }} → {{ tier(t.to).name }}</span>

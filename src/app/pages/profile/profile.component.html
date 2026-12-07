@@ -5,11 +5,12 @@
       <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="84" />
       <h1>{{ u.username }}</h1>
       <p class="since">{{ 'profile.since' | t: { date: dateTime(u.createdAt) } }}</p>
-      <div class="level">
-        <span class="lvl">{{ 'lobby.level' | t }} {{ u.level }}</span>
-        <div class="bar"><div [style.width.%]="auth.levelProgress() * 100"></div></div>
-        <small>{{ u.xp - u.levelStartXp }}/{{ u.nextLevelXp - u.levelStartXp }} XP</small>
-      </div>
+      <app-level-bar
+        class="level small"
+        [label]="('lobby.level' | t) + ' ' + u.level"
+        [progress]="auth.levelProgress()"
+        [xp]="u.xp - u.levelStartXp + '/' + (u.nextLevelXp - u.levelStartXp) + ' XP'"
+      />
       @if (stats(); as s) {
         <div class="mini-stats">
           <div><strong>{{ s.played }}</strong><small>{{ 'profile.matches' | t }}</small></div>
@@ -19,22 +20,22 @@
         </div>
       }
       <div class="actions">
-        <a class="btn gold" routerLink="/market" [queryParams]="{ tab: 'coins' }">🪙 {{ u.coins }} · {{ 'profile.buyCoins' | t }}</a>
-        <a class="btn gold" routerLink="/market" [queryParams]="{ tab: 'gems' }">💎 {{ u.gems }} · Elmas al</a>
+        <a class="btn gold" routerLink="/market" [queryParams]="{ tab: 'coins' }"><app-icon name="coin" /> {{ u.coins }} · {{ 'profile.buyCoins' | t }}</a>
+        <a class="btn gold" routerLink="/market" [queryParams]="{ tab: 'gems' }"><app-icon name="gem" /> {{ u.gems }} · {{ 'profile.buyGems' | t }}</a>
         <button class="btn danger" (click)="logout()">⏻ {{ 'profile.logout' | t }}</button>
       </div>
     </section>
 
     <section class="panel">
-      <h3 class="panel-title">🏆 {{ 'lobby.leagues' | t }}</h3>
+      <h3 class="panel-title"><app-icon name="trophy" /> {{ 'lobby.leagues' | t }}</h3>
       <div class="leagues">
         @for (g of games; track g.id) {
           @if (u.games[g.id]; as r) {
             <a class="league" [routerLink]="['/siralama', g.id]" [style.--c]="tier(r.tier).color">
-              <span class="l-game">{{ g.icon }}</span>
+              <span class="l-game"><app-icon [name]="g.id" /></span>
               <div class="l-body">
                 <strong>{{ g.short }}</strong>
-                <small>{{ r.rankedUnlocked ? ('profile.rankedPlayed' | t: { n: r.rankedPlayed }) : ('profile.rankedLocked' | t: { n: r.unrankedPlayed, total: r.unrankedRequired }) }}</small>
+                <small><span class="itx" [innerHTML]="r.rankedUnlocked ? ('profile.rankedPlayed' | t: { n: r.rankedPlayed }) : ('profile.rankedLocked' | t: { n: r.unrankedPlayed, total: r.unrankedRequired })  | icons"></span></small>
               </div>
               <span class="l-tier">{{ tier(r.tier).icon }} {{ r.rating }}</span>
             </a>
@@ -43,22 +44,72 @@
       </div>
     </section>
 
+    <section class="panel items">
+      <h3 class="panel-title"><app-icon name="chest" /> {{ 'profile.items' | t }} <a class="to-market" routerLink="/market">{{ 'profile.toMarket' | t }} ›</a></h3>
+      <div class="item-tabs">
+        @for (ty of itemTypes; track ty.id) {
+          <button [class.active]="itemTab() === ty.id" (click)="itemTab.set(ty.id)" [title]="'market.type.' + ty.id | t">
+            <app-icon [name]="ty.icon" /> <small>{{ countOwned(ty.id) }}</small>
+          </button>
+        }
+      </div>
+      @if (owned() === null) {
+        <p class="items-note">…</p>
+      } @else if (tabOwned().length === 0) {
+        <p class="items-note">{{ 'profile.noItems' | t }} <a routerLink="/market" [queryParams]="{ tab: itemTab() }">{{ 'profile.toMarket' | t }}</a></p>
+      } @else {
+        <div class="item-grid">
+          @for (item of tabOwned(); track item.id) {
+            <button
+              class="item"
+              [class.on]="item.equipped"
+              [class.busy]="equipping() === item.id"
+              [class.static]="item.type === 'emote'"
+              (click)="equip(item)"
+              [title]="itemName(item) + (item.equipped ? ' · ' + ('market.usingNow' | t) : item.type === 'emote' ? '' : ' · ' + ('market.use' | t))"
+            >
+              @switch (item.type) {
+                @case ('avatar') {
+                  <app-face [value]="item.value" />
+                }
+                @case ('frame') {
+                  <app-avatar [emoji]="u.avatar" [frame]="item.value" [size]="40" />
+                }
+                @case ('table') {
+                  <span class="swatch" [style.background]="tableCss(item.value)"></span>
+                }
+                @case ('emote') {
+                  <app-face [value]="item.value" />
+                }
+              }
+              @if (item.equipped) {
+                <span class="check">✓</span>
+              }
+            </button>
+          }
+        </div>
+      }
+      @if (itemError(); as e) {
+        <p class="items-note error">{{ e }}</p>
+      }
+    </section>
+
   </aside>
 
   <!-- ============================================================ RIGHT -->
   <section class="panel history">
     <h3 class="panel-title">
-      📜 {{ 'profile.last15' | t }}
+      <app-icon name="scroll" /> {{ 'profile.last15' | t }}
       <span class="chips">
         <button [class.active]="filter() === null" (click)="setFilter(null)">{{ 'profile.all' | t }}</button>
         @for (g of games; track g.id) {
-          <button [class.active]="filter() === g.id" (click)="setFilter(g.id)">{{ g.icon }} {{ g.short }}</button>
+          <button [class.active]="filter() === g.id" (click)="setFilter(g.id)"><app-icon [name]="g.id" /> {{ g.short }}</button>
         }
       </span>
     </h3>
 
     <div class="records">
-      <span class="rec-label">⏱ {{ 'profile.records' | t }}</span>
+      <span class="rec-label"><app-icon name="hourglass" /> {{ 'profile.records' | t }}</span>
       @for (mode of modes; track mode.pieces) {
         <div class="rec">
           <small>{{ mode.pieces }}</small>
@@ -90,7 +141,7 @@
               @for (m of list; track m.matchId) {
                 <tr (click)="open(m)" [title]="'profile.openMatch' | t">
                   <td class="date">{{ dateTime(m.startedAt) }}</td>
-                  <td>{{ gameOf(m.gameType)?.icon }} {{ sizeLabel(m.gameType, m.pieceCount) }}</td>
+                  <td><app-icon [name]="m.gameType" /> {{ sizeLabel(m.gameType, m.pieceCount) }}</td>
                   <td><span class="type" [class.ranked]="m.ranked">{{ (m.ranked ? 'profile.ranked' : 'profile.unranked') | t }}</span></td>
                   <td class="place">{{ medal(m.placement) }}<small>/{{ m.playerCount }}</small></td>
                   <td class="num">{{ m.finishTimeMs !== null ? format(m.finishTimeMs) : ('profile.percent' | t: { n: (m.progress * 100).toFixed(0) }) }}</td>

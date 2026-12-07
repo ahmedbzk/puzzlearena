@@ -75,8 +75,8 @@ export const PARTY_KINDS = ['private', 'quick', 'ranked', 'duel', 'royale'] as c
 export type PartyKind = (typeof PARTY_KINDS)[number];
 export const PRIVATE_MODES = [24, 48, 100, 150, 300, 500];
 
-/** Countdown before every round: room for loading the puzzle plus a full 4-3-2-1 on screen. */
-export const COUNTDOWN_MS = 5_500;
+/** Countdown before every round: room for loading the puzzle plus a full 5-4-3-2-1 on screen. */
+export const COUNTDOWN_MS = 6_500;
 /** After the first finisher, the others get this long (scaled by the winner's time) before the round closes. */
 export function graceAfterWinner(winnerMs: number): number {
   return Math.min(10 * 60_000, Math.max(45_000, Math.round(winnerMs * 0.6)));
@@ -93,8 +93,17 @@ export const ATTACKS: Record<AttackKind, { durationMs: number; pieces?: number }
   fog: { durationMs: 5_000 },
 };
 
-/** Fewer than this many ms per merge on average is not humanly possible. */
-export const MIN_MS_PER_STEP = 180;
+/**
+ * Anti-cheat speed limit: on average a merge can't come faster than this. Even very fast
+ * players stay well above it over a whole puzzle (100 pieces ≥ ~35 s); merges that would
+ * beat it are ignored. Short bursts (one drop joining several groups) are covered by
+ * speedSlackMs(). Server bots don't go through this check (they run on BotSim).
+ */
+export const MIN_MS_PER_STEP = 350;
+/** Head start on the speed limit: a few seconds, more for big puzzles (more multi-merge drops). */
+export function speedSlackMs(totalSteps: number): number {
+  return Math.max(3_000, totalSteps * 30);
+}
 
 /** Which games may use the arena today. Other games plug in their own rules later. */
 export const GAME_ARENA: Partial<Record<GameId, true>> = { jigsaw: true };

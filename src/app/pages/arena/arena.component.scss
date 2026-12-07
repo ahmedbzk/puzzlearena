@@ -24,10 +24,14 @@
     span {
       position: absolute;
       inset: 0;
-      display: grid;
-      place-items: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 800;
+      white-space: nowrap;
+      app-icon { font-size: 13px; vertical-align: 0; }
     }
   }
 }

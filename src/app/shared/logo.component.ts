@@ -1,56 +1,58 @@
-import { Component, Input } from '@angular/core';
+import { iconOverrides } from '../core/live/live.service';
+import { Component, Input, computed } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AutoSizesDirective } from './auto-sizes.directive';
 
-/** The PuzzleArena wordmark: bold, glowing, used in the lobby HUD and the top bar. */
+/**
+ * The PuzzleArena logo (drawn art with the jigsaw, sudoku and memory pictures; a brand name,
+ * so it stays the same in every language).
+ * `size` is the old text size; the artwork is drawn about 2.2x that tall.
+ */
 @Component({
   selector: 'app-logo',
   standalone: true,
-  imports: [RouterLink],
+  imports: [AutoSizesDirective, RouterLink],
   template: `
     <a class="logo" routerLink="/" [style.--s.px]="size" title="PuzzleArena">
-      <span class="mark">🧩</span>
-      <span class="word"><span class="p">PUZZLE</span><span class="a">ARENA</span></span>
+      <img
+        [src]="override() || 'assets/brand/logo-500.webp'"
+        [attr.srcset]="override() ? null : 'assets/brand/logo-250.webp 250w, assets/brand/logo-500.webp 500w, assets/brand/logo-1000.webp 1000w'"
+        sizes="250px"
+        autoSizes
+        alt="PuzzleArena"
+        draggable="false"
+      />
     </a>
   `,
   styles: [
     `
       .logo {
         --s: 28px;
-        display: inline-flex;
-        align-items: center;
-        gap: calc(var(--s) * 0.35);
+        display: inline-block;
         text-decoration: none;
-        white-space: nowrap;
         user-select: none;
+        line-height: 0;
       }
-      .mark {
-        font-size: calc(var(--s) * 1.25);
-        filter: drop-shadow(0 4px 10px rgba(124, 92, 255, 0.7));
-        animation: wiggle 4s ease-in-out infinite;
+      img {
+        display: block;
+        height: calc(var(--s) * 2.2);
+        aspect-ratio: 2490 / 1380;
+        width: auto;
+        filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.4));
+        transition: transform 0.2s ease;
+        animation: bob 4s ease-in-out infinite;
       }
-      .word {
-        font-size: var(--s);
-        font-weight: 900;
-        letter-spacing: calc(var(--s) * 0.06);
-        line-height: 1;
-        -webkit-text-stroke: calc(var(--s) * 0.04) rgba(8, 11, 28, 0.6);
-        filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45)) drop-shadow(0 0 18px rgba(124, 92, 255, 0.45));
+      .logo:hover img { transform: scale(1.04) rotate(-1deg); }
+      @keyframes bob {
+        0%, 100% { translate: 0 0; }
+        50% { translate: 0 -3%; }
       }
-      .p { color: #fff; }
-      .a {
-        margin-left: calc(var(--s) * 0.15);
-        background: linear-gradient(180deg, #ffe066, #f59e0b);
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
-      }
-      @keyframes wiggle {
-        0%, 100% { transform: rotate(0deg); }
-        50% { transform: rotate(-10deg) scale(1.06); }
-      }
+      @media (prefers-reduced-motion: reduce) { img { animation: none; } }
     `,
   ],
 })
 export class LogoComponent {
   @Input() size = 28;
+  /** A logo uploaded in the admin panel (icon name "logo"). */
+  readonly override = computed(() => iconOverrides()['logo'] ?? '');
 }

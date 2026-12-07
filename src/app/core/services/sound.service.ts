@@ -22,14 +22,22 @@ const STORAGE_KEY = 'pa.audio';
 export class SoundService {
   readonly prefs = signal<AudioPrefs>(readPrefs());
   readonly muted = computed(() => this.prefs().muted);
+  /** A paused match: the music fades out and game sounds stay silent (menu clicks still play). */
+  readonly paused = signal(false);
   private ctx?: AudioContext;
 
   constructor() {
-    // Music follows the volume sliders live.
+    // Music follows the volume sliders (and the pause) live.
     effect(() => {
       const p = this.prefs();
+      this.paused();
       this.applyMusicLevel(p);
     });
+  }
+
+  /** Pause screens call this; always call setPaused(false) when the match resumes or ends. */
+  setPaused(paused: boolean): void {
+    this.paused.set(paused);
   }
 
   update(patch: Partial<AudioPrefs>): void {
@@ -60,6 +68,14 @@ export class SoundService {
     this.click('sfx', 0.2);
     this.tone('sfx', 660, 0.09, 'sine', 0.1);
     this.tone('sfx', 990, 0.12, 'sine', 0.08, 0.06);
+  }
+
+  /** "Get ready": a rising drum roll into a bright hit, so the match clearly begins. */
+  matchIntro(): void {
+    for (let i = 0; i < 10; i++) this.tone('sfx', 160 + i * 18, 0.06, 'triangle', 0.035 + i * 0.004, i * 0.05);
+    this.click('sfx', 0.18);
+    for (const f of [392, 523, 659]) this.tone('sfx', f, 0.45, 'triangle', 0.06, 0.52);
+    this.tone('sfx', 1046, 0.3, 'sine', 0.05, 0.56);
   }
 
   countdown(final = false): void {
@@ -148,7 +164,7 @@ export class SoundService {
   }
 
   private musicLevel(p: AudioPrefs): number {
-    if (p.muted) return 0;
+    if (p.muted || this.paused()) return 0;
     const v = (p.masterVolume / 100) * (p.musicVolume / 100);
     return v * v * 0.55;
   }
@@ -277,7 +293,7 @@ export class SoundService {
   private audio(channel: 'sfx' | 'ui'): { ctx: AudioContext; gainValue: number } | null {
     const p = this.prefs();
     const level = (p.masterVolume / 100) * ((channel === 'sfx' ? p.sfxVolume : p.uiVolume) / 100);
-    if (p.muted || level <= 0) return null;
+    if (p.muted || level <= 0 || (channel === 'sfx' && this.paused())) return null;
     if (!this.ctx) {
       try {
         this.ctx = new AudioContext();

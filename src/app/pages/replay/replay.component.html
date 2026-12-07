@@ -7,9 +7,9 @@
       <div class="match-info">
         @if (info(); as i) {
           <strong>🎬 <app-face [value]="i.player?.avatar" /> {{ i.player?.name }} · {{ 'replay.place' | t: { n: i.player?.placement ?? '' } }}</strong>
-          <small>{{ 'replay.pieces' | t: { n: total() + 1 } }}{{ i.variant === 'rotate' ? ('replay.rotate' | t) : '' }}</small>
+          <small>{{ 'replay.pieces' | t: { n: total() + 1 } }}<span class="itx" [innerHTML]="i.variant === 'rotate' ? ('replay.rotate' | t) : ''  | icons"></span></small>
         } @else {
-          <strong>{{ 'replay.title' | t }}</strong>
+          <strong><span class="itx" [innerHTML]="'replay.title' | t  | icons"></span></strong>
         }
       </div>
     </div>

@@ -6,6 +6,9 @@ import { SoundService } from '../../core/services/sound.service';
 import { MODAL_STYLES } from './modal.styles';
 import { TranslatePipe, currentLocale, translate, translateOr } from '../../core/i18n/i18n.service';
 import { tierName } from '../../core/tiers';
+import { GameIconComponent } from '../game-icon.component';
+import { IconsPipe } from '../icons.pipe';
+import { NoEmojiPipe } from '../no-emoji.pipe';
 
 const GAME_IDS = ['jigsaw', 'sudoku', 'memory'];
 const TYPE_IDS = ['coins', 'avatar', 'frame', 'table', 'emote'];
@@ -15,13 +18,13 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
 @Component({
   selector: 'app-season-pass-modal',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [GameIconComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
   template: `
     <div class="backdrop" (click)="closed.emit()">
       <div class="panel-box" style="--w: 880px" (click)="$event.stopPropagation()">
-        <button class="close" (click)="closed.emit()">✕</button>
+        <button class="close" (click)="closed.emit()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
         @if (season(); as s) {
-          <h2 class="title">🎖️ {{ seasonName(s.key, s.name) }}</h2>
+          <h2 class="title"><app-icon name="chest" /> {{ seasonName(s.key, s.name) }}</h2>
           <p class="subtitle">{{ 'season.endsIn' | t }} <b>{{ remaining() }}</b> · {{ 'season.xpCounts' | t }}</p>
 
           <div class="head">
@@ -39,10 +42,10 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
               </div>
             </div>
             @if (s.premium) {
-              <span class="premium-on">{{ 'season.premiumOn' | t }}</span>
+              <span class="premium-on"><app-icon name="crown" /> {{ 'season.premiumOn' | t | noEmoji }}</span>
             } @else {
               <button class="chunky gold unlock" (click)="buyPremium()" [disabled]="busy() === 'premium' || coins() < s.premiumPrice">
-                {{ 'season.unlockPremium' | t }} · 🪙 {{ s.premiumPrice }}
+                <app-icon name="crown" /> {{ 'season.unlockPremium' | t | noEmoji }} · <app-icon name="coin" /> {{ s.premiumPrice }}
               </button>
             }
           </div>
@@ -51,7 +54,7 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
             <div class="labels">
               <span class="lbl">{{ 'season.free' | t }}</span>
               <span class="lbl-gap"></span>
-              <span class="lbl prem">👑 Premium</span>
+              <span class="lbl prem"><app-icon name="crown" /> Premium</span>
             </div>
             <div class="track" #track>
               @for (t of s.tiers; track t.tier) {
@@ -92,14 +95,14 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
 
           @if (s.lastSeason; as last) {
             <div class="last">
-              <strong>🏆 {{ 'season.lastResults' | t: { name: seasonName(last.key, last.name) } }}</strong>
+              <strong><app-icon name="trophy" /> {{ 'season.lastResults' | t: { name: seasonName(last.key, last.name) } }}</strong>
               <div class="results">
                 @for (r of last.results; track r.gameType) {
                   <div class="res">
                     <span>{{ gameName(r.gameType) }}</span>
                     <b>{{ tierName(r.tier) }}</b>
                     <small>{{ 'season.ratingLine' | t: { rating: r.finalRating, peak: r.peakRating } }}</small>
-                    <small class="coins">{{ r.rewardCoins > 0 ? '+' + r.rewardCoins + ' 🪙' : ('season.noRanked' | t) }}</small>
+                    <small class="coins">@if (r.rewardCoins > 0) {+{{ r.rewardCoins }} <app-icon name="coin" />} @else { {{ 'season.noRanked' | t }} }</small>
                   </div>
                 }
               </div>
@@ -109,7 +112,7 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
           <p class="subtitle">{{ 'common.loading' | t }}</p>
         }
         @if (flash(); as f) {
-          <div class="flash">{{ f }}</div>
+          <div class="flash" [innerHTML]="f | icons"></div>
         }
         @if (error(); as e) {
           <p class="error">{{ e }}</p>

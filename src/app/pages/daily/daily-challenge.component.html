@@ -1,16 +1,16 @@
 <div class="screen">
   <header class="titlebar">
     <button class="tb-back" (click)="back()" [title]="'nav.backToLobby' | t">‹</button>
-    <h2><span class="tb-icon">📅</span> {{ 'lobby.dailyGame' | t }}</h2>
-    <span class="tb-side reset" [title]="'dailyGame.resetTitle' | t">⏳ {{ resetIn() }}</span>
+    <h2><span class="tb-icon"><app-icon name="calendar" /></span> {{ 'lobby.dailyGame' | t }}</h2>
+    <span class="tb-side reset" [title]="'dailyGame.resetTitle' | t"><app-icon name="hourglass" /> {{ resetIn() }}</span>
   </header>
 
   @if (claimed(); as list) {
     <div class="banner done" (click)="claimed.set(null)">
-      {{ 'dailyGame.claimedBanner' | t }}
+      <span class="itx" [innerHTML]="'dailyGame.claimedBanner' | t  | icons"></span>
       @for (c of list; track c.day) {
         <b>{{ c.day }} · #{{ c.rank }}</b>
-        @if (c.coins || c.gems) { +{{ c.coins }} 🪙 @if (c.gems) { +{{ c.gems }} 💎 } } @else { {{ 'dailyGame.noReward' | t }} }
+        @if (c.coins || c.gems) { +{{ c.coins }} <app-icon name="coin" /> @if (c.gems) { +{{ c.gems }} <app-icon name="gem" /> } } @else { {{ 'dailyGame.noReward' | t }} }
       }
     </div>
   }
@@ -18,14 +18,14 @@
   @if (state(); as s) {
     @if (s.pending.length) {
       <div class="banner pending">
-        <span class="b-icon">🎁</span>
+        <span class="b-icon"><app-icon name="gift" /></span>
         <span class="b-text">
           @for (p of s.pending; track p.day) {
             <span><b>{{ p.day }}</b> · {{ gameName(p.game) }} · {{ format(p.timeMs) }} · <b>#{{ p.rank }}</b> / {{ p.total }}</span>
           }
           <small>
             @if (pendingCoins() || pendingGems()) {
-              {{ 'dailyGame.rankReward' | t }} <b>+{{ pendingCoins() }} 🪙</b> @if (pendingGems()) { <b>+{{ pendingGems() }} 💎</b> }
+              {{ 'dailyGame.rankReward' | t }} <b>+{{ pendingCoins() }} <app-icon name="coin" /></b> @if (pendingGems()) { <b>+{{ pendingGems() }} <app-icon name="gem" /></b> }
             } @else {
               {{ 'dailyGame.missed' | t }}
             }
@@ -33,23 +33,31 @@
         </span>
         <button class="claim-btn" [disabled]="claiming()" (click)="claim()">{{ (pendingCoins() || pendingGems() ? 'dailyGame.claim' : 'dailyGame.ok') | t }}</button>
       </div>
+    } @else if (resultsIn()) {
+      <div class="banner pending">
+        <span class="b-icon"><app-icon name="hourglass" /></span>
+        <span class="b-text">
+          <span>{{ 'dailyGame.calculating' | tOr: 'Dünkü sonuçlar hesaplanıyor…' }}</span>
+          <small>{{ 'dailyGame.calculatingText' | tOr: 'Geç başlayan denemeler bitince sıralama kesinleşir: ödülün {time} sonra alınabilir.' : { time: resultsIn() ?? '' } }}</small>
+        </span>
+      </div>
     }
 
     <div class="grid">
       <!-- ============================================================ today's game -->
       <section class="today" [style.--g]="game()?.gradient" [style.--c]="game()?.accent">
         <div class="g-art">
-          <span class="g-icon">{{ game()?.icon }}</span>
+          <span class="g-icon"><app-icon [name]="game()?.id ?? 'calendar'" /></span>
           <span class="g-ribbon">{{ 'dailyGame.today' | t }}</span>
         </div>
         <div class="g-info">
           <h3>{{ game()?.name }}</h3>
           <p class="g-detail">{{ detail() }}</p>
           <ul class="rules">
-            <li>{{ 'dailyGame.rule1' | t }}</li>
-            <li [innerHTML]="'dailyGame.rule2' | t"></li>
-            <li>{{ 'dailyGame.rule3' | t }}</li>
-            <li>{{ 'dailyGame.rule4' | t }}</li>
+            <li><span class="itx" [innerHTML]="'dailyGame.rule1' | t  | icons"></span></li>
+            <li [innerHTML]="'dailyGame.rule2' | t | icons: true"></li>
+            <li><span class="itx" [innerHTML]="'dailyGame.rule3' | t  | icons"></span></li>
+            <li><span class="itx" [innerHTML]="'dailyGame.rule4' | t  | icons"></span></li>
           </ul>
         </div>
 
@@ -57,19 +65,19 @@
           @if (s.me; as me) {
             @if (me.status === 'finished') {
               <div class="me-box ok">
-                <span class="me-title">{{ 'dailyGame.doneTitle' | t }}</span>
+                <span class="me-title"><span class="itx" [innerHTML]="'dailyGame.doneTitle' | t  | icons"></span></span>
                 <span class="me-stats"><b>{{ format(me.timeMs ?? 0) }}</b> · {{ 'dailyGame.rank' | t }} <b>#{{ me.rank }}</b> / {{ me.total }}</span>
               </div>
             } @else {
               <div class="me-box lost">
-                <span class="me-title">{{ 'dailyGame.usedTitle' | t }}</span>
+                <span class="me-title"><span class="itx" [innerHTML]="'dailyGame.usedTitle' | t  | icons"></span></span>
                 <span class="me-stats">{{ 'dailyGame.usedText' | t }}</span>
               </div>
             }
           } @else {
             <div class="me-box ready">
-              <span class="me-title">{{ 'dailyGame.readyTitle' | t }}</span>
-              <span class="me-stats" [innerHTML]="'dailyGame.readyText' | t: { n: s.finishCoins }"></span>
+              <span class="me-title"><span class="itx" [innerHTML]="'dailyGame.readyTitle' | t  | icons"></span></span>
+              <span class="me-stats" [innerHTML]="'dailyGame.readyText' | t: { n: s.finishCoins } | icons: true"></span>
             </div>
           }
         </div>
@@ -77,7 +85,7 @@
 
       <!-- ============================================================ leaderboard -->
       <section class="board">
-        <h3 class="sec-title">{{ 'dailyGame.board' | t }} <small>{{ 'dailyGame.finishers' | t: { n: s.total } }}</small></h3>
+        <h3 class="sec-title"><span class="itx" [innerHTML]="'dailyGame.board' | t  | icons"></span> <small>{{ 'dailyGame.finishers' | t: { n: s.total } }}</small></h3>
         @if (s.rows.length) {
           <ol class="rows">
             @for (r of s.rows; track r.userId) {
@@ -107,26 +115,26 @@
 
       <!-- ============================================================ rewards -->
       <section class="rewards">
-        <h3 class="sec-title">{{ 'dailyGame.rewards' | t }}</h3>
+        <h3 class="sec-title"><span class="itx" [innerHTML]="'dailyGame.rewards' | t  | icons"></span></h3>
         <ul>
           @for (r of s.rewards; track r.label) {
             <li>
               <span class="rw-rank">{{ 'dailyGame.reward.' + r.label | tOr: r.label }}</span>
-              <span class="rw-val">{{ r.coins }} 🪙 @if (r.gems) { <b>+{{ r.gems }} 💎</b> }</span>
+              <span class="rw-val">{{ r.coins }} <app-icon name="coin" /> @if (r.gems) { <b>+{{ r.gems }} <app-icon name="gem" /></b> }</span>
             </li>
           }
         </ul>
-        <p class="rw-note">{{ 'dailyGame.rewardNote' | t: { n: s.finishCoins } }}</p>
+        <p class="rw-note"><span class="itx" [innerHTML]="'dailyGame.rewardNote' | t: { n: s.finishCoins }  | icons"></span></p>
       </section>
     </div>
 
     <footer class="foot">
       <div class="summary">
-        <span>{{ game()?.icon }} {{ game()?.short }}</span>
-        <span>📅 {{ s.day }}</span>
+        <span><app-icon [name]="game()?.id ?? 'calendar'" /> {{ game()?.short }}</span>
+        <span><app-icon name="calendar" /> {{ s.day }}</span>
       </div>
       <button class="go-btn" [disabled]="played()" (click)="confirming.set(true)">
-        {{ (played() ? 'dailyGame.played' : 'dailyGame.start') | t }}
+        <span class="itx" [innerHTML]="(played() ? 'dailyGame.played' : 'dailyGame.start') | t  | icons"></span>
       </button>
     </footer>
   } @else if (loading()) {
@@ -141,13 +149,13 @@
 @if (confirming() && state(); as s) {
   <div class="confirm-bg" (click)="confirming.set(false)">
     <div class="confirm" (click)="$event.stopPropagation()" [style.--g]="game()?.gradient">
-      <div class="c-icon">{{ game()?.icon }}</div>
+      <div class="c-icon"><app-icon [name]="game()?.id ?? 'calendar'" /></div>
       <h3>{{ 'dailyGame.confirmTitle' | t }}</h3>
       <p><b>{{ game()?.name }}</b> · {{ detail() }}</p>
       <p class="warn">{{ 'dailyGame.confirmWarn' | t }}</p>
       <div class="c-actions">
         <button class="c-cancel" (click)="confirming.set(false)">{{ 'arena.cancel' | t }}</button>
-        <button class="go-btn" (click)="start()">{{ 'dailyGame.start' | t }}</button>
+        <button class="go-btn" [disabled]="starting()" (click)="start()"><span class="itx" [innerHTML]="'dailyGame.start' | t  | icons"></span></button>
       </div>
     </div>
   </div>

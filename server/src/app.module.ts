@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AppThrottlerGuard } from './common/throttle';
 import { ConfigModule } from '@nestjs/config';
 import { ArenaModule } from './arena/arena.module';
 import { AuthModule } from './auth/auth.module';
@@ -12,12 +15,17 @@ import { ShopModule } from './shop/shop.module';
 import { UsersModule } from './users/users.module';
 import { EnergyModule } from './users/energy.module';
 import { FriendsModule } from './friends/friends.module';
+import { LiveModule } from './live/live.module';
+import { AdminModule } from './admin/admin.module';
 import { DailyChallengeModule } from './daily-challenge/daily-challenge.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    // Generous global limit; tighter ones on spending routes (common/throttle.ts).
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 300 }]),
     PrismaModule,
+    LiveModule,
     UsersModule,
     AuthModule,
     MatchesModule,
@@ -30,6 +38,8 @@ import { DailyChallengeModule } from './daily-challenge/daily-challenge.module';
     EnergyModule,
     FriendsModule,
     DailyChallengeModule,
+    AdminModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],
 })
 export class AppModule {}

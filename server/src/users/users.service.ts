@@ -79,6 +79,7 @@ export class UsersService {
       ...levelInfo(user.xp),
       games,
       steamLinked: !!user.steamId,
+      role: user.role,
       createdAt: user.createdAt,
     };
   }
