@@ -138,6 +138,8 @@ export const COMMUNITY: Bundle = {
     'srv.inviteNotReady': 'Bu davet ödülü şu an alınamaz.',
     'srv.badAchievement': 'Geçersiz başarım.',
     'srv.cantBefriend': 'Bu oyuncuyla arkadaş olamazsın.',
+    'comm.showcaseNote': 'Oyuncu kartında görünecek en fazla 3 başarımı 📌 ile seç ({n}/3).',
+    'comm.showcasePin': 'Vitrine ekle / çıkar',
   },
   en: {
     'comm.cancel': 'Cancel',
@@ -264,5 +266,7 @@ export const COMMUNITY: Bundle = {
     'srv.inviteNotReady': 'This invite reward can’t be taken yet.',
     'srv.badAchievement': 'Invalid achievement.',
     'srv.cantBefriend': 'You can’t be friends with this player.',
+    'comm.showcaseNote': 'Pick up to 3 achievements with 📌 to show on your player card ({n}/3).',
+    'comm.showcasePin': 'Add to / remove from showcase',
   },
 };

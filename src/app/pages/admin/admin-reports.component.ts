@@ -13,6 +13,8 @@ interface ReportRow {
   createdAt: string;
   reporter: { id: number; username: string };
   target: { id: number; username: string; avatar: string; banned: boolean; openReports: number };
+  /** Last private messages between the two (deleted ones too, as evidence). */
+  messages?: { id: number; fromTarget: boolean; text: string; at: string; deleted: boolean }[];
 }
 interface ReportPage {
   total: number;
@@ -56,7 +58,16 @@ const REASON: Record<string, string> = { cheat: 'Hile', abuse: 'Küfür / hakare
               @if (r.target.banned) {<span class="pill" style="margin-left: 6px">yasaklı</span>}
             </td>
             <td><span class="pill" [class.warn]="r.reason === 'cheat'" [class.bad]="r.reason === 'abuse'">{{ reason(r.reason) }}</span></td>
-            <td style="max-width: 320px">{{ r.note || '—' }}</td>
+            <td style="max-width: 320px">{{ r.note || '—' }}
+              @if (r.messages?.length) {
+                <details class="dm-ev">
+                  <summary>Özel mesajlar ({{ r.messages!.length }})</summary>
+                  @for (m of r.messages; track m.id) {
+                    <div [style.opacity]="m.deleted ? 0.6 : 1"><b>{{ m.fromTarget ? r.target.username : r.reporter.username }}:</b> {{ m.text }}@if (m.deleted) { <i>(silindi)</i>}</div>
+                  }
+                </details>
+              }
+            </td>
             <td class="muted">{{ where(r.context) }}</td>
             <td><a [routerLink]="['/admin/oyuncular']" [queryParams]="{ id: r.reporter.id }">{{ r.reporter.username }}</a></td>
             <td style="white-space: nowrap">

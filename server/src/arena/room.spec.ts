@@ -1,3 +1,5 @@
+import { MemorySteps, SudokuSteps } from './games';
+import { createSudoku, deckPairs } from '../daily-challenge/board-gen';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MIN_MS_PER_STEP, speedSlackMs } from './arena.config';
@@ -79,7 +81,7 @@ describe('arena room', () => {
     const { room } = makeRoom('quick', 1);
     playing(room, 1_000);
     const p = room.find(1)!;
-    const { cols, total } = p.tracker!;
+    const { cols, total } = p.tracker as unknown as { cols: number; total: number };
     for (let i = 0; i < p.tracker!.pieceCount; i++) {
       if ((i + 1) % cols) room.link(1, i, i + 1);
       room.link(1, i, i + cols);
@@ -88,5 +90,32 @@ describe('arena room', () => {
     assert.ok(p.tracker!.steps <= allowed);
     assert.ok(progressOf(p) < 1);
     room.dispose();
+  });
+
+  it('counts sudoku cells and memory pairs as steps', () => {
+    const sud = new SudokuSteps(1234, 35);
+    assert.equal(sud.total, 35);
+    const s = createSudoku(1234, 35);
+    const blanks = s.puzzle.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+    const wrong = (s.solution[blanks[0]] % 9) + 1;
+    assert.equal(sud.apply(blanks[0], wrong), 0);
+    assert.equal(sud.mistakes, 1);
+    assert.equal(sud.apply(blanks[0], s.solution[blanks[0]]), 1);
+    assert.equal(sud.apply(blanks[0], s.solution[blanks[0]]), 0, 'same cell twice');
+    for (const i of blanks) sud.apply(i, s.solution[i]);
+    assert.ok(sud.done);
+
+    const mem = new MemorySteps(99, 16);
+    const pairs = deckPairs(99, 16);
+    assert.equal(mem.total, 8);
+    const a = 0;
+    const b = pairs.findIndex((p, i) => i !== a && p === pairs[a]);
+    const c = pairs.findIndex((p) => p !== pairs[a]);
+    assert.equal(mem.apply(a, c), 0);
+    assert.equal(mem.mistakes, 1);
+    assert.equal(mem.apply(a, b), 1);
+    assert.equal(mem.apply(a, b), 0, 'pair already found');
+    for (let i = 0; i < 16; i++) for (let j = i + 1; j < 16; j++) if (pairs[i] === pairs[j]) mem.apply(i, j);
+    assert.ok(mem.done);
   });
 });

@@ -43,6 +43,9 @@ const QUEST_ICONS: Record<string, string> = {
 
         @if (board(); as b) {
           <p class="subtitle" [class.stale]="refreshing()">{{ 'quests.' + period() + 'Text' | t }} · {{ 'quests.resetsIn' | t }} <b>{{ remaining() }}</b></p>
+          @if (b.bonusGems) {
+            <p class="bonus"><span class="itx" [innerHTML]="'quests.weeklyBonus' | t: { n: b.bonusGems } | icons"></span></p>
+          }
           <div class="list" [class.stale]="refreshing()">
             @for (q of b.quests; track q.id) {
               <div class="quest" [class.done]="q.claimed" [class.ready]="q.completed && !q.claimed">
@@ -83,6 +86,7 @@ const QUEST_ICONS: Record<string, string> = {
   styles: [
     MODAL_STYLES,
     `
+      .bonus { margin: -8px 0 12px; text-align: center; font-weight: 800; color: #7dd3fc; font-size: 14px; }
       .tabs {
         display: grid;
         grid-template-columns: repeat(3, 1fr);

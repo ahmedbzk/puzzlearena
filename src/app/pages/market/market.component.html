@@ -80,7 +80,7 @@
             <strong class="p-name">{{ packName(o) }}</strong>
             <span class="p-coins">{{ o.coins }}</span>
             <small class="p-sub">{{ 'market.coinsWord' | t }}</small>
-            <button class="gem-btn" (click)="confirmingGold.set(o)" [disabled]="busy() !== null || !canAffordGems(o.gems)" [title]="canAffordGems(o.gems) ? '' : ('market.notEnoughGems' | t)"><app-icon name="gem" /> {{ o.gems }}</button>
+            <button class="gem-btn" [class.short]="!canAffordGems(o.gems)" (click)="pickGold(o)" [disabled]="busy() !== null" [title]="canAffordGems(o.gems) ? '' : ('market.notEnoughGems' | t)"><app-icon name="gem" /> {{ o.gems }}</button>
           </article>
         }
       </div>
@@ -228,12 +228,12 @@
                   <button class="btn equip" (click)="equip(item)" [disabled]="busy() === item.id">{{ 'market.use' | t }}</button>
                 } @else {
                   @if (item.price > 0) {
-                    <button class="btn gold" (click)="buy(item)" [disabled]="busy() === item.id || !canAfford(item)" [title]="(canAfford(item) ? 'market.buyGold' : 'market.notEnough') | t">
+                    <button class="btn gold" [class.short]="!canAfford(item)" (click)="buy(item)" [disabled]="busy() === item.id" [title]="(canAfford(item) ? 'market.buyGold' : 'market.notEnough') | t">
                       <app-icon name="coin" /> {{ item.price }}
                     </button>
                   }
                   @if (item.gemPrice !== null) {
-                    <button class="btn gem" (click)="buy(item, 'gems')" [disabled]="busy() === item.id || !canAffordGems(item.gemPrice)" [title]="(canAffordGems(item.gemPrice) ? 'market.buyGems' : 'market.notEnoughGems') | t">
+                    <button class="btn gem" [class.short]="!canAffordGems(item.gemPrice)" (click)="buy(item, 'gems')" [disabled]="busy() === item.id" [title]="(canAffordGems(item.gemPrice) ? 'market.buyGems' : 'market.notEnoughGems') | t">
                       <app-icon name="gem" /> {{ item.gemPrice }}
                     </button>
                   }
@@ -284,10 +284,10 @@
             <button class="btn equip big" (click)="equip(item); detail.set(null)">{{ 'market.use' | t }}</button>
           } @else {
             @if (item.price > 0) {
-              <button class="btn gold big" (click)="buy(item); detail.set(null)" [disabled]="!canAfford(item)"><span class="itx" [innerHTML]="'market.buyWithCoins' | t: { n: item.price }  | icons"></span></button>
+              <button class="btn gold big" [class.short]="!canAfford(item)" (click)="detail.set(null); buy(item)"><span class="itx" [innerHTML]="'market.buyWithCoins' | t: { n: item.price }  | icons"></span></button>
             }
             @if (item.gemPrice !== null) {
-              <button class="btn gem big" (click)="buy(item, 'gems'); detail.set(null)" [disabled]="!canAffordGems(item.gemPrice)"><span class="itx" [innerHTML]="'market.buyWithGems' | t: { n: item.gemPrice }  | icons"></span></button>
+              <button class="btn gem big" [class.short]="!canAffordGems(item.gemPrice)" (click)="detail.set(null); buy(item, 'gems')"><span class="itx" [innerHTML]="'market.buyWithGems' | t: { n: item.gemPrice }  | icons"></span></button>
             }
           }
         </div>

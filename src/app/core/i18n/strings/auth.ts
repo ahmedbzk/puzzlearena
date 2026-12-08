@@ -115,6 +115,12 @@ export const AUTH: Bundle = {
     'srv.googleFailed': 'Google girişi başarısız.',
     'srv.facebookOff': 'Facebook ile giriş şu an kapalı.',
     'srv.facebookFailed': 'Facebook girişi başarısız.',
+    'chat.clear': 'Temizle',
+    'chat.clearTitle': 'Sohbeti yalnız kendi tarafında temizle',
+    'chat.clearAsk': 'Sohbet senden silinsin mi?',
+    'chat.clearYes': 'Sil',
+    'chat.clearNo': 'Vazgeç',
+    'chat.deleteMine': 'Mesajı iki taraftan da sil',
   },
   en: {
     // sign-in screen
@@ -225,5 +231,11 @@ export const AUTH: Bundle = {
     'srv.googleFailed': 'Google sign-in failed.',
     'srv.facebookOff': 'Facebook sign-in is off right now.',
     'srv.facebookFailed': 'Facebook sign-in failed.',
+    'chat.clear': 'Clear',
+    'chat.clearTitle': 'Clear this chat on your side only',
+    'chat.clearAsk': 'Clear this chat for you?',
+    'chat.clearYes': 'Clear',
+    'chat.clearNo': 'Cancel',
+    'chat.deleteMine': 'Delete for both sides',
   },
 };

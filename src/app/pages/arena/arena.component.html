@@ -1,6 +1,17 @@
 <div class="play arena" [style.background]="tableCss(tableBackground())" [class.watching]="watchId()" [class.fogged]="fog()" [class.frozen]="frozen()">
   <app-table-bg [value]="tableBackground()" />
   <div #stage class="stage"></div>
+  @if (round(); as rd) {
+    @if (game() === 'sudoku') {
+      @for (k of [rd.seed + ':' + rd.round]; track k) {
+        <app-online-sudoku [seed]="rd.seed" [mode]="rd.mode" [restore]="boardRestore()" [active]="boardOn()" (link)="onBoardLink($event)" (progress)="onBoardProgress($event)" (total)="onBoardTotal($event)" (solved)="onBoardSolved()" (mistake)="onBoardMistake($event)" />
+      }
+    } @else if (game() === 'memory') {
+      @for (k of [rd.seed + ':' + rd.round]; track k) {
+        <app-online-memory [seed]="rd.seed" [mode]="rd.mode" [restore]="boardRestore()" [active]="boardOn()" (link)="onBoardLink($event)" (progress)="onBoardProgress($event)" (total)="onBoardTotal($event)" (solved)="onBoardSolved()" />
+      }
+    }
+  }
 
   <!-- Spectating: another player's board (click them in the standings) -->
   <div class="spectate" [class.open]="watchId()" [style.background]="tableCss(watchLook().table)">
@@ -24,6 +35,15 @@
       <button class="spec-back" (click)="stopWatching()" [title]="'arena.backToMineTitle' | t">{{ 'arena.backToMine' | t }}</button>
     </div>
     <div #specStage class="spec-stage"></div>
+    @if (specBoard(); as sb) {
+      <div class="spec-board">
+        @if (game() === 'sudoku') {
+          <app-online-sudoku [seed]="sb.seed" [mode]="sb.mode" [restore]="sb.links" [active]="false" />
+        } @else {
+          <app-online-memory [seed]="sb.seed" [mode]="sb.mode" [restore]="sb.links" [active]="false" />
+        }
+      </div>
+    }
     @if (watchLoading()) {
       <div class="spec-loading"><div class="spinner"></div></div>
     }
@@ -38,6 +58,7 @@
       <div class="left"></div>
 
       <div class="center">
+        <span class="conn-bars" [attr.data-bars]="connBars()" [title]="'arena.connQuality' | t: { ms: arena.rtt() ?? '—' }"><i></i><i></i><i></i></span>
         @if (rushLeft() !== null) {
           <div class="timer running" [class.hurry]="rushLeft()! < 20000"><app-icon name="hourglass" />{{ format(rushLeft()!) }}</div>
         } @else {
@@ -125,6 +146,7 @@
 
     <!-- Toolbar -->
     <nav class="toolbar">
+      @if (game() === 'jigsaw') {
       <button [class.on]="showPreview()" [disabled]="fog()" (click)="togglePreview()" [title]="'arena.previewTitle' | t"><app-icon name="picture" /><span>{{ 'arena.preview' | t }}</span></button>
       <button [class.on]="ghost()" [disabled]="fog()" (click)="toggleGhost()" [title]="'arena.ghostTitle' | t"><app-icon name="ghost" /><span>{{ 'arena.ghost' | t }}</span></button>
       <button (click)="gatherEdges()" [title]="'arena.edgesTitle' | t">🧱<span>{{ 'arena.edges' | t }}</span></button>
@@ -137,6 +159,7 @@
       <button (click)="zoom(0.8)" [title]="'arena.zoomOut' | t">－</button>
       <button (click)="fit()" [title]="'arena.fit' | t">⤢</button>
       <span class="sep"></span>
+      }
       <button (click)="sound.toggleMute()" [title]="(sound.muted() ? 'arena.unmute' : 'arena.mute') | t"><app-icon [name]="sound.muted() ? 'snd-mute' : 'snd-master'" /></button>
     </nav>
 
@@ -150,7 +173,12 @@
   }
 
   @if (lostConnection()) {
-    <div class="conn-banner"><span class="itx" [innerHTML]="'arena.connLost' | t  | icons"></span></div>
+    <div class="conn-banner">
+      <span class="itx" [innerHTML]="'arena.connLost' | t  | icons"></span>
+      @if ((screen() === 'playing' || screen() === 'countdown') && lostLeft() > 0) {
+        <small>{{ 'arena.connGrace' | t: { s: lostLeft() } }}</small>
+      }
+    </div>
   }
 
   <!-- ============================================================ overlays -->
@@ -362,24 +390,26 @@
                   </div>
                   @if (pieceChoices().length) {
                     <div class="sum" style="--oc: #f59e0b">
-                      <span class="sum-ico"><app-icon name="jigsaw" /></span>
-                      <small>{{ 'arena.pieceCount' | t }}</small>
-                      <b>{{ r.settings.mode }} <i>{{ pieceName(r.settings.mode) }}</i></b>
+                      <span class="sum-ico"><app-icon [name]="game()" /></span>
+                      <small>{{ sizeKey() | t }}</small>
+                      <b>@if (game() !== 'sudoku') { {{ r.settings.mode }} } <i>{{ pieceName(r.settings.mode) }}</i></b>
                     </div>
                   }
+                  @if (game() === 'jigsaw') {
                   <div class="sum" style="--oc: #8b5cf6">
                     <span class="sum-ico"><app-icon [name]="r.settings.variant === 'rotate' ? 'rotate' : 'scroll'" /></span>
                     <small>{{ 'arena.rules' | t }}</small>
                     <b>{{ (r.settings.variant === 'rotate' ? 'arena.rotatingShort' : 'arena.classic') | t | noEmoji }}</b>
                   </div>
-                  @if (r.settings.party === 'private' || r.settings.party === 'duel') {
+                  }
+                  @if (game() === 'jigsaw' && (r.settings.party === 'private' || r.settings.party === 'duel')) {
                     <div class="sum" style="--oc: #ef4444">
                       <span class="sum-ico"><app-icon name="swords" /></span>
                       <small>{{ 'arena.sabotage' | t }}</small>
                       <b>{{ (r.settings.sabotage ? 'arena.on' : 'arena.off') | t | noEmoji }}</b>
                     </div>
                   }
-                  @if (r.settings.party === 'private') {
+                  @if (game() === 'jigsaw' && r.settings.party === 'private') {
                     <div class="sum" style="--oc: #ec4899">
                       @if (r.settings.picture === 'random') {
                         <span class="sum-ico"><app-icon name="dice" /></span>
@@ -409,7 +439,7 @@
                     <button class="set-x" (click)="pop.set(null)">✕</button>
                   </header>
                   <div class="set-body">
-                    <app-room-settings-form [value]="r.settings" [minPlayers]="minPlayers()" (change)="updateSettings($event)" />
+                    <app-room-settings-form [value]="r.settings" [game]="onlineGame()" [allowUpload]="game() === 'jigsaw' && r.settings.party === 'private'" [customSrc]="roomPicUrl()" (upload)="uploadRoomPicture($event)" [minPlayers]="minPlayers()" (change)="updateSettings($event)" />
                     @if (r.settings.party === 'private') {
                       <div class="set-pass">
                         <span class="sp-ico"><app-icon name="lock" /></span>
@@ -606,8 +636,17 @@
               @if (res.matchId) {
                 <button class="secondary" (click)="openMatch(res.matchId)">{{ 'arena.details' | t }}</button>
               }
+              @if (canRematch() || rematchInvite()) {
+                <button class="primary rematch" (click)="rematch()">{{ 'arena.rematch' | t }}</button>
+              }
               <button class="primary" (click)="again()">{{ (kind() === 'daily' ? 'arena.playAgain' : 'arena.newMatch') | t }}</button>
             </div>
+            @if (rematchInvite(); as inv) {
+              <div class="rematch-invite">
+                <span>{{ 'arena.rematchAsk' | t: { name: inv.from } }}</span>
+                <button class="primary" (click)="rematch()">{{ 'arena.rematchJoin' | t }}</button>
+              </div>
+            }
           </div>
         </div>
       }

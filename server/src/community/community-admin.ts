@@ -72,11 +72,23 @@ export class CommunityAdminService {
     const counts = targetIds.length
       ? await this.prisma.playerReport.groupBy({ by: ['targetId'], where: { targetId: { in: targetIds }, status: 'open' }, _count: { _all: true } })
       : [];
+    // Evidence: the last private messages between reporter and target (deleted ones included).
+    const dms = await Promise.all(
+      rows.map((r) =>
+        this.prisma.chatMessage.findMany({
+          where: { OR: [{ fromId: r.reporterId, toId: r.targetId }, { fromId: r.targetId, toId: r.reporterId }] },
+          orderBy: { id: 'desc' },
+          take: 30,
+          select: { id: true, fromId: true, text: true, createdAt: true, deletedAt: true },
+        }),
+      ),
+    );
     return {
       total,
       open,
       pages: Math.max(1, Math.ceil(total / PAGE)),
-      reports: rows.map((r) => ({
+      reports: rows.map((r, i) => ({
+        messages: dms[i].reverse().map((m) => ({ id: m.id, fromTarget: m.fromId === r.targetId, text: m.text, at: m.createdAt, deleted: !!m.deletedAt })),
         id: r.id,
         reason: r.reason,
         note: r.note,
@@ -214,7 +226,7 @@ export class CommunityAdminService {
     const first = addDays(today, -(days - 1));
     const since = new Date(new Date(`${first}T00:00:00Z`).getTime() - 3 * 3600_000);
 
-    const [dauRows, cohortRows, activityRows, coinDays, gemDays, coinReasons, gemReasons, totals] = await Promise.all([
+    const [dauRows, cohortRows, activityRows, coinDays, gemDays, coinReasons, gemReasons, totals, sold, flags] = await Promise.all([
       this.prisma.$queryRaw<{ day: string; n: bigint }[]>`
         SELECT day, COUNT(*) AS n FROM user_activity WHERE day >= ${first} GROUP BY day ORDER BY day`,
       this.prisma.$queryRaw<{ id: number; day: string }[]>`
@@ -237,6 +249,19 @@ export class CommunityAdminService {
         SELECT reason, SUM(GREATEST(amount, 0)) AS inn, SUM(LEAST(amount, 0)) AS outt
         FROM gem_transactions WHERE created_at >= ${since} GROUP BY reason`,
       this.prisma.user.aggregate({ _sum: { coins: true, gems: true }, _count: { _all: true } }),
+      // Best sellers: market purchases by item (gold and gem payments together).
+      this.prisma.$queryRaw<{ item: string; n: bigint; coins: bigint | null; gems: bigint | null }[]>`
+        SELECT t.item, COUNT(*) AS n, SUM(t.coins) AS coins, SUM(t.gems) AS gems FROM (
+          SELECT ref_id AS item, -amount AS coins, 0 AS gems FROM coin_transactions WHERE reason = 'item_purchase' AND created_at >= ${since}
+          UNION ALL
+          SELECT ref_id AS item, 0 AS coins, -amount AS gems FROM gem_transactions WHERE reason = 'item_purchase' AND created_at >= ${since}
+        ) t WHERE t.item IS NOT NULL GROUP BY t.item ORDER BY n DESC LIMIT 12`,
+      this.prisma.cheatFlag.findMany({
+        where: { createdAt: { gte: since } },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        include: { user: { select: { username: true } } },
+      }),
     ]);
 
     const dayList = Array.from({ length: days }, (_, i) => addDays(first, i));
@@ -281,7 +306,9 @@ export class CommunityAdminService {
         coinReasons: reasons(coinReasons),
         gemReasons: reasons(gemReasons),
         circulation: { coins: totals._sum.coins ?? 0, gems: totals._sum.gems ?? 0, players: totals._count._all },
+        topItems: sold.map((r) => ({ item: r.item, sold: num(r.n), coins: num(r.coins), gems: num(r.gems) })),
       },
+      cheats: flags.map((f) => ({ id: f.id, userId: f.userId, username: f.user.username, kind: f.kind, detail: f.detail, at: f.createdAt })),
     };
   }
 

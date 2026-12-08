@@ -21,6 +21,7 @@ import { previousMonthKey } from '../common/time';
 import { isUniqueViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { applyCoins } from '../users/coin-ledger';
+import { applyGems } from '../users/gem-ledger';
 import { tierFor } from '../users/progression';
 import { UsersService } from '../users/users.service';
 import {
@@ -82,7 +83,9 @@ export class SeasonsService implements OnApplicationBootstrap, OnModuleDestroy {
       maxTier: PASS_TIERS,
       xpPerTier: LIVE.economy.passXpPerTier,
       premium: progress?.premium ?? false,
-      premiumPrice: LIVE.economy.passPremiumPrice,
+      /** Premium pass price in gems. */
+      premiumPrice: LIVE.economy.passPremiumGems,
+      premiumCurrency: 'gems' as const,
       tiers: Array.from({ length: PASS_TIERS }, (_, i) => {
         const t = i + 1;
         return {
@@ -126,8 +129,8 @@ export class SeasonsService implements OnApplicationBootstrap, OnModuleDestroy {
         data: { premium: true },
       });
       if (flipped.count === 0) throw new BadRequestException(already);
-      // Throws 400 "Yeterli altının yok." and rolls everything back.
-      await applyCoins(tx, userId, -LIVE.economy.passPremiumPrice, 'season_pass', seasonKey, `${seasonName(seasonKey)} premium bilet`);
+      // Throws 400 (not enough gems) and rolls everything back.
+      await applyGems(tx, userId, -LIVE.economy.passPremiumGems, 'season_pass', seasonKey, `${seasonName(seasonKey)} premium bilet`);
     });
     return this.withProfile(userId);
   }
@@ -212,7 +215,15 @@ export class SeasonsService implements OnApplicationBootstrap, OnModuleDestroy {
         (r) => `${r.userId}:${r.gameType}`,
       ),
     );
-    const ratings = await this.prisma.userRating.findMany({ select: { userId: true, gameType: true } });
+    const ratings = await this.prisma.userRating.findMany({ select: { userId: true, gameType: true, rating: true } });
+    // One league reward per player and season: for the game where they reached the best league.
+    const bestGame = new Map<number, { gameType: string; coins: number }>();
+    for (const r of ratings) {
+      if (!active.has(`${r.userId}:${r.gameType}`)) continue;
+      const coins = LIVE.economy.seasonEndCoins[tierFor(r.rating).tier] ?? 0;
+      const cur = bestGame.get(r.userId);
+      if (!cur || coins > cur.coins) bestGame.set(r.userId, { gameType: r.gameType, coins });
+    }
     let written = 0;
     for (const { userId, gameType } of ratings) {
       const id = `${userId}:${gameType}`;
@@ -222,7 +233,7 @@ export class SeasonsService implements OnApplicationBootstrap, OnModuleDestroy {
           // Fresh read inside the transaction, so a match finishing right now isn't overwritten.
           const r = await tx.userRating.findUniqueOrThrow({ where: { userId_gameType: { userId, gameType } } });
           const tier = tierFor(r.rating).tier;
-          const rewardCoins = active.has(id) ? (LIVE.economy.seasonEndCoins[tier] ?? 0) : 0;
+          const rewardCoins = active.has(id) && bestGame.get(userId)?.gameType === gameType ? (LIVE.economy.seasonEndCoins[tier] ?? 0) : 0;
           const reset = softResetRating(r.rating);
           // Primary key (user, season, game) makes a second run fail here and roll back.
           await tx.seasonResult.create({

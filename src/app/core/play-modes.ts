@@ -1,3 +1,5 @@
+import { sudokuLevel } from '../games/sudoku/sudoku';
+import { DECK_SIZES } from '../games/memory/memory-deck';
 import { localized, localizedRecord, translate } from './i18n/i18n.service';
 import { GAME_MODES, GameMode } from './services/game-setup.service';
 
@@ -98,8 +100,30 @@ const PIECES: Record<PlayMode, number[] | 'all'> = {
   rush: [],
 };
 
-/** Piece counts a mode lets you pick, with their names (empty = fixed by the mode). */
-export function pieceOptions(mode: PlayMode): GameMode[] {
+export type OnlineGame = 'jigsaw' | 'sudoku' | 'memory';
+
+/** Sudoku sizes = empty cells, memory sizes = cards (server: arena/games.ts). */
+const OTHER_SIZES: Record<'sudoku' | 'memory', { queue: number[]; private: number[]; royale: number[] }> = {
+  sudoku: { queue: [35, 45, 52], private: [35, 45, 52], royale: [35, 45, 52] },
+  memory: { queue: [16, 24, 36], private: [16, 24, 36, 64], royale: [24, 36, 64] },
+};
+
+function otherSize(game: 'sudoku' | 'memory', n: number): GameMode {
+  if (game === 'sudoku') {
+    const l = sudokuLevel(n);
+    return { pieces: n, name: l.name, hint: l.hint, tier: 'normal', rankedAllowed: true };
+  }
+  const d = DECK_SIZES.find((x) => x.cards === n) ?? DECK_SIZES[0];
+  return { pieces: n, name: d.name, hint: translate('size.cards', { n }) + ' · ' + d.hint, tier: 'normal', rankedAllowed: true };
+}
+
+/** Sizes a mode lets you pick in a game (jigsaw: pieces, sudoku: empty cells, memory: cards). */
+export function pieceOptions(mode: PlayMode, game: OnlineGame = 'jigsaw'): GameMode[] {
+  if (game !== 'jigsaw') {
+    const t = OTHER_SIZES[game];
+    const list = mode === 'royale' ? t.royale : mode === 'private' || mode === 'bots' ? t.private : mode === 'daily' || mode === 'rush' ? [] : t.queue;
+    return list.map((n) => otherSize(game, n));
+  }
   const allowed = PIECES[mode];
   if (allowed === 'all') return GAME_MODES;
   if (mode === 'royale') return ROYALE_LENGTHS;

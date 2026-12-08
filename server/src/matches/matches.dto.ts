@@ -50,6 +50,13 @@ export class PlayStatsDto {
 export class StartMatchDto {
   @IsIn(GAME_IDS)
   gameType: GameId;
+
+  /** Size of the match (pieces / empty cells / cards): the result must use the same. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(5000)
+  mode?: number;
 }
 
 export class SubmitMatchDto {

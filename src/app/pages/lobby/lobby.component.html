@@ -131,7 +131,7 @@
     <div class="rewards">
       <button class="reward daily" (click)="open('daily')">
         <span class="r-icon"><app-icon name="gift" /></span>
-        <span class="r-text"><strong>{{ 'lobby.daily' | t }}</strong><small>{{ (summary()?.dailyAvailable ? 'lobby.dailyReady' : 'lobby.dailyTomorrow') | t }}</small></span>
+        <span class="r-text"><strong>{{ 'lobby.daily' | t }}</strong><small>{{ streakHint() }}</small></span>
         @if (summary()?.dailyAvailable) {
           <span class="badge">!</span>
         }
@@ -146,6 +146,17 @@
       <button class="reward season" (click)="open('season')">
         <span class="r-icon"><app-icon name="chest" /></span>
         <span class="r-text"><strong>{{ 'lobby.season' | t }}</strong><small>{{ 'lobby.seasonHint' | t }}</small></span>
+      </button>
+      <button class="reward tournament" [class.live]="tournament()?.live" (click)="open('tournament')">
+        <span class="r-icon"><app-icon name="crown" /></span>
+        <span class="r-text"><strong>{{ 'tour.title' | t }}</strong><small>{{ tourHint() }}</small></span>
+        @if (tournament()?.last?.me; as lm) {
+          @if (!lm.claimed) {
+            <span class="badge">!</span>
+          }
+        } @else if (tournament()?.live) {
+          <span class="badge live">●</span>
+        }
       </button>
       <button class="reward achievements" (click)="open('achievements')">
         <span class="r-icon"><app-icon name="trophy" /></span>
@@ -181,10 +192,18 @@
 
 @switch (modal()) {
   @case ('daily') {
-    <app-daily-reward-modal (closed)="modal.set(null)" (claimed)="loadSummary()" />
+    <app-daily-reward-modal (closed)="closeDaily()" (claimed)="loadSummary()" />
   }
   @case ('quests') {
     <app-quests-modal [ready]="summary()?.readyByPeriod ?? null" (closed)="modal.set(null); loadSummary()" (claimed)="loadSummary()" />
+  }
+  @case ('tournament') {
+    <app-tournament-modal (closed)="modal.set(null)" (changed)="loadTournament()" />
+  }
+  @case ('seasonEnd') {
+    @if (seasonEnd(); as se) {
+      <app-season-end-modal [season]="se" (closed)="closeSeasonEnd()" />
+    }
   }
   @case ('season') {
     <app-season-pass-modal (closed)="modal.set(null)" (changed)="loadSummary()" />

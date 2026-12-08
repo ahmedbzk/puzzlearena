@@ -666,3 +666,25 @@ app-avatar.tap:hover { transform: scale(1.06); }
   .room2 .rm-back { width: 42px; height: 42px; font-size: 28px; }
   .set-pass { grid-template-columns: 40px 1fr; input, button { grid-column: 1 / -1; } }
 }
+
+/* Watching a sudoku/memory rival: their board, read-only. */
+.spec-board { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: none; }
+
+.rematch { background: linear-gradient(180deg, #f472b6, #db2777) !important; }
+.rematch-invite {
+  margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 14px; border-radius: 14px; background: rgba(244, 114, 182, 0.18); box-shadow: inset 0 0 0 2px rgba(244, 114, 182, 0.5);
+  font-weight: 800; animation: rematch-pulse 1.4s ease-in-out infinite alternate;
+}
+@keyframes rematch-pulse { to { box-shadow: inset 0 0 0 2px rgba(244, 114, 182, 0.95); } }
+
+.conn-banner small { display: block; margin-top: 2px; font-size: 12px; font-weight: 800; text-align: center; }
+/* Connection quality from the round trip (3 bars good, 1 poor). */
+.conn-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; margin-right: 4px; }
+.conn-bars i { width: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
+.conn-bars i:nth-child(1) { height: 6px; }
+.conn-bars i:nth-child(2) { height: 11px; }
+.conn-bars i:nth-child(3) { height: 16px; }
+.conn-bars[data-bars='3'] i { background: #4ade80; }
+.conn-bars[data-bars='2'] i:nth-child(-n + 2) { background: #facc15; }
+.conn-bars[data-bars='1'] i:nth-child(1) { background: #f87171; }

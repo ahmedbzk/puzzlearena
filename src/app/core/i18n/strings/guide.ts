@@ -98,7 +98,7 @@ export const GUIDE: Bundle = {
     'guide.online.rotateKey': 'Parçayı 90° döndür',
     'guide.online.trayKey': 'Kenar tepsisi: sadece kenar parçalarını göster / hepsini geri getir',
     'guide.online.replays': '<strong>🎬 Tekrar izle:</strong> Bitirdiğin maçları <strong>maç detayı</strong> sayfasından baştan sona izleyebilir, rakiplerinin hamlelerini görebilirsin.',
-    'guide.online.season': '<strong>🎟️ Sezon Bileti:</strong> Her sezon <strong>bir ay</strong> sürer ve <strong>30 kademeden</strong> oluşur; her kademe <strong>{passXp} XP</strong> ister. Ücretsiz ödüller herkese açıktır, premium yol <strong>{passPrice} altın</strong>. Sezon bitince lig puanların yumuşak bir sıfırlamayla 1000 puana doğru çekilir.',
+    'guide.online.season': '<strong>🎟️ Sezon Bileti:</strong> Her sezon <strong>bir ay</strong> sürer ve <strong>30 kademeden</strong> oluşur; her kademe <strong>{passXp} XP</strong> ister. Ücretsiz ödüller herkese açıktır, premium yol <strong>{passPrice} elmas</strong>. Sezon bitince lig puanların yumuşak bir sıfırlamayla 1000 puana doğru çekilir.',
     // jigsaw: tips
     'guide.jigsaw.tip1': '<strong>Önce kenarlar.</strong>',
     'guide.jigsaw.tip1b': 'ile kenarları topla, çerçeveyi kur.',
@@ -270,7 +270,7 @@ export const GUIDE: Bundle = {
     'guide.online.rotateKey': 'Rotate the piece by 90°',
     'guide.online.trayKey': 'Edge tray: show only the edge pieces / bring everything back',
     'guide.online.replays': '<strong>🎬 Replays:</strong> Watch your finished matches from start to end on the <strong>match details</strong> page and see how your rivals played.',
-    'guide.online.season': '<strong>🎟️ Season Pass:</strong> Each season lasts <strong>one month</strong> and has <strong>30 tiers</strong>; each tier takes <strong>{passXp} XP</strong>. Free rewards are open to everyone; the premium track costs <strong>{passPrice} coins</strong>. When the season ends, your league points get a soft reset towards 1000.',
+    'guide.online.season': '<strong>🎟️ Season Pass:</strong> Each season lasts <strong>one month</strong> and has <strong>30 tiers</strong>; each tier takes <strong>{passXp} XP</strong>. Free rewards are open to everyone; the premium track costs <strong>{passPrice} gems</strong>. When the season ends, your league points get a soft reset towards 1000.',
     'guide.jigsaw.tip1': '<strong>Edges first.</strong>',
     'guide.jigsaw.tip1b': 'gathers the edges; build the frame.',
     'guide.jigsaw.tip2': '<strong>Group by colour.</strong> Sky, mountains, buildings… collect similar colours in separate corners.',

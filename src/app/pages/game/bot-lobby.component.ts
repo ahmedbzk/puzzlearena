@@ -147,6 +147,8 @@ export class BotLobbyComponent {
     if (!list.some((s) => s.value === this.size())) this.size.set(list[0]?.value ?? 0);
   }
   @Output() start = new EventEmitter<LobbyStart>();
+  /** Back goes here when observed (the mode picker), otherwise to the game list. */
+  @Output() back = new EventEmitter<void>();
 
   sizes: LobbySize[] = [];
   private live = inject(LiveService);
@@ -185,6 +187,7 @@ export class BotLobbyComponent {
   }
 
   exit(): void {
+    if (this.back.observed) return this.back.emit();
     this.router.navigate(['/oyunlar']);
   }
 

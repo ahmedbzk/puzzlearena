@@ -265,7 +265,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private ticket?: Promise<string | undefined>;
   private takeTicket(): void {
     this.ticket = new Promise((resolve) =>
-      this.api.startMatch('memory').subscribe({
+      this.api.startMatch('memory', this.size().cards).subscribe({
         next: (r) => {
           this.auth.setUser(r.user);
           resolve(r.ticketId);

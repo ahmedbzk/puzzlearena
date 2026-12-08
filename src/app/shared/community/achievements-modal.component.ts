@@ -7,7 +7,7 @@ import { GameIconComponent } from '../game-icon.component';
 import { MODAL_STYLES } from '../modals/modal.styles';
 
 /** Icon per achievement (drawn icon set). */
-const ICONS: Record<string, string> = {
+export const ACH_ICONS: Record<string, string> = {
   veteran: 'swords',
   winner: 'trophy',
   jigsaw: 'jigsaw',
@@ -35,6 +35,7 @@ const ICONS: Record<string, string> = {
         <button class="close" (click)="closed.emit()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
         <h2 class="title"><app-icon name="trophy" /> {{ 'comm.achTitle' | t }}</h2>
         <p class="subtitle">{{ 'comm.achSubtitle' | t: { done: doneTiers(), total: totalTiers() } }}</p>
+        <p class="sc-note">📌 {{ 'comm.showcaseNote' | t: { n: showcase().length } }}</p>
         <ul class="list">
           @for (a of list(); track a.id) {
             <li [class.ready]="a.ready" [class.complete]="a.reached === a.total">
@@ -42,6 +43,9 @@ const ICONS: Record<string, string> = {
               <div class="body">
                 <div class="top">
                   <b>{{ 'comm.ach.' + a.id | t }}</b>
+                  @if (hasClaimed(a)) {
+                    <button class="pin" [class.on]="showcase().includes(a.id)" [disabled]="busy()" (click)="togglePin(a.id)" [title]="'comm.showcasePin' | t">📌</button>
+                  }
                   <span class="stars">
                     @for (t of a.tiers; track t.tier) {
                       <i [class.on]="t.reached">★</i>
@@ -99,6 +103,9 @@ const ICONS: Record<string, string> = {
       .chunky, .reward { display: grid; gap: 2px; justify-items: center; min-width: 84px; padding: 6px 10px; font-size: 14px; font-weight: 900; span { display: inline-flex; align-items: center; gap: 3px; } app-icon { font-size: 18px; } }
       .chunky { cursor: pointer; }
       .reward { color: var(--text-dim); opacity: 0.8; }
+      .sc-note { margin: -10px 0 12px; text-align: center; font-size: 12px; color: var(--text-dim); }
+      .pin { border: none; background: none; cursor: pointer; font-size: 15px; padding: 0 4px; filter: grayscale(1); opacity: 0.45; transition: transform 0.12s; }
+      .pin.on { filter: none; opacity: 1; transform: rotate(-12deg) scale(1.15); }
     `,
   ],
 })
@@ -108,6 +115,8 @@ export class AchievementsModalComponent implements OnInit {
   private auth = inject(AuthService);
 
   readonly list = signal<Achievement[]>([]);
+  /** Picked for the player card (at most 3). */
+  readonly showcase = signal<string[]>([]);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -118,14 +127,35 @@ export class AchievementsModalComponent implements OnInit {
     });
   }
 
-  private apply(b: { achievements: Achievement[]; ready: number }): void {
+  hasClaimed(a: Achievement): boolean {
+    return a.tiers.some((t) => t.claimed);
+  }
+
+  togglePin(id: string): void {
+    const cur = this.showcase();
+    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id].slice(-3);
+    this.busy.set(true);
+    this.community.setShowcase(next).subscribe({
+      next: () => {
+        this.showcase.set(next);
+        this.busy.set(false);
+      },
+      error: (e) => {
+        this.error.set(errorMessage(e));
+        this.busy.set(false);
+      },
+    });
+  }
+
+  private apply(b: { achievements: Achievement[]; ready: number; showcase?: string[] }): void {
+    if (b.showcase) this.showcase.set(b.showcase);
     // Something to take first, then the rest in their usual order.
     this.list.set([...b.achievements].sort((x, y) => Number(y.ready > 0) - Number(x.ready > 0)));
     this.community.achievementsReady.set(b.ready);
   }
 
   icon(id: string): string {
-    return ICONS[id] ?? 'trophy';
+    return ACH_ICONS[id] ?? 'trophy';
   }
 
   next(a: Achievement) {

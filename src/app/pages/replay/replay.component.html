@@ -1,5 +1,12 @@
 <div class="play replay">
   <div #stage class="stage"></div>
+  @if (board(); as b) {
+    @if (b.game === 'sudoku') {
+      <app-online-sudoku [seed]="b.seed" [mode]="b.mode" [restore]="boardLinks()" [active]="false" />
+    } @else {
+      <app-online-memory [seed]="b.seed" [mode]="b.mode" [restore]="boardLinks()" [active]="false" />
+    }
+  }
 
   <header class="topbar">
     <div class="left">
@@ -7,7 +14,7 @@
       <div class="match-info">
         @if (info(); as i) {
           <strong>🎬 <app-face [value]="i.player?.avatar" /> {{ i.player?.name }} · {{ 'replay.place' | t: { n: i.player?.placement ?? '' } }}</strong>
-          <small>{{ 'replay.pieces' | t: { n: total() + 1 } }}<span class="itx" [innerHTML]="i.variant === 'rotate' ? ('replay.rotate' | t) : ''  | icons"></span></small>
+          <small>@if (!board()) {{{ 'replay.pieces' | t: { n: total() + 1 } }}}<span class="itx" [innerHTML]="i.variant === 'rotate' ? ('replay.rotate' | t) : ''  | icons"></span></small>
         } @else {
           <strong><span class="itx" [innerHTML]="'replay.title' | t  | icons"></span></strong>
         }

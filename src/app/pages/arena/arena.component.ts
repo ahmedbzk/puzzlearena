@@ -37,7 +37,7 @@ import { createJigsawLayout } from '../../games/jigsaw/core/jigsaw-layout';
 import { JigsawAction, JigsawRecorder, actionItem, decodeReplay, encodeReplay } from '../../games/jigsaw/core/replay';
 import { Spectator } from './spectator';
 import { MatchExitComponent } from '../../shared/match-exit.component';
-import { BOT_LEVELS, BotLevel, PLAYER_OPTIONS, PlayMode, SEATS_NOTE, botLevel, modeCard, pieceOptions } from '../../core/play-modes';
+import { BOT_LEVELS, BotLevel, PLAYER_OPTIONS, PlayMode, SEATS_NOTE, botLevel, modeCard, OnlineGame, pieceOptions } from '../../core/play-modes';
 import { PartyBgComponent } from '../../shared/party-bg';
 import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
@@ -49,6 +49,10 @@ import { IconsPipe } from '../../shared/icons.pipe';
 import { CurtainService } from '../../shared/curtain/curtain.service';
 import { MedalComponent } from '../../shared/medal.component';
 import { RoomChatComponent } from './room-chat.component';
+import { OnlineSudokuComponent } from './online-sudoku.component';
+import { OnlineMemoryComponent } from './online-memory.component';
+import { sudokuLevel } from '../../games/sudoku/sudoku';
+import { loadPicture, pictureCanvas, roomPictureData } from '../../core/art/room-picture';
 import { RoomSettingsFormComponent } from '../../shared/room-settings-form.component';
 import { GameSetupService } from '../../core/services/game-setup.service';
 
@@ -75,6 +79,8 @@ const ATTACK_INFO: Record<AttackKind, { name: string; icon: string; hint: string
 for (const [id, info] of Object.entries(ATTACK_INFO)) localized(info, { name: `arena.attack.${id}.name`, hint: `arena.attack.${id}.hint` });
 const ATTACK_COST = 6;
 const ACTIONS_KEY = 'pa.arena.actions';
+/** Sudoku/memory moves of the current board (a reload rebuilds the board from them). */
+const BOARD_KEY = 'pa.arena.board';
 /** Modes where rivals' boards open only once your own puzzle is done (server: room.ts NO_PEEKING). */
 const NO_PEEKING: ReadonlySet<ArenaKind> = new Set<ArenaKind>(['ranked', 'duel', 'royale']);
 /** Server text for a party trying ranked (translated through the server-message table). */
@@ -88,7 +94,7 @@ const GO = 'GO';
 @Component({
   selector: 'app-arena',
   standalone: true,
-  imports: [AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, RoomChatComponent, RoomSettingsFormComponent],
+  imports: [AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, RoomChatComponent, OnlineSudokuComponent, OnlineMemoryComponent, RoomSettingsFormComponent],
   templateUrl: './arena.component.html',
   styleUrls: ['../play/play.component.scss', './arena.component.scss'],
 })
@@ -142,6 +148,16 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly result = signal<MatchEnd | null>(null);
   readonly roundNote = signal<string | null>(null);
   readonly lostConnection = signal(false);
+  /** When the connection dropped: the server keeps our place for RECONNECT_GRACE_MS. */
+  private lostAt = 0;
+  readonly lostLeft = signal(0);
+  private lostTimer?: ReturnType<typeof setInterval>;
+  /** Connection bars from the measured round trip: 3 good, 2 fair, 1 poor. */
+  readonly connBars = computed(() => {
+    const r = this.arena.rtt();
+    if (r === null) return 0;
+    return r < 150 ? 3 : r < 400 ? 2 : 1;
+  });
   readonly copied = signal(false);
   /** Joining a locked room / the host editing the password. */
   readonly passDraft = signal('');
@@ -159,6 +175,16 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly watchId = signal<string | null>(null);
   readonly watched = computed(() => this.room()?.participants.find((p) => p.id === this.watchId()) ?? null);
   readonly watchLoading = signal(false);
+  /** Someone from the last match opened a rematch lobby. */
+  readonly rematchInvite = signal<{ code: string; game: string; from: string } | null>(null);
+  /** "Rövanş" on the result screen: modes played with other real players. */
+  readonly canRematch = computed(() => {
+    const k = this.kind();
+    if (k !== 'quick' && k !== 'duel' && k !== 'royale' && k !== 'private') return false;
+    return (this.room()?.participants ?? []).some((p) => !p.isBot && !p.isMe && !p.left);
+  });
+  /** Watching a sudoku/memory rival: their board, rebuilt from the links the server accepted. */
+  readonly specBoard = signal<{ seed: number; mode: number; links: [number, number][] } | null>(null);
   readonly watchLook = computed(() => ({ frame: this.watched()?.frame ?? null, table: this.watched()?.table ?? null }));
   spectatorStyle(): string {
     return this.spectator?.style.label ?? translate('arena.botBoard');
@@ -179,7 +205,10 @@ export class ArenaComponent implements OnInit, OnDestroy {
     const n = this.room()?.participants.length ?? 1;
     return this.playerChoices().find((c) => c >= n) ?? n;
   });
-  readonly pieceChoices = computed(() => pieceOptions(this.room()?.settings.party ?? 'private'));
+  readonly pieceChoices = computed(() => pieceOptions(this.room()?.settings.party ?? 'private', this.onlineGame()));
+  readonly onlineGame = computed(() => this.game() as OnlineGame);
+  /** Label of the size setting: pieces, difficulty or deck. */
+  readonly sizeKey = computed(() => (this.game() === 'sudoku' ? 'hub.difficulty' : this.game() === 'memory' ? 'hub.deck' : 'arena.pieceCount'));
   readonly seatsNote = computed(() => SEATS_NOTE[this.room()?.settings.party ?? 'private']);
   readonly hostButton = computed(() => {
     const r = this.room();
@@ -250,6 +279,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   private artCache = new Map<string, string>();
   readonly lobbyArt = computed(() => {
     const pic = this.room()?.settings.picture ?? 'random';
+    if (pic === 'custom') return this.roomPicUrl() ? `url(${this.roomPicUrl()})` : 'none';
     const id = pic === 'random' ? 'nightcity' : pic;
     if (!this.artCache.has(id)) {
       try {
@@ -281,6 +311,16 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly tableBackground = computed(() => this.auth.user()?.table?.value ?? null);
 
   readonly kind = signal<ArenaKind>('quick');
+  /** Which game this match is: puzzle runs on the canvas engine, sudoku and memory on their own boards. */
+  readonly game = signal<GameId>('jigsaw');
+  /** Sudoku / memory board: may it be played right now. */
+  readonly boardOn = signal(false);
+  /** Moves the board starts from (after a reload). */
+  readonly boardRestore = signal<[number, number][]>([]);
+  /** The private room's own picture (fetched from the server once per version). */
+  private roomPic: { ver: number; img: HTMLImageElement } | null = null;
+  private roomPicLoading: Promise<void> | null = null;
+  readonly roomPicUrl = signal<string | null>(null);
   readonly myId = computed(() => `u${this.auth.user()?.id ?? 0}`);
   readonly me = computed(() => this.room()?.participants.find((p) => p.id === this.myId()) ?? null);
   readonly isHost = computed(() => !!this.room() && this.room()!.hostId === this.myId());
@@ -298,7 +338,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly title = computed(() => {
     const info = KIND_INFO[this.kind()];
     const r = this.round();
-    const size = r ? translate('arena.pieces', { n: r.pieceCount }) : '';
+    const size = r ? this.sizeText(r.mode, r.pieceCount) : '';
     if (this.kind() === 'royale' && r)
       return translate('arena.titleRoyale', { icon: info.icon, name: info.name, round: r.round + 1, rounds: r.rounds, size });
     if (this.kind() === 'rush' && r) return translate('arena.titleRush', { icon: info.icon, name: info.name, n: r.solved ?? 0 });
@@ -346,6 +386,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
     const resume = await this.arena.request<ResumeResult>('arena:resume');
     if (resume.ok && resume.inRoom && resume.room) {
       this.kind.set(resume.room.kind);
+      this.game.set((resume.room.game ?? 'jigsaw') as GameId);
+      this.syncRoomPicture(resume.room.pictureVer ?? 0);
       this.room.set(resume.room);
       this.chatRoomId = resume.room.id;
       this.chatLines.set((resume.chat ?? []).filter((l) => !this.community.isBlocked(this.userIdOf(l.pid))));
@@ -360,6 +402,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
     this.destroyed = true;
     this.subs.unsubscribe();
     clearInterval(this.clock);
+    clearInterval(this.lostTimer);
     this.timeouts.forEach(clearTimeout);
     this.engine?.destroy();
     this.spectator?.destroy();
@@ -370,6 +413,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
   private async begin(q: import('@angular/router').ParamMap): Promise<void> {
     const game = (q.get('game') as GameId) ?? 'jigsaw';
+    this.game.set(game);
     const variant = (q.get('variant') as Variant) ?? 'classic';
     const mode = Number(q.get('mode')) || 48;
     // Match size chosen in the setup lobby (queues that allow it, private rooms).
@@ -381,7 +425,9 @@ export class ArenaComponent implements OnInit, OnDestroy {
       ack = await this.arena.request('solo:start', { game, kind, variant });
     } else if (kind === 'private') {
       const code = q.get('code');
-      ack = code
+      ack = q.get('rematch') === '1'
+        ? await this.arena.request('room:rematch', {})
+        : code
         ? await this.arena.request('room:join', { code })
         : await this.arena.request('room:create', {
             game,
@@ -390,13 +436,16 @@ export class ArenaComponent implements OnInit, OnDestroy {
               party: q.get('party') ?? 'private',
               mode,
               variant,
-              picture: q.get('picture') ?? 'random',
+              picture: q.get('picture') === 'custom' ? 'random' : (q.get('picture') ?? 'random'),
               sabotage: q.get('sabotage') === '1',
               maxPlayers: players,
             },
           });
-      if (ack.ok) this.screen.set('lobby');
-      else if (code && ack.code === 'password') {
+      if (ack.ok) {
+        this.screen.set('lobby');
+        const own = this.setup.customImage();
+        if (!code && q.get('picture') === 'custom' && own) void this.sendRoomPicture(own);
+      } else if (code && ack.code === 'password') {
         // A locked room: ask for its password here instead of failing.
         this.joinCodeAsked.set(code.trim().toUpperCase());
         this.passDraft.set('');
@@ -431,6 +480,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
           this.chatLines.set([]);
         }
         this.room.set(e.data);
+        if (e.data.game) this.game.set(e.data.game as GameId);
+        this.syncRoomPicture(e.data.pictureVer ?? 0);
         // A party lobby that started with its own bots plays its mode right in the room.
         if (e.data.phase !== 'lobby' && e.data.kind !== this.kind()) this.kind.set(e.data.kind);
         if (e.data.phase === 'lobby' && this.screen() !== 'error') this.screen.set('lobby');
@@ -478,23 +529,36 @@ export class ArenaComponent implements OnInit, OnDestroy {
       case 'room:chatlog':
         this.chatLines.set(e.data.filter((l) => !this.community.isBlocked(this.userIdOf(l.pid))));
         break;
+      case 'room:rematch':
+        this.rematchInvite.set(e.data);
+        break;
       case 'room:kicked':
         this.fail(translate('arena.kicked'));
         break;
       case 'spec:actions':
-        if (e.data.id === this.watchId()) this.zone.runOutsideAngular(() => this.spectator?.push(e.data.items));
+        if (e.data.id === this.watchId()) {
+          const sb = this.specBoard();
+          if (sb) this.specBoard.set({ ...sb, links: [...sb.links, ...linksOf(e.data.items)] });
+          else this.zone.runOutsideAngular(() => this.spectator?.push(e.data.items));
+        }
         break;
       case 'spec:reset':
+        if (e.data.id === this.watchId() && this.specBoard()) this.specBoard.set({ seed: e.data.spec.seed, mode: e.data.spec.mode, links: [] });
         if (e.data.id === this.watchId() && this.spectator) {
           const s = this.spectator;
-          void this.zone.runOutsideAngular(() => s.load(e.data.spec, [], 0));
+          void this.zone.runOutsideAngular(() => s.load(this.withPicture(e.data.spec), [], 0));
         }
         break;
       case 'disconnected':
         this.lostConnection.set(true);
+        this.lostAt = Date.now();
+        this.lostLeft.set(Math.ceil(RECONNECT_GRACE_MS / 1000));
+        clearInterval(this.lostTimer);
+        this.lostTimer = setInterval(() => this.lostLeft.set(Math.max(0, Math.ceil((this.lostAt + RECONNECT_GRACE_MS - Date.now()) / 1000))), 500);
         break;
       case 'reconnected':
         this.lostConnection.set(false);
+        clearInterval(this.lostTimer);
         void this.onReconnected();
         break;
     }
@@ -532,7 +596,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
       if (me && me.knockedOut !== null && screen !== 'out') {
         this.onRoundEnd(me.knockedOut, [me.id]);
       } else if (room.phase === 'between' && screen !== 'between' && screen !== 'out') {
-        this.engine?.setInteractive(false);
+        this.setInteractive(false);
         this.screen.set('between');
       } else if (me && me.finishedAt !== null && this.kind() !== 'rush' && screen === 'playing') {
         this.screen.set('waiting');
@@ -612,7 +676,9 @@ export class ArenaComponent implements OnInit, OnDestroy {
     // Back in the race (royale's next round): rivals' boards close in competitive modes.
     if (NO_PEEKING.has(info.kind)) this.stopWatching();
     const token = ++this.engineToken;
-    const continuingRush = this.kind() === 'rush' && !!this.engine && !resuming;
+    const game = ((info as RoundInfo & { game?: string }).game ?? this.room()?.game ?? this.game()) as GameId;
+    this.game.set(game);
+    const continuingRush = this.kind() === 'rush' && !resuming && (!!this.engine || (game !== 'jigsaw' && this.screen() === 'playing'));
     if (!continuingRush) this.screen.set('loading');
     this.engine?.destroy();
     this.engine = undefined;
@@ -621,9 +687,23 @@ export class ArenaComponent implements OnInit, OnDestroy {
     this.edgesOnly.set(false);
     this.frozen.set(false);
     this.fog.set(false);
+    this.boardOn.set(false);
+
+    if (game !== 'jigsaw') {
+      // Sudoku / memory: the board component draws itself from seed + mode.
+      this.previewUrl.set(null);
+      this.recordedSpec = null;
+      this.boardRestore.set(resuming ? this.loadBoardMoves(info) : []);
+      if (!resuming) this.clearBoardMoves();
+      if (info.startsAt - this.arena.serverNow() > 300) await this.runCountdown(info.startsAt, token);
+      else this.go();
+      return;
+    }
 
     const layout = createJigsawLayout({ seed: info.seed, pieceCount: info.mode, aspect: 4 / 3, rotate: info.variant === 'rotate' });
-    const canvas = createArtCanvas(layout.width, layout.height, info.picture as ArtThemeId, info.seed);
+    if (info.picture === 'custom') await this.ensureRoomPicture();
+    const own = info.picture === 'custom' ? this.roomPic?.img : undefined;
+    const canvas = own ? pictureCanvas(own, layout.width, layout.height) : createArtCanvas(layout.width, layout.height, info.picture as ArtThemeId, info.seed);
     this.totalSteps.set(layout.pieceCount - 1);
     this.previewUrl.set(canvas.toDataURL('image/jpeg', 0.8));
 
@@ -698,11 +778,81 @@ export class ArenaComponent implements OnInit, OnDestroy {
   }
 
   private go(): void {
+    if (this.game() !== 'jigsaw') {
+      this.screen.set('playing');
+      this.boardOn.set(true);
+      return;
+    }
     if (!this.engine) return;
     this.screen.set('playing');
     this.engine.setInteractive(true);
     if (this.showPreview()) this.stats.previewUsed = true;
     if (this.ghost()) this.stats.ghostUsed = true;
+  }
+
+  private setInteractive(on: boolean): void {
+    this.engine?.setInteractive(on);
+    this.boardOn.set(on);
+  }
+
+  /** Round size for titles: pieces, a sudoku level, or cards. */
+  sizeText(mode: number, pieceCount: number): string {
+    const g = this.game();
+    if (g === 'sudoku') return sudokuLevel(mode).name;
+    if (g === 'memory') return translate('size.cards', { n: mode });
+    return translate('arena.pieces', { n: pieceCount });
+  }
+
+  // ---- sudoku / memory boards
+  onBoardLink([a, b]: [number, number]): void {
+    this.sentLinks.push([a, b]);
+    this.arena.send('play:link', { a, b });
+    this.stats.moves++;
+    const r = this.round();
+    if (!r) return;
+    try {
+      sessionStorage.setItem(BOARD_KEY, JSON.stringify({ key: `${r.seed}:${r.round}`, moves: this.sentLinks }));
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  onBoardProgress(n: number): void {
+    this.connectedSteps.set(n);
+  }
+
+  onBoardTotal(n: number): void {
+    this.totalSteps.set(n);
+  }
+
+  onBoardSolved(): void {
+    this.boardOn.set(this.kind() === 'rush');
+    this.onSolved();
+  }
+
+  onBoardMistake(d: number): void {
+    this.showToast(translate('play.sudokuWrong', { d }));
+  }
+
+  private loadBoardMoves(info: RoundInfo): [number, number][] {
+    try {
+      const raw = sessionStorage.getItem(BOARD_KEY);
+      if (!raw) return [];
+      const saved = JSON.parse(raw) as { key: string; moves: [number, number][] };
+      if (saved.key !== `${info.seed}:${info.round}`) return [];
+      this.sentLinks = [...saved.moves];
+      return saved.moves;
+    } catch {
+      return [];
+    }
+  }
+
+  private clearBoardMoves(): void {
+    try {
+      sessionStorage.removeItem(BOARD_KEY);
+    } catch {
+      /* ignore */
+    }
   }
 
   private onSolved(): void {
@@ -723,7 +873,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
       participants: room.participants.map((p) => (eliminated.includes(p.id) ? { ...p, knockedOut: round } : p)),
     });
     const iAmOut = eliminated.includes(this.myId());
-    this.engine?.setInteractive(false);
+    this.setInteractive(false);
     this.roundNote.set(
       iAmOut
         ? translate('arena.youAreOut', { round: round + 1 })
@@ -735,12 +885,13 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
   private onMatchEnd(res: MatchEnd): void {
     this.result.set(res);
-    this.engine?.setInteractive(false);
+    this.setInteractive(false);
     this.screen.set('result');
     if (res.user) this.auth.setUser(res.user);
     const me = res.me;
     this.later(300, () => (me?.placement === 1 ? this.sound.win() : this.sound.lose()));
     this.clearActions();
+    this.clearBoardMoves();
     this.uploadReplay(res);
   }
 
@@ -914,7 +1065,63 @@ export class ArenaComponent implements OnInit, OnDestroy {
   }
 
   pictureSrc(id: string): string {
+    if (id === 'custom') return this.roomPicUrl() ?? '';
     return this.pictureThumbs().find((t) => t.id === id)?.src ?? '';
+  }
+
+  /** Spectating a room with its own picture: draw that instead of the stock art. */
+  private withPicture<T extends { picture: string }>(spec: T): T & { draw?: (w: number, h: number) => HTMLCanvasElement } {
+    const img = this.roomPic?.img;
+    return spec.picture === 'custom' && img ? { ...spec, draw: (w: number, h: number) => pictureCanvas(img, w, h) } : spec;
+  }
+
+  /** Host: an own picture for this private room. */
+  async uploadRoomPicture(file: File): Promise<void> {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      await this.sendRoomPicture(img);
+    } catch {
+      this.showToast(translate('hub.fileError'));
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  private async sendRoomPicture(img: HTMLImageElement): Promise<void> {
+    const ack = await this.arena.request('room:picture', { data: roomPictureData(img) });
+    if (!ack.ok) this.showToast(ack.error);
+  }
+
+  /** A new picture version in the room: fetch it (players see it in the lobby and the puzzle). */
+  private syncRoomPicture(ver: number): void {
+    if (!ver) {
+      this.roomPic = null;
+      this.roomPicUrl.set(null);
+      return;
+    }
+    if (this.roomPic?.ver === ver) return;
+    void this.ensureRoomPicture();
+  }
+
+  private ensureRoomPicture(): Promise<void> {
+    this.roomPicLoading ??= (async () => {
+      try {
+        const ack = await this.arena.request<{ data: string | null; ver: number }>('room:pictureGet');
+        if (ack.ok && ack.data) {
+          const img = await loadPicture(ack.data);
+          this.roomPic = { ver: ack.ver, img };
+          this.roomPicUrl.set(ack.data);
+        }
+      } catch {
+        /* the stock art is drawn instead */
+      } finally {
+        this.roomPicLoading = null;
+      }
+    })();
+    return this.roomPicLoading;
   }
 
   sendChat(text: string): void {
@@ -1019,7 +1226,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
   leave(): void {
     this.arena.send('arena:leave', {});
-    this.router.navigate(['/oyun', 'jigsaw']);
+    this.router.navigate(['/oyun', this.game()]);
   }
 
   again(): void {
@@ -1028,10 +1235,22 @@ export class ArenaComponent implements OnInit, OnDestroy {
     if (this.room()?.code) {
       // A new lobby with the same settings.
       params['kind'] = 'private';
+      params['game'] = this.game();
       const s = this.room()?.settings;
       Object.assign(params, s ? { party: s.party, mode: s.mode, variant: s.variant, picture: s.picture, sabotage: s.sabotage ? 1 : 0 } : {});
     }
     params['t'] = Date.now();
+    this.router
+      .navigateByUrl('/', { skipLocationChange: true })
+      .then(() => this.router.navigate(['/arena'], { queryParams: params }));
+  }
+
+  /** Same people, same settings: opens (or joins) the rematch lobby. */
+  rematch(): void {
+    const inv = this.rematchInvite();
+    const params: Record<string, string | number> = { kind: 'private', game: this.game(), t: Date.now() };
+    if (inv) params['code'] = inv.code;
+    else params['rematch'] = 1;
     this.router
       .navigateByUrl('/', { skipLocationChange: true })
       .then(() => this.router.navigate(['/arena'], { queryParams: params }));
@@ -1114,6 +1333,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
     if (p.isMe) return this.stopWatching();
     if (p.left) return;
     if (this.watchId() === p.id) return this.stopWatching();
+    // Sudoku/memory bots have no moves to show (only their progress).
+    if (this.game() !== 'jigsaw' && p.isBot) return;
     if (!this.canWatchRivals()) return this.showToast(this.srvText('Rakipleri ancak kendi bulmacanı bitirince izleyebilirsin.'));
     this.stopWatching();
     this.watchId.set(p.id);
@@ -1126,15 +1347,21 @@ export class ArenaComponent implements OnInit, OnDestroy {
       this.showToast(ack.error);
       return;
     }
+    if (this.game() !== 'jigsaw') {
+      this.specBoard.set({ seed: ack.spec.seed, mode: ack.spec.mode, links: linksOf(ack.items) });
+      this.watchLoading.set(false);
+      return;
+    }
     const spectator = new Spectator(this.specStageRef.nativeElement, ack.isBot, { top: 110, right: window.innerWidth > 900 ? 270 : 12, bottom: 80, left: 12 });
     this.spectator = spectator;
-    await this.zone.runOutsideAngular(() => spectator.load(ack.spec, ack.items, p.finishedAt !== null ? 1 : p.progress, p.id + p.name));
+    await this.zone.runOutsideAngular(() => spectator.load(this.withPicture(ack.spec), ack.items, p.finishedAt !== null ? 1 : p.progress, p.id + p.name));
     if (this.spectator === spectator) this.watchLoading.set(false);
   }
 
   stopWatching(): void {
     if (!this.watchId()) return;
     this.arena.send('spec:stop', {});
+    this.specBoard.set(null);
     this.spectator?.destroy();
     this.spectator = undefined;
     this.watchId.set(null);
@@ -1167,3 +1394,14 @@ function order(p: RoomParticipant): number {
   if (p.knockedOut !== null) return 2;
   return 0;
 }
+
+/** Sudoku/memory spectating: [t, 'l', a, b] items → links. */
+function linksOf(items: unknown): [number, number][] {
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter((x): x is [number, string, number, number] => Array.isArray(x) && x[1] === 'l' && typeof x[2] === 'number' && typeof x[3] === 'number')
+    .map((x) => [x[2], x[3]] as [number, number]);
+}
+
+/** Same as the server's RECONNECT_GRACE_MS: how long a dropped player keeps their place. */
+const RECONNECT_GRACE_MS = 30_000;

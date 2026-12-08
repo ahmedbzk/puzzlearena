@@ -10,6 +10,7 @@ import { MatchesModule } from './matches/matches.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RewardsModule } from './rewards/rewards.module';
 import { SeasonsModule } from './seasons/seasons.module';
+import { TournamentModule } from './tournament/tournament.module';
 import { SettingsModule } from './settings/settings.module';
 import { ShopModule } from './shop/shop.module';
 import { UsersModule } from './users/users.module';
@@ -36,6 +37,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     ShopModule,
     RewardsModule,
     SeasonsModule,
+    TournamentModule,
     SettingsModule,
     ArenaModule,
     EnergyModule,

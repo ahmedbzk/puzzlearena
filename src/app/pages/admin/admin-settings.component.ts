@@ -14,8 +14,13 @@ interface Economy {
   dailyRewards: number[];
   matchCoinPct: number;
   matchXpPct: number;
-  passPremiumPrice: number;
+  passPremiumGems: number;
   passXpPerTier: number;
+  weeklyQuestGems: number;
+  dailyDay7Gems: number;
+  rankedQuestMin: number;
+  tournamentGems: number[];
+  tournamentCoins: number;
   seasonEndCoins: Record<string, number>;
   attackCost: number;
   referral?: { inviteeCoins: number; inviterCoins: number; inviterGems: number; level: number; maxRewards: number };
@@ -126,10 +131,21 @@ interface Live {
         </div>
         <h2>Sezon bileti</h2>
         <div class="form">
-          <label class="f" [class.changed]="diff('passPremiumPrice')">Premium bilet fiyatı (altın)<input type="number" min="0" [(ngModel)]="e.passPremiumPrice" /><small>Sezon biletinin premium ödül yolunu açma bedeli.</small></label>
+          <label class="f" [class.changed]="diff('passPremiumGems')">Premium bilet fiyatı (elmas)<input type="number" min="0" [(ngModel)]="e.passPremiumGems" /><small>Sezon biletinin premium ödül yolunu açma bedeli.</small></label>
           <label class="f" [class.changed]="diff('passXpPerTier')">Kademe başına XP<input type="number" min="1" [(ngModel)]="e.passXpPerTier" /><small>Bir kademe atlamak için gereken XP. Büyürse bilet zorlaşır.</small></label>
           @for (t of tierNames(e); track t) {
             <label class="f">Sezon sonu · {{ t }} ligi altını<input type="number" min="0" [(ngModel)]="e.seasonEndCoins[t]" /></label>
+          }
+        </div>
+        <h2>Elmas akışı ve turnuva</h2>
+        <p class="note">Oyunculara düzenli, küçük elmas kaynakları. Elmasın tek kaynağı satın alma olmasın diye.</p>
+        <div class="form">
+          <label class="f" [class.changed]="diff('weeklyQuestGems')">Haftalık görev bonusu (elmas)<input type="number" min="0" [(ngModel)]="e.weeklyQuestGems" /><small>Haftanın 3 görevi de alınınca verilir.</small></label>
+          <label class="f" [class.changed]="diff('dailyDay7Gems')">Günlük ödül 7. gün (elmas)<input type="number" min="0" [(ngModel)]="e.dailyDay7Gems" /><small>Seri 7. güne ulaşınca altına ek olarak.</small></label>
+          <label class="f" [class.changed]="diff('rankedQuestMin')">Dereceli görev eşiği<input type="number" min="0" [(ngModel)]="e.rankedQuestMin" /><small>Son 7 günde bu kadar dereceli maç oynanmadıysa dereceli görevi çıkmaz (rakip bulunamayan görev olmasın).</small></label>
+          <label class="f" [class.changed]="diff('tournamentCoins')">Turnuva katılım altını<input type="number" min="0" [(ngModel)]="e.tournamentCoins" /><small>Cumartesi turnuvasında puan alan herkese.</small></label>
+          @for (g of e.tournamentGems; track i; let i = $index) {
+            <label class="f" [class.changed]="diff('tournamentGems')">Turnuva {{ i + 1 }}. elması<input type="number" min="0" [(ngModel)]="e.tournamentGems[i]" /></label>
           }
         </div>
         @if (e.referral; as r) {

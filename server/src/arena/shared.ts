@@ -86,8 +86,10 @@ export class BotSim {
     private totalSteps: number,
     skill: number,
     speed = 1,
+    /** Mean seconds per step for a normal bot (per game); default = jigsaw pace. */
+    baseSeconds?: number,
   ) {
-    const base = 3.2 + Math.log10(Math.max(10, totalSteps)) * 0.9;
+    const base = baseSeconds ?? 3.2 + Math.log10(Math.max(10, totalSteps)) * 0.9;
     this.secondsPerStep = base * skill * rng.range(0.9, 1.15) * speed;
     this.nextStepAt = this.delay() + 1500;
   }

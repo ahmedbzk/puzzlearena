@@ -31,6 +31,9 @@ import { GameIconComponent } from '../game-icon.component';
                 <small>{{ 'daily.day' | t: { n: i + 1 } }}</small>
                 <span class="coin"><app-icon [name]="i === s.rewards.length - 1 ? 'chest' : 'coin'" /></span>
                 <strong>{{ coins }}</strong>
+                @if (i === s.rewards.length - 1 && s.day7Gems) {
+                  <em class="gem-plus">+<app-icon name="gem" /> {{ s.day7Gems }}</em>
+                }
                 @if (i < s.dayIndex || (i === s.dayIndex && !s.canClaim)) {
                   <span class="tick">✓</span>
                 }
@@ -43,7 +46,7 @@ import { GameIconComponent } from '../game-icon.component';
             <div class="claimed"><span class="itx" [innerHTML]="'daily.claimed' | t: { n: c }  | icons"></span></div>
           } @else if (s.canClaim) {
             <button class="chunky gold claim" (click)="claim()" [disabled]="busy()">
-              @if (busy()) { {{ 'daily.claiming' | t }} } @else {<app-icon name="coin" /> {{ 'daily.claim' | t: { n: s.todayCoins } }}}
+              @if (busy()) { {{ 'daily.claiming' | t }} } @else {<app-icon name="coin" /> {{ 'daily.claim' | t: { n: s.todayCoins } }}@if (s.todayGems) { + <app-icon name="gem" /> {{ s.todayGems }}}}
             </button>
           } @else {
             <p class="wait">{{ 'daily.wait' | t: { t: countdown() } }}</p>
@@ -60,6 +63,7 @@ import { GameIconComponent } from '../game-icon.component';
   styles: [
     MODAL_STYLES,
     `
+      .gem-plus { font-style: normal; font-size: 12px; font-weight: 900; color: #7dd3fc; }
       .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
       .day {
         position: relative;

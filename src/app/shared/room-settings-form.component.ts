@@ -2,7 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import type { RoomSettings } from '../core/arena/arena-client.service';
 import { ART_THEMES, createArtCanvas } from '../core/art/procedural-art';
 import { TranslatePipe } from '../core/i18n/i18n.service';
-import { PLAYER_OPTIONS, PlayMode, pieceOptions } from '../core/play-modes';
+import { OnlineGame, PLAYER_OPTIONS, PlayMode, pieceOptions } from '../core/play-modes';
 import { GameIconComponent } from './game-icon.component';
 import { IconsPipe } from './icons.pipe';
 
@@ -35,17 +35,18 @@ function thumbs(): { id: string; src: string }[] {
     }
     @if (pieces().length) {
       <div class="row" style="--oc: #f59e0b">
-        <span class="ico"><app-icon name="jigsaw" /></span>
-        <span class="label">{{ 'arena.pieceCount' | t }} @if (value().party === 'royale') {<small>{{ 'arena.finalRoundSize' | t }}</small>}</span>
+        <span class="ico"><app-icon [name]="game()" /></span>
+        <span class="label">{{ sizeKey() | t }} @if (value().party === 'royale') {<small>{{ 'arena.finalRoundSize' | t }}</small>}</span>
         <div class="choices">
           @for (m of pieces(); track m.pieces) {
             <button class="ch" [class.on]="value().mode === m.pieces" [disabled]="disabled()" (click)="change.emit({ mode: m.pieces })" [title]="m.hint">
-              {{ m.pieces }} <small>{{ m.name }}</small>
+              @if (game() === 'sudoku') { {{ m.name }} } @else { {{ m.pieces }} <small>{{ m.name }}</small> }
             </button>
           }
         </div>
       </div>
     }
+    @if (game() === 'jigsaw') {
     <div class="row" style="--oc: #8b5cf6">
       <span class="ico"><app-icon name="scroll" /></span>
       <span class="label">{{ 'arena.rules' | t }}</span>
@@ -54,7 +55,8 @@ function thumbs(): { id: string; src: string }[] {
         <button class="ch" [class.on]="value().variant === 'rotate'" [disabled]="disabled()" (click)="change.emit({ variant: 'rotate' })" [title]="'arena.rotatingHint' | t"><span class="itx" [innerHTML]="'arena.rotatingShort' | t | icons"></span></button>
       </div>
     </div>
-    @if (value().party === 'private') {
+    }
+    @if (value().party === 'private' && game() === 'jigsaw') {
       <div class="row" style="--oc: #ef4444">
         <span class="ico"><app-icon name="swords" /></span>
         <span class="label">{{ 'arena.sabotage' | t }} <small>{{ 'arena.sabotageList' | t }}</small></span>
@@ -73,8 +75,21 @@ function thumbs(): { id: string; src: string }[] {
               <img [src]="t.src" [alt]="'art.' + t.id + '.name' | t" />
             </button>
           }
+          @if (allowUpload()) {
+            <label class="ch pic up" [class.on]="value().picture === 'custom'" [class.off]="disabled()" [title]="'arena.ownPicture' | t">
+              @if (value().picture === 'custom' && customSrc()) {
+                <img [src]="customSrc()" [alt]="'arena.ownPicture' | t" />
+              } @else {
+                <app-icon name="picture" /><b>+</b>
+              }
+              <input type="file" accept="image/*" hidden [disabled]="disabled()" (change)="onFile($event)" />
+            </label>
+          }
         </div>
       </div>
+      @if (allowUpload()) {
+        <p class="note">{{ 'arena.ownPictureNote' | t }}</p>
+      }
     }
   `,
   styles: [
@@ -138,6 +153,8 @@ function thumbs(): { id: string; src: string }[] {
         img { width: 100%; height: 100%; object-fit: cover; }
         &.on { outline: 3px solid #fde047; outline-offset: -3px; }
       }
+      .ch.up { position: relative; cursor: pointer; border-style: dashed; b { position: absolute; right: 6px; bottom: 2px; font-size: 16px; } &.off { pointer-events: none; opacity: 0.5; } }
+      .note { margin: -4px 0 0; font-size: 11.5px; font-weight: 700; color: rgba(255, 255, 255, 0.55); }
       @media (max-width: 700px) {
         .row { grid-template-columns: 40px 1fr; .choices { grid-column: 1 / -1; } }
       }
@@ -149,8 +166,23 @@ export class RoomSettingsFormComponent {
   readonly disabled = input(false);
   /** The smallest match size still allowed (who is already in the room). */
   readonly minPlayers = input(1);
+  /** Puzzle has rules, sabotage and pictures; sudoku and memory only sizes. */
+  readonly game = input<OnlineGame>('jigsaw');
+  /** Private puzzle rooms: the host may upload an own picture. */
+  readonly allowUpload = input(false);
+  /** Preview of the uploaded picture. */
+  readonly customSrc = input<string | null>(null);
+  readonly upload = output<File>();
+
+  onFile(e: Event): void {
+    const el = e.target as HTMLInputElement;
+    const file = el.files?.[0];
+    el.value = '';
+    if (file) this.upload.emit(file);
+  }
+  readonly sizeKey = computed(() => (this.game() === 'sudoku' ? 'hub.difficulty' : this.game() === 'memory' ? 'hub.deck' : 'arena.pieceCount'));
   readonly change = output<Partial<RoomSettings>>();
   readonly players = computed(() => PLAYER_OPTIONS[this.value().party as PlayMode] ?? []);
-  readonly pieces = computed(() => pieceOptions(this.value().party as PlayMode));
+  readonly pieces = computed(() => pieceOptions(this.value().party as PlayMode, this.game()));
   readonly pics = thumbs();
 }

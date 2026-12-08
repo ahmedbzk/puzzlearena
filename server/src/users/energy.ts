@@ -1,4 +1,4 @@
-import { LIVE } from '../live/live-config';
+import { LIVE, boostPct } from '../live/live-config';
 /**
  * Energy (⚡ "oyun hakkı"): every rewarded match costs 1 energy.
  *
@@ -32,7 +32,9 @@ const regenMs = () => Math.max(1, LIVE.economy.energyRegenMinutes) * 60_000;
 export function energyOffers(): Record<EnergyOfferId, { id: EnergyOfferId; energy: number; coins: number; gems: number }> {
   const o = LIVE.economy.energyOffers;
   return {
-    coins: { id: 'coins', energy: o.coins.energy, coins: o.coins.coins, gems: 0 },
+    // Gold price follows the match gold multipliers: with a boost running, bought energy must
+    // still cost more than the matches it pays for (no endless gold loop).
+    coins: { id: 'coins', energy: o.coins.energy, coins: Math.round(o.coins.coins * Math.max(1, (LIVE.economy.matchCoinPct * boostPct()) / 10_000)), gems: 0 },
     gems: { id: 'gems', energy: o.gems.energy, coins: 0, gems: o.gems.gems },
   };
 }

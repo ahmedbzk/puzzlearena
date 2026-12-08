@@ -11,7 +11,12 @@ export const SOLO_KINDS = ['daily', 'rush'] as const;
 export type SoloKind = (typeof SOLO_KINDS)[number];
 
 /** Procedural pictures the client can draw (ids from src/app/core/art/procedural-art.ts). */
-export const PICTURES = ['sunset', 'aurora', 'crystal', 'synthwave', 'cappadocia', 'reef', 'nightcity', 'autumn'] as const;
+export const PICTURES = ['sunset', 'aurora', 'crystal', 'synthwave', 'cappadocia', 'reef', 'nightcity', 'autumn', 'desert', 'lavender', 'galaxy'] as const;
+/**
+ * Daily puzzles pick from this fixed list: adding a picture to PICTURES must not change
+ * which picture a day that already started shows.
+ */
+export const DAILY_PICTURES = ['sunset', 'aurora', 'crystal', 'synthwave', 'cappadocia', 'reef', 'nightcity', 'autumn'] as const;
 
 export interface QueueRules {
   /** Sizes a player may pick (null = fixed by the mode, e.g. royale rounds). */
@@ -106,4 +111,4 @@ export function speedSlackMs(totalSteps: number): number {
 }
 
 /** Which games may use the arena today. Other games plug in their own rules later. */
-export const GAME_ARENA: Partial<Record<GameId, true>> = { jigsaw: true };
+export const GAME_ARENA: Partial<Record<GameId, true>> = { jigsaw: true, sudoku: true, memory: true };

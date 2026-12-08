@@ -48,7 +48,7 @@ for (const [id, r] of Object.entries(RARITY_LABEL)) Object.defineProperty(r, 'la
 export const KIND_LABELS: Record<string, string> = localizedRecord('kind.', ['bots', 'quick', 'ranked', 'duel', 'royale', 'private', 'daily', 'rush']);
 
 export const PICTURE_NAMES: Record<string, string> = localizedRecord('picture.', [
-  'sunset', 'aurora', 'crystal', 'synthwave', 'cappadocia', 'reef', 'nightcity', 'autumn', 'cards', 'custom',
+  'sunset', 'aurora', 'crystal', 'synthwave', 'cappadocia', 'reef', 'nightcity', 'autumn', 'desert', 'lavender', 'galaxy', 'cards', 'custom',
 ]);
 
 /** "29.11.2026 20:27" in the viewer's local time. */

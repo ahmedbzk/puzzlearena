@@ -68,6 +68,7 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
       if (!user || BANNED.has(user.id)) throw new Error('no user');
       const arenaUser: ArenaUser = { id: user.id, name: user.username, avatar: user.avatar };
       socket.data.user = arenaUser;
+      void socket.join('u:' + user.id);
       socket.emit('arena:ready', { userId: user.id });
       return arenaUser;
     } catch {
@@ -111,6 +112,16 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     return this.run(s, (u) => this.arena.createRoom(u, s.id, String(b?.game ?? 'jigsaw'), b?.settings ?? {}, b?.password));
   }
 
+  @SubscribeMessage('room:picture')
+  roomPicture(@ConnectedSocket() s: Socket, @MessageBody() b: { data?: unknown }) {
+    return this.run(s, (u) => this.arena.setPicture(u.id, b?.data));
+  }
+
+  @SubscribeMessage('room:pictureGet')
+  roomPictureGet(@ConnectedSocket() s: Socket) {
+    return this.run(s, (u) => this.arena.getPicture(u.id));
+  }
+
   @SubscribeMessage('room:password')
   roomPassword(@ConnectedSocket() s: Socket, @MessageBody() b: { password?: string }) {
     return this.run(s, (u) => this.arena.setPassword(u.id, b?.password));
@@ -128,6 +139,17 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
       }
       return {};
     });
+  }
+
+  /** Round-trip check for the connection indicator. */
+  @SubscribeMessage('ping:rtt')
+  ping() {
+    return { ok: true };
+  }
+
+  @SubscribeMessage('room:rematch')
+  roomRematch(@ConnectedSocket() s: Socket) {
+    return this.run(s, (u) => this.arena.rematch(u, s.id));
   }
 
   @SubscribeMessage('room:join')

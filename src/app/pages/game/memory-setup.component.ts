@@ -1,4 +1,6 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { ModePickerComponent } from './mode-picker.component';
+import type { PlayMode } from '../../core/play-modes';
 import { Router } from '@angular/router';
 import { DECK_SIZES } from '../../games/memory/memory-deck';
 import { BotLobbyComponent, LobbyStart } from './bot-lobby.component';
@@ -8,8 +10,12 @@ import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 @Component({
   selector: 'app-memory-setup',
   standalone: true,
-  imports: [BotLobbyComponent, TranslatePipe],
+  imports: [BotLobbyComponent, ModePickerComponent, TranslatePipe],
+  host: { style: 'display: flex; flex-direction: column; min-height: 0' },
   template: `
+    @if (!botsOpen()) {
+      <app-mode-picker game="memory" (local)="onLocal($event)" />
+    } @else {
     <app-bot-lobby
       [gameName]="'game.memory.name' | t"
       icon="memory"
@@ -21,11 +27,21 @@ import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
       theme="memory"
       [sizeOptions]="sizes()"
       (start)="start($event)"
+      (back)="botsOpen.set(false)"
     />
+    }
   `,
 })
 export class MemorySetupComponent {
   private router = inject(Router);
+  /** Step 2 for bots: the offline lobby. */
+  readonly botsOpen = signal(false);
+
+  /** Bots open the offline lobby here; rush runs on the server. */
+  onLocal(mode: PlayMode): void {
+    if (mode === 'bots') this.botsOpen.set(true);
+    else if (mode === 'rush') this.router.navigate(['/arena'], { queryParams: { kind: 'rush', game: 'memory' } });
+  }
   /** Recomputed when the language changes (names come from translations). */
   readonly sizes = computed(() => DECK_SIZES.map((d) => ({ value: d.cards, label: translate('size.cards', { n: d.cards }), hint: `${d.name} · ${d.hint}` })));
 

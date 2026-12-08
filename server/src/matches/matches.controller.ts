@@ -17,7 +17,7 @@ export class MatchesController {
   start(@CurrentUser() user: AuthUser, @Body() dto: StartMatchDto) {
     const why = closedReason(dto.gameType, 'bots');
     if (why) throw new ForbiddenException(why);
-    return this.matches.start(user.id, dto.gameType);
+    return this.matches.start(user.id, dto.gameType, dto.mode);
   }
 
   @Throttle(LIMIT.spend)

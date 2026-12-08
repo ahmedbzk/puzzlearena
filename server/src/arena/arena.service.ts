@@ -7,12 +7,14 @@ import { localDate, localDayKey, toInstant } from '../common/time';
 import { MatchRecorder, PlayerOutcome, RecordPlayer } from '../matches/match-recorder.service';
 import { isUniqueViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
+import { flagCheat } from '../common/cheat-flag';
 import { UNRANKED_REQUIRED, gameById } from '../users/progression';
 import {
   AttackKind,
   DAILY_SIZES,
   GAME_ARENA,
   PICTURES,
+  DAILY_PICTURES,
   PRIVATE_MAX_PLAYERS,
   PRIVATE_MODES,
   QUEUES,
@@ -27,6 +29,7 @@ import {
   BOT_LEVELS,
   BotLevel,
 } from './arena.config';
+import { rulesOf, royaleQueueFinal } from './games';
 import { CHAT_MAX, Participant, PlayStats, Room, RoomHost, RoomSettings, progressOf } from './room';
 import { cleanChat } from '../chat/profanity';
 import { ONLINE_ASPECT, PLAYER_COLORS, chooseGrid, subSeed } from './shared';
@@ -64,6 +67,8 @@ export interface RoomShare {
   maxPlayers: number;
 }
 
+/** Data URL of a room picture (~350 KB of image). */
+const PICTURE_MAX_CHARS = 480_000;
 const ROOM_PASSWORD_MAX = 20;
 const SHARE_EVERY_MS = 60_000;
 const RANKED_NO_ROOM = 'Dereceli maçlar odayla oynanmaz; tek başına eşleşmeye gir.';
@@ -83,6 +88,10 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   private rooms = new Map<string, Room>();
   private byCode = new Map<string, Room>();
   private userRoom = new Map<number, Room>();
+  /** Finished matches that may be replayed with the same people (room id → who and how). */
+  private rematches = new Map<string, Rematch>();
+  /** Player → their last finished match (for "Rövanş"). */
+  private lastMatch = new Map<number, string>();
   private queues = new Map<string, Waiting[]>();
   private userQueue = new Map<number, string>();
   /** Started rooms whose energy was spent but not yet settled (match recorded, or refunded). */
@@ -145,7 +154,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     const seed = subSeed(h >>> 0, 11) % 2 ** 31;
     const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
     const mode = DAILY_SIZES[weekday];
-    return { day, game, seed, mode, picture: PICTURES[(h >>> 0) % PICTURES.length], pieceCount: gridCount(mode) };
+    return { day, game, seed, mode, picture: DAILY_PICTURES[(h >>> 0) % DAILY_PICTURES.length], pieceCount: gridCount(mode) };
   }
 
   // ------------------------------------------------------------ queues
@@ -156,8 +165,11 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     this.checkOpen(game, kind);
     if (!VARIANTS.includes(variant)) throw new ArenaError('Bilinmeyen kural.');
     const rules = QUEUES[kind];
-    const size = rules.modes ? Number(mode) : ROYALE_ROUNDS[ROYALE_ROUNDS.length - 1];
-    if (rules.modes && !rules.modes.includes(size)) throw new ArenaError('Bu modda bu parça sayısı yok.');
+    const gameModes = rulesOf(game).queueModes(kind);
+    const size = gameModes ? Number(mode) : royaleQueueFinal(game);
+    if (gameModes && !gameModes.includes(size)) throw new ArenaError('Bu modda bu parça sayısı yok.');
+    // Rotating pieces exist only in jigsaw.
+    if (!rulesOf(game).rotate) variant = 'classic';
     // Match size picked in the lobby; players only meet others who picked the same size.
     const players = rules.players && rawPlayers !== undefined ? Number(rawPlayers) : rules.maxPlayers;
     if (rules.players ? !rules.players.includes(players) : players !== rules.maxPlayers) throw new ArenaError('Bu oyuncu sayısı seçilemez.');
@@ -219,10 +231,13 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
 
   private async startQueuedMatch(kind: QueueKind, game: string, size: number, variant: Variant, group: Waiting[], players: number) {
     const rules = QUEUES[kind];
-    const room = this.newRoom(kind, game, { party: kind, mode: size, variant, picture: 'random', sabotage: rules.sabotage, maxPlayers: players }, rules.ranked);
+    const room = this.newRoom(kind, game, { party: kind, mode: size, variant, picture: 'random', sabotage: rules.sabotage && rulesOf(game).sabotage, maxPlayers: players }, rules.ranked);
     try {
       for (const w of group) await this.addToRoom(room, w.user, w.socketId);
-      if (rules.fillBots) room.addBots(Math.min(players, rules.fillTo));
+      if (kind === 'quick') {
+        // Quick match: real players play each other; someone alone gets 1-2 bots sprinkled in.
+        if (group.length < 2) room.addBots(Math.min(players, group.length + 1 + Math.floor(Math.random() * 2)));
+      } else if (rules.fillBots) room.addBots(Math.min(players, rules.fillTo));
     } catch (e) {
       // Not everyone made it into the room: tell whoever did (and the rest of the group).
       this.log.error(`Maç kurulamadı (${kind}): ${e instanceof Error ? e.stack : e}`);
@@ -265,7 +280,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     const password = ArenaService.cleanPassword(rawPassword);
     this.checkGame(game);
     this.checkOpen(game, 'private');
-    const settings = this.cleanSettings(raw, { party: 'private', mode: 48, variant: 'classic', picture: 'random', sabotage: false, maxPlayers: 4 });
+    const settings = this.cleanSettings(raw, { party: 'private', mode: rulesOf(game).defaultMode, variant: 'classic', picture: 'random', sabotage: false, maxPlayers: 4 }, game);
     this.leave(user.id);
     let code = '';
     do code = Array.from(randomBytes(5), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
@@ -321,11 +336,40 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     const room = this.ownRoom(userId);
     if (room.kind !== 'private' || room.phase !== 'lobby') throw new ArenaError('Ayarlar şu an değiştirilemez.');
     if (room.hostId !== room.find(userId)?.id) throw new ArenaError('Ayarları sadece oda sahibi değiştirebilir.');
-    const settings = this.cleanSettings(raw, room.settings);
+    const settings = this.cleanSettings(raw, room.settings, room.game, !!room.customPicture);
     if (settings.party !== room.settings.party) this.checkOpen(room.game, settings.party);
+    // Leaving the private party (or picking a stock picture) drops the uploaded one.
+    if (settings.picture !== 'custom') room.customPicture = null;
     if (settings.maxPlayers < room.participants.length) throw new ArenaError('Odada bundan fazla oyuncu var; önce birini çıkar.');
     room.settings = settings;
     room.emitRoom();
+  }
+
+  /**
+   * The host's own picture for a private puzzle room: a small JPEG/WebP (the client
+   * scales it down). Kept only in memory and only for this room.
+   */
+  setPicture(userId: number, raw: unknown) {
+    const room = this.hostRoom(userId);
+    if (room.kind !== 'private' || room.phase !== 'lobby' || room.settings.party !== 'private') throw new ArenaError('Resim yalnız özel odada değiştirilebilir.');
+    if (!rulesOf(room.game).rotate) throw new ArenaError('Bu oyunda resim yok.');
+    const data = typeof raw === 'string' ? raw : '';
+    const head = /^data:image\/(jpeg|webp);base64,/.exec(data);
+    if (!head || data.length > PICTURE_MAX_CHARS) throw new ArenaError('Resim çok büyük ya da geçersiz.');
+    const bytes = Buffer.from(data.slice(head[0].length, head[0].length + 24), 'base64');
+    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+    const webp = bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP';
+    if (!jpeg && !webp) throw new ArenaError('Resim çok büyük ya da geçersiz.');
+    room.customPicture = data;
+    room.pictureVer++;
+    room.settings = { ...room.settings, picture: 'custom' };
+    room.emitRoom();
+  }
+
+  /** The room's own picture, for its players. */
+  getPicture(userId: number) {
+    const room = this.ownRoom(userId);
+    return { data: room.customPicture, ver: room.pictureVer };
   }
 
   setReady(userId: number, ready: boolean) {
@@ -410,11 +454,15 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   }
 
   /** Piece counts a lobby may pick (empty: fixed by the mode, e.g. royale rounds). */
-  static partyModes(party: PartyKind): number[] {
-    return party === 'private' ? PRIVATE_MODES : (QUEUES[party].modes ?? []);
+  static partyModes(party: PartyKind, game = 'jigsaw'): number[] {
+    const rules = rulesOf(game);
+    if (party === 'private') return rules.privateModes;
+    if (party === 'royale') return rules.royaleFinals;
+    return rules.queueModes(party) ?? [];
   }
 
-  private cleanSettings(raw: Partial<RoomSettings>, base: RoomSettings): RoomSettings {
+  private cleanSettings(raw: Partial<RoomSettings>, base: RoomSettings, game = 'jigsaw', customOk = false): RoomSettings {
+    const rules = rulesOf(game);
     const party = (raw.party ?? base.party ?? 'private') as PartyKind;
     if (!PARTY_KINDS.includes(party)) throw new ArenaError('Bilinmeyen mod.');
     // Ranked is always a solo queue, never a room friends can join.
@@ -426,17 +474,19 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
       if (raw.maxPlayers !== undefined && raw.party === undefined) throw new ArenaError('Bu oyuncu sayısı seçilemez.');
       maxPlayers = sizes.includes(4) ? 4 : sizes[sizes.length - 1];
     }
-    const modes = ArenaService.partyModes(party);
+    const modes = ArenaService.partyModes(party, game);
     let mode = raw.mode !== undefined ? Number(raw.mode) : base.mode;
     if (modes.length && !modes.includes(mode)) {
       if (raw.mode !== undefined && raw.party === undefined) throw new ArenaError('Bu parça sayısı seçilemez.');
-      mode = party === 'royale' ? 80 : modes.includes(48) ? 48 : modes[0];
+      mode = party === 'royale' ? rules.royaleDefault : modes.includes(rules.defaultMode) ? rules.defaultMode : modes[0];
     }
-    const variant = raw.variant ?? base.variant;
+    const variant = rules.rotate ? (raw.variant ?? base.variant) : 'classic';
     if (!VARIANTS.includes(variant)) throw new ArenaError('Bilinmeyen kural.');
     const picture = raw.picture ?? base.picture;
-    if (picture !== 'random' && !(PICTURES as readonly string[]).includes(picture)) throw new ArenaError('Bilinmeyen resim.');
-    const sabotage = party === 'duel' ? true : party === 'private' ? (raw.sabotage !== undefined ? !!raw.sabotage : base.sabotage) : false;
+    const own = picture === 'custom' && customOk && party === 'private';
+    if (picture !== 'random' && !own && !(PICTURES as readonly string[]).includes(picture)) throw new ArenaError('Bilinmeyen resim.');
+    // Sabotage attacks are jigsaw-only.
+    const sabotage = !rules.sabotage ? false : party === 'duel' ? true : party === 'private' ? (raw.sabotage !== undefined ? !!raw.sabotage : base.sabotage) : false;
     return { party, mode, variant, picture, sabotage, maxPlayers };
   }
 
@@ -445,6 +495,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   async startSolo(user: ArenaUser, socketId: string, game: string, kind: SoloKind, variant: Variant) {
     this.checkGame(game);
     if (kind !== 'daily' && kind !== 'rush') throw new ArenaError('Bilinmeyen mod.');
+    if (kind === 'daily' && game !== 'jigsaw') throw new ArenaError('Bu oyunun Günün Oyunu kendi ekranında oynanır.');
     this.checkOpen(game, kind);
     if (!VARIANTS.includes(variant)) throw new ArenaError('Bilinmeyen kural.');
     this.leave(user.id);
@@ -564,6 +615,10 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     this.io?.to(socketId).emit(event, payload);
   }
 
+  flag(_room: Room, userId: number | null, detail: string): void {
+    flagCheat(this.prisma, userId, 'speed', detail);
+  }
+
   closed(room: Room): void {
     this.forget(room);
   }
@@ -582,13 +637,13 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   private async persist(room: Room, standings: Participant[]) {
     const spec = room.spec!;
     const roundsPlayed = room.kind === 'royale' ? spec.round + 1 : 1;
-    const royalePieces = room.royaleSizes.slice(0, roundsPlayed).reduce((sum, size) => sum + gridCount(size), 0);
+    const royalePieces = room.royaleSizes.slice(0, roundsPlayed).reduce((sum, size) => sum + room.rules.pieceCount(size), 0);
     const rushPieces = Math.max(0, ...standings.map((p) => p.rushPieces));
     const pieceCount = room.kind === 'royale' ? royalePieces : room.kind === 'rush' ? rushPieces : spec.pieceCount;
     // Royale: each player is paid for the rounds they actually played, not the whole match.
     const ownPieces = (p: Participant) =>
       room.kind === 'royale'
-        ? room.royaleSizes.slice(0, Math.min(roundsPlayed, (p.knockedOut ? p.knockedOut[0] : spec.round) + 1)).reduce((sum, size) => sum + gridCount(size), 0)
+        ? room.royaleSizes.slice(0, Math.min(roundsPlayed, (p.knockedOut ? p.knockedOut[0] : spec.round) + 1)).reduce((sum, size) => sum + room.rules.pieceCount(size), 0)
         : room.kind === 'rush'
           ? Math.max(1, p.rushPieces)
           : pieceCount;
@@ -619,6 +674,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     });
     // Recorded (and paid out where energy was spent): nothing left to refund.
     this.owed.delete(room);
+    await this.saveBoardReplays(room, matchId);
 
     const view = this.standingsView(room, standings);
     for (const p of room.humans) {
@@ -642,6 +698,22 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   }
 
   /** Daily rank / rush best, written next to the match. */
+  /**
+   * Sudoku/memory: the links the server accepted (with their times) are the whole solve,
+   * so the replay is stored here instead of being uploaded by the client. One board only.
+   */
+  private async saveBoardReplays(room: Room, matchId: number): Promise<void> {
+    if (room.game === 'jigsaw' || room.kind === 'royale' || room.kind === 'rush') return;
+    const rows = room.humans
+      .filter((p) => p.userId !== null && p.actionLog.length > 0)
+      .map((p) => {
+        const links = p.actionLog.filter((x) => x[1] === 'l').map((x) => [x[0], x[2], x[3]]);
+        const durationMs = p.finishedAt ?? (links.length ? (links[links.length - 1][0] as number) : 0);
+        return { matchId, userId: p.userId!, durationMs: Math.max(0, Math.round(durationMs)), data: JSON.stringify({ v: 'links', links }) };
+      });
+    if (rows.length) await this.prisma.matchReplay.createMany({ data: rows, skipDuplicates: true }).catch(() => undefined);
+  }
+
   private async soloResults(room: Room, p: Participant, matchId: number, outcome: PlayerOutcome | null) {
     if (!outcome || p.userId === null) return {};
     const userId = p.userId;
@@ -822,10 +894,64 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   }
 
   private forget(room: Room): void {
+    this.keepForRematch(room);
     room.dispose();
     this.rooms.delete(room.id);
     if (room.code) this.byCode.delete(room.code);
     for (const p of room.humans) if (this.userRoom.get(p.userId!) === room) this.userRoom.delete(p.userId!);
+  }
+
+  /** A finished match with 2+ real players can be played again by them for a little while. */
+  private keepForRematch(room: Room): void {
+    if (room.phase !== 'ended' || !REMATCH_KINDS.has(room.kind)) return;
+    const humans = room.humans.filter((p) => p.userId !== null);
+    if (humans.length < 2) return;
+    const now = Date.now();
+    for (const [id, r] of this.rematches) if (r.expires < now) this.rematches.delete(id);
+    const party: PartyKind = room.kind === 'quick' ? 'private' : room.settings.party;
+    this.rematches.set(room.id, {
+      game: room.game,
+      settings: { ...room.settings, party, picture: room.settings.picture === 'custom' ? 'random' : room.settings.picture, maxPlayers: Math.max(room.settings.maxPlayers, humans.length) },
+      password: room.password,
+      players: new Set(humans.map((p) => p.userId!)),
+      code: null,
+      expires: now + REMATCH_MS,
+    });
+    for (const p of humans) this.lastMatch.set(p.userId!, room.id);
+  }
+
+  /**
+   * "Rövanş": the first player to ask opens a lobby with the same game and settings; the
+   * others from that match are told and get in without the password.
+   */
+  async rematch(user: ArenaUser, socketId: string) {
+    const id = this.lastMatch.get(user.id);
+    const r = id ? this.rematches.get(id) : undefined;
+    if (!r || r.expires < Date.now() || !r.players.has(user.id)) throw new ArenaError('Rövanş süresi doldu.');
+    const open = r.code ? this.byCode.get(r.code) : undefined;
+    if (open && open.phase === 'lobby') {
+      open.allowed.add(user.id);
+      return this.joinRoom(user, socketId, open.code!, undefined);
+    }
+    this.checkOpen(r.game, r.settings.party);
+    const settings = this.cleanSettings(r.settings, r.settings, r.game);
+    this.leave(user.id);
+    let code = '';
+    do code = Array.from(randomBytes(5), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
+    while (this.byCode.has(code));
+    const room = this.newRoom('private', r.game, settings, false, code);
+    room.password = r.password;
+    for (const uid of r.players) room.allowed.add(uid);
+    await this.addToRoom(room, user, socketId);
+    r.code = code;
+    // Everyone else from the match: a "join the rematch" button (wherever they are in the app).
+    for (const uid of r.players) if (uid !== user.id) this.toUser(uid, 'room:rematch', { code, game: r.game, from: user.name });
+    return { code };
+  }
+
+  /** Every socket of a player on the arena namespace. */
+  private toUser(userId: number, event: string, payload: unknown): void {
+    this.io?.to('u:' + userId).emit(event, payload);
   }
 
   /** Closed from the admin panel (maintenance, game or mode switched off). */
@@ -844,4 +970,19 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
 function gridCount(size: number): number {
   const { cols, rows } = chooseGrid(size, ONLINE_ASPECT);
   return cols * rows;
+}
+
+/** Matches whose players may ask for a rematch (not ranked, daily or rush). */
+const REMATCH_KINDS: ReadonlySet<string> = new Set(['quick', 'duel', 'royale', 'private']);
+/** How long after a match "Rövanş" still works. */
+const REMATCH_MS = 3 * 60_000;
+
+interface Rematch {
+  game: string;
+  settings: RoomSettings;
+  password: string | null;
+  players: Set<number>;
+  /** The rematch lobby, once someone opened it. */
+  code: string | null;
+  expires: number;
 }

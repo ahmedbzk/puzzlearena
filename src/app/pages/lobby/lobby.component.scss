@@ -309,6 +309,7 @@
 .quests { background: linear-gradient(180deg, #b47bff, #8b5cf6 55%, #7340e6); --lip: #4c23a8; }
 .season { background: linear-gradient(180deg, #ffa646, #ff7b1c 55%, #ee5f0c); --lip: #b2410a; }
 .achievements { background: linear-gradient(180deg, #5cc8ff, #2b9bf0 55%, #1877d6); --lip: #0f4f99; }
+.tournament { background: linear-gradient(180deg, #ff6b8b, #f43f5e 55%, #e11d48); --lip: #9f1239; }
 .badge {
   position: absolute;
   top: -8px;
@@ -455,8 +456,8 @@
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
 }
 
-// Four reward buttons + Günün Oyunu + OYNA must fit on laptop screens too.
-@media (max-width: 1560px) {
+// Five reward buttons + Günün Oyunu + OYNA must fit on laptop screens too.
+@media (max-width: 1760px) {
   .bottom { gap: 10px; }
   .rewards { gap: 10px; }
   .reward {
@@ -469,6 +470,11 @@
   }
   .play { min-width: clamp(200px, 18vw, 300px); padding-inline: 28px; }
 }
-@media (max-width: 1240px) {
+@media (max-width: 1400px) {
   .reward { padding: 8px 12px; .r-text { display: none; } }
 }
+
+/* Saturday tournament card: pulses while the tournament is live. */
+.reward.tournament.live { animation: tour-live 1.6s ease-in-out infinite alternate; }
+.reward .badge.live { color: #f87171; background: #fff; }
+@keyframes tour-live { to { box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.75), 0 0 24px rgba(250, 204, 21, 0.45); } }

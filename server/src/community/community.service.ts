@@ -45,9 +45,10 @@ export class CommunityService {
   async card(viewerId: number, targetId: number) {
     const u = await this.prisma.user.findUnique({
       where: { id: targetId },
-      select: { id: true, username: true, avatar: true, xp: true, frameItemId: true, createdAt: true, lastSeenAt: true, bannedAt: true },
+      select: { id: true, username: true, avatar: true, xp: true, frameItemId: true, createdAt: true, lastSeenAt: true, bannedAt: true, showcase: true },
     });
     if (!u) throw new NotFoundException('Kullanıcı bulunamadı.');
+    const showcase = await this.showcaseOf(targetId, u.showcase);
     // No match / win counts: players asked for them to stay private.
     const [ratings, frame, friendship, block] = await Promise.all([
       this.prisma.userRating.findMany({ where: { userId: targetId }, select: { gameType: true, rating: true } }),
@@ -78,7 +79,30 @@ export class CommunityService {
       friendRequestId: friendship?.id ?? null,
       blocked: !!block,
       banned: !!u.bannedAt,
+      showcase,
     };
+  }
+
+  /** The picked achievements with the highest tier taken of each (unpicked: the 3 best). */
+  async showcaseOf(userId: number, raw: string | null): Promise<{ id: string; tier: number }[]> {
+    const claims = await this.prisma.achievementClaim.groupBy({ by: ['achId'], where: { userId }, _max: { tier: true } });
+    const best = new Map(claims.map((c) => [c.achId, c._max.tier ?? 0]));
+    const picked = (raw ?? '').split(',').filter((id) => best.has(id));
+    const ids = picked.length
+      ? picked
+      : [...best.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
+    return ids.map((id) => ({ id, tier: best.get(id)! }));
+  }
+
+  /** Up to 3 achievements (with at least one tier taken) shown on the player card. */
+  async setShowcase(userId: number, raw: unknown) {
+    const ids = Array.isArray(raw) ? [...new Set(raw.map(String))].slice(0, 3) : [];
+    if (ids.some((id) => !achievementById(id))) throw new BadRequestException('Bilinmeyen başarım.');
+    const owned = await this.prisma.achievementClaim.findMany({ where: { userId, achId: { in: ids } }, select: { achId: true }, distinct: ['achId'] });
+    if (owned.length !== ids.length) throw new BadRequestException('Bu başarımı henüz kazanmadın.');
+    const value = ids.join(',') || null;
+    await this.prisma.user.update({ where: { id: userId }, data: { showcase: value } });
+    return { showcase: await this.showcaseOf(userId, value) };
   }
 
   // ------------------------------------------------------------ block
@@ -355,7 +379,7 @@ export class CommunityService {
           COALESCE(SUM(mp.placement = 1 AND m.player_count > 1 AND m.game_type = 'jigsaw'), 0) AS winsJigsaw,
           COALESCE(SUM(mp.placement = 1 AND m.player_count > 1 AND m.game_type = 'sudoku'), 0) AS winsSudoku,
           COALESCE(SUM(mp.placement = 1 AND m.player_count > 1 AND m.game_type = 'memory'), 0) AS winsMemory,
-          COALESCE(SUM(mp.placement = 1 AND m.player_count > 1 AND m.kind IN (${Prisma.join(ONLINE_KINDS)})), 0) AS onlineWins,
+          COALESCE(SUM(mp.placement = 1 AND m.kind IN (${Prisma.join(ONLINE_KINDS)}) AND (SELECT COUNT(*) FROM match_players x WHERE x.match_id = m.id AND x.user_id IS NOT NULL) > 1), 0) AS onlineWins,
           COALESCE(SUM(mp.placement = 1 AND m.player_count > 1 AND m.kind = 'royale'), 0) AS royaleWins
         FROM match_players mp JOIN matches m ON m.id = mp.match_id
         WHERE mp.user_id = ${userId} AND mp.practice = 0
@@ -406,7 +430,8 @@ export class CommunityService {
       }));
       return { id: a.id, value, reached, total: a.tiers.length, tiers, ready: tiers.filter((t) => t.reached && !t.claimed).length };
     });
-    return { achievements: list, ready: list.reduce((s, a) => s + a.ready, 0) };
+    const me = await this.prisma.user.findUnique({ where: { id: userId }, select: { showcase: true } });
+    return { achievements: list, ready: list.reduce((s, a) => s + a.ready, 0), showcase: (me?.showcase ?? '').split(',').filter(Boolean) };
   }
 
   /** Only the count, for the lobby badge. */

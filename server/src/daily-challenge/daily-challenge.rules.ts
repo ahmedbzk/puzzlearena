@@ -1,4 +1,4 @@
-import { PICTURES } from '../arena/arena.config';
+import { DAILY_PICTURES as PICTURES } from '../arena/arena.config';
 import { subSeed } from '../arena/shared';
 import { DAY_MS, toInstant } from '../common/time';
 
@@ -64,4 +64,21 @@ export function claimableAt(day: string): number {
 /** Last moment a run of `day` started at `startedAt` can still be finished. */
 export function finishDeadline(day: string, startedAt: number): number {
   return Math.min(startedAt + MAX_RUN_MS, claimableAt(day));
+}
+
+/**
+ * Jigsaw proof: a solve needs about one join per piece, spread over the run in time order.
+ * A script finishing the board at once has no such log, or one with joins bunched together.
+ */
+export function plausibleJoins(joins: number[] | undefined, size: number, elapsedMs: number): boolean {
+  if (!Array.isArray(joins) || joins.length < Math.floor(size * 0.8)) return false;
+  let quick = 0;
+  for (let i = 0; i < joins.length; i++) {
+    if (i > 0 && joins[i] < joins[i - 1]) return false;
+    if (i > 0 && joins[i] - joins[i - 1] < 120) quick++;
+  }
+  // The log must fit inside the run the server saw (a little slack for the clocks).
+  if (joins[joins.length - 1] > elapsedMs + 10_000) return false;
+  // A dropped piece may join two clusters at once, but most joins are separate moves.
+  return quick <= joins.length * 0.3;
 }

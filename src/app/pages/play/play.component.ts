@@ -139,6 +139,9 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   private startedAt = new Date();
   /** Recorded with the result (shown in match detail). */
   private playStats = { moves: 0, previewUsed: false, ghostUsed: false, edgesUsed: false };
+  /** Günün Oyunu proof: ms after the start of every join. */
+  private joinLog: number[] = [];
+  private lastConnected = 0;
   /** Moves of this solve, uploaded as a replay once the result is saved. */
   private recorder = new JigsawRecorder();
 
@@ -210,7 +213,13 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     // Rendering runs outside Angular's zone; callbacks re-enter it explicitly.
     await this.zone.runOutsideAngular(async () => {
       this.engine = new JigsawEngine(layout, canvas, {
-        onProgress: (connected) => this.zone.run(() => this.connected.set(connected)),
+        onProgress: (connected) => this.zone.run(() => {
+          if (this.phase() === 'playing') {
+            for (let i = this.lastConnected; i < connected; i++) this.joinLog.push(Math.round(performance.now() - this.startAt));
+          }
+          this.lastConnected = Math.max(this.lastConnected, connected);
+          this.connected.set(connected);
+        }),
         onPickUp: () => {
           this.playStats.moves++;
           this.sound.pickUp();
@@ -423,7 +432,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   private ticket?: Promise<string | undefined>;
   private takeTicket(): void {
     this.ticket = new Promise((resolve) =>
-      this.api.startMatch('jigsaw').subscribe({
+      this.api.startMatch('jigsaw', this.mode).subscribe({
         next: (r) => {
           this.auth.setUser(r.user);
           resolve(r.ticketId);
@@ -487,7 +496,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     const placement = standings.findIndex((r) => r.isPlayer) + 1;
     this.phase.set('finished');
     this.stopWatching();
-    if (this.daily) this.daily.finish(timeMs, 0, this.playStats.moves);
+    if (this.daily) this.daily.finish(timeMs, 0, this.playStats.moves, { joins: this.joinLog });
     else this.submitResult(standings, timeMs);
     this.timeouts.push(
       setTimeout(() => {

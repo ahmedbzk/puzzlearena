@@ -22,6 +22,11 @@ import { GameIconComponent } from '../../shared/game-icon.component';
 import { CurrencyFxService } from '../../core/services/currency-fx.service';
 import { LevelBarComponent } from '../../shared/level-bar.component';
 import { AchievementsModalComponent } from '../../shared/community/achievements-modal.component';
+import { TournamentModalComponent, TournamentView } from '../../shared/modals/tournament-modal.component';
+import { SeasonEndModalComponent } from '../../shared/modals/season-end-modal.component';
+import { SeasonService, SeasonView } from '../../core/services/season.service';
+import { HttpClient } from '@angular/common/http';
+import { API_URL } from '../../core/api/api.service';
 import { CommunityService } from '../../core/services/community.service';
 import { NotificationsService } from '../../core/services/notifications.service';
 
@@ -32,7 +37,7 @@ import { NotificationsService } from '../../core/services/notifications.service'
 @Component({
   selector: 'app-lobby',
   standalone: true,
-  imports: [LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent, AchievementsModalComponent],
+  imports: [LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent, AchievementsModalComponent, TournamentModalComponent, SeasonEndModalComponent],
   templateUrl: './lobby.component.html',
   styleUrl: './lobby.component.scss',
 })
@@ -49,7 +54,25 @@ export class LobbyComponent implements OnInit {
   readonly menuOpen = signal(false);
   private api = inject(ApiService);
   readonly summary = signal<RewardSummary | null>(null);
-  readonly modal = signal<'daily' | 'quests' | 'season' | 'settings' | 'achievements' | null>(null);
+  readonly modal = signal<'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 'tournament' | 'seasonEnd' | null>(null);
+  private http = inject(HttpClient);
+  private seasons = inject(SeasonService);
+  /** Saturday tournament: live now, or last week's reward waiting. */
+  readonly tournament = signal<TournamentView | null>(null);
+  /** The season that just ended (celebrated once). */
+  readonly seasonEnd = signal<SeasonView | null>(null);
+  readonly tourHint = computed(() => {
+    const t = this.tournament();
+    if (!t) return translate('tour.hint');
+    if (t.last.me && !t.last.me.claimed) return translate('tour.rewardReady');
+    return translate(t.live ? 'tour.liveNow' : 'tour.hint');
+  });
+  /** Daily card: the streak the next claim keeps alive. */
+  readonly streakHint = computed(() => {
+    const s = this.summary();
+    if (!s?.streak || s.streak < 2) return translate(s?.dailyAvailable ? 'lobby.dailyReady' : 'lobby.dailyTomorrow');
+    return translate(s.dailyAvailable ? 'lobby.streakKeep' : 'lobby.streakDone', { n: s.streak });
+  });
 
   readonly daily = inject(DailyChallengeService);
   private live = inject(LiveService);
@@ -69,6 +92,17 @@ export class LobbyComponent implements OnInit {
   ngOnInit(): void {
     this.loadSummary(true);
     void this.daily.load();
+    this.loadTournament();
+    this.seasons.current().subscribe({
+      next: (s) => {
+        const key = s.lastSeason?.key;
+        if (!key || localStorage.getItem('pa.seasonEndSeen') === key) return;
+        this.seasonEnd.set(s);
+        // The daily reward pop-up goes first; the celebration waits for it.
+        if (!this.modal()) this.modal.set('seasonEnd');
+      },
+      error: () => undefined,
+    });
     this.community.refreshAchievements();
   }
 
@@ -83,7 +117,23 @@ export class LobbyComponent implements OnInit {
   }
 
 
-  open(modal: 'daily' | 'quests' | 'season' | 'settings' | 'achievements'): void {
+  loadTournament(): void {
+    this.http.get<TournamentView>(API_URL + '/tournament').subscribe({ next: (t) => this.tournament.set(t), error: () => undefined });
+  }
+
+  closeSeasonEnd(): void {
+    const key = this.seasonEnd()?.lastSeason?.key;
+    if (key) localStorage.setItem('pa.seasonEndSeen', key);
+    this.seasonEnd.set(null);
+    this.modal.set(null);
+  }
+
+  /** After the daily pop-up: the season celebration, if it is still waiting. */
+  closeDaily(): void {
+    this.modal.set(this.seasonEnd() ? 'seasonEnd' : null);
+  }
+
+  open(modal: 'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 'tournament'): void {
     this.menuOpen.set(false);
     this.modal.set(modal);
   }

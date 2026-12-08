@@ -22,6 +22,7 @@ export interface PlayerCard {
   friendRequestId: number | null;
   blocked: boolean;
   banned: boolean;
+  showcase?: { id: string; tier: number }[];
 }
 
 export interface MailMessage {
@@ -74,6 +75,8 @@ export interface Achievement {
 export interface AchievementBoard {
   achievements: Achievement[];
   ready: number;
+  /** Achievement ids picked for the player card. */
+  showcase?: string[];
 }
 
 export type ReportReason = 'cheat' | 'abuse' | 'name' | 'other';
@@ -193,6 +196,9 @@ export class CommunityService {
 
   // ---------------------------------------------------------------- achievements
 
+  setShowcase(ids: string[]): Observable<{ showcase: { id: string; tier: number }[] }> {
+    return this.http.post<{ showcase: { id: string; tier: number }[] }>(`${API_URL}/achievements/showcase`, { ids });
+  }
   achievements(): Observable<AchievementBoard> {
     return this.http.get<AchievementBoard>(`${API_URL}/achievements`);
   }

@@ -33,6 +33,15 @@ import { GameIconComponent } from '../game-icon.component';
               <app-avatar [emoji]="f.avatar" [frame]="f.frame" [size]="30" />
               <b (click)="community.openCard(f.id, 'chat')">{{ f.username }}</b>
               <i class="dot" [class.on]="f.online"></i>
+              @if (confirmClear()) {
+                <span class="clear-ask">
+                  {{ 'chat.clearAsk' | t }}
+                  <button class="yes" (click)="clearDm(f.id)">{{ 'chat.clearYes' | t }}</button>
+                  <button (click)="confirmClear.set(false)">{{ 'chat.clearNo' | t }}</button>
+                </span>
+              } @else if (thread().length) {
+                <button class="clear" (click)="confirmClear.set(true)" [title]="'chat.clearTitle' | t">{{ 'chat.clear' | t }}</button>
+              }
             </div>
           }
           <div class="lines" #lines>
@@ -66,6 +75,7 @@ import { GameIconComponent } from '../game-icon.component';
               @for (m of thread(); track m.id) {
                 <div class="line" [class.me]="m.fromId === me()">
                   <div class="bubble"><span class="text">{{ m.text }}</span><small>{{ time(m.at) }}</small></div>
+                  @if (m.fromId === me()) {<button class="del" (click)="chat.deleteDm(m.id)" [title]="'chat.deleteMine' | t">×</button>}
                 </div>
               } @empty {
                 <p class="empty">{{ 'chat.emptyDm' | t }}</p>
@@ -107,6 +117,12 @@ import { GameIconComponent } from '../game-icon.component';
       .x { width: 40px; height: 40px; border: none; background: none; font-size: 28px; line-height: 0; cursor: pointer; }
       .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; margin-left: 4px; border-radius: 99px; font-size: 11px; font-weight: 900; color: #fff; background: #ef4444; }
       .dm-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); b { cursor: pointer; } }
+      .dm-head .clear { margin-left: auto; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2); background: none; color: var(--text-dim); font-size: 12px; font-weight: 800; cursor: pointer; &:hover { color: #fff; border-color: #f87171; } }
+      .clear-ask { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
+        button { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25); background: none; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+        .yes { background: #ef4444; border-color: #ef4444; } }
+      .line .del { visibility: hidden; }
+      .line:hover .del { visibility: visible; }
       .back { width: 30px; height: 30px; border: none; border-radius: 10px; font-size: 20px; font-weight: 900; color: #fff; background: rgba(255, 255, 255, 0.08); cursor: pointer; }
       .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; &.on { background: #4ade80; } }
       .room-card { display: flex; align-items: center; gap: 10px; margin-top: 4px; padding: 8px 10px; border-radius: 14px; border: 2px solid rgba(253, 224, 71, 0.35); border-bottom-width: 4px; background: linear-gradient(135deg, rgba(236, 72, 153, 0.3), rgba(124, 92, 255, 0.25)); }
@@ -196,7 +212,14 @@ export class ChatPanelComponent {
     this.chat.select('friends');
   }
 
+  readonly confirmClear = signal(false);
+  clearDm(friendId: number): void {
+    this.chat.clearDm(friendId);
+    this.confirmClear.set(false);
+  }
+
   openDm(id: number): void {
+    this.confirmClear.set(false);
     this.chat.select(id);
   }
 

@@ -17,7 +17,10 @@ export type ArtThemeId =
   | 'cappadocia'
   | 'reef'
   | 'nightcity'
-  | 'autumn';
+  | 'autumn'
+  | 'desert'
+  | 'lavender'
+  | 'galaxy';
 
 export interface ArtTheme {
   id: ArtThemeId;
@@ -35,6 +38,9 @@ export const ART_THEMES: ArtTheme[] = (
   { id: 'reef', name: 'Mercan Resifi', description: 'Rengarenk mercanlar ve balıklar' },
   { id: 'nightcity', name: 'Gece Şehri', description: 'Işıklı gökdelenler ve su yansımaları' },
   { id: 'autumn', name: 'Sonbahar Ormanı', description: 'Yapraklı patika ve kızıl ağaçlar' },
+  { id: 'desert', name: 'Çöl Gecesi', description: 'Ay ışığında kum tepeleri ve kervan' },
+  { id: 'lavender', name: 'Lavanta Tarlası', description: 'Mor sıralar, tepeler ve çiftlik evi' },
+  { id: 'galaxy', name: 'Galaksi', description: 'Sarmal galaksi, bulutsular ve gezegenler' },
   ] as ArtTheme[]
 ).map((t) => localized(t, { name: `art.${t.id}.name`, description: `art.${t.id}.desc` }));
 
@@ -68,6 +74,15 @@ export function createArtCanvas(width: number, height: number, theme: ArtThemeId
       break;
     case 'autumn':
       paintAutumn(ctx, canvas.width, canvas.height, rng);
+      break;
+    case 'desert':
+      paintDesert(ctx, canvas.width, canvas.height, rng);
+      break;
+    case 'lavender':
+      paintLavender(ctx, canvas.width, canvas.height, rng);
+      break;
+    case 'galaxy':
+      paintGalaxy(ctx, canvas.width, canvas.height, rng);
       break;
   }
   return canvas;
@@ -1898,5 +1913,293 @@ function paintAutumn(ctx: Ctx, w: number, h: number, rng: Rng): void {
     ctx.moveTo(x - Math.cos(a) * ls, y - Math.sin(a) * ls);
     ctx.lineTo(x + Math.cos(a) * ls, y + Math.sin(a) * ls);
     ctx.stroke();
+  }
+}
+
+// ------------------------------------------------------------ desert night
+
+function paintDesert(ctx: Ctx, w: number, h: number, rng: Rng): void {
+  const horizon = h * 0.58;
+  ctx.fillStyle = vGradient(ctx, 0, horizon, [
+    [0, '#0b1030'],
+    [0.55, '#2b2466'],
+    [0.85, '#7a3f78'],
+    [1, '#e08a5c'],
+  ]);
+  ctx.fillRect(0, 0, w, h);
+
+  // Stars and the milky band
+  for (let i = 0; i < 700; i++) {
+    const x = rng.next() * w;
+    const y = rng.next() ** 1.6 * horizon * 0.95;
+    const r = rng.range(0.4, 1.8) * (w / 1600);
+    ctx.globalAlpha = rng.range(0.35, 1);
+    ctx.fillStyle = rng.pick(['#ffffff', '#fde68a', '#bfdbfe', '#fbcfe8']);
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const bandTilt = rng.range(-0.25, 0.25);
+  for (let i = 0; i < 40; i++) {
+    const t = i / 39;
+    glow(ctx, w * t, horizon * (0.25 + bandTilt * (t - 0.5)) + rng.range(-1, 1) * h * 0.05, h * rng.range(0.08, 0.16), 'rgba(196,181,253,0.12)');
+  }
+
+  // Moon
+  const mx = w * rng.range(0.15, 0.85);
+  const my = horizon * rng.range(0.18, 0.4);
+  const mr = h * 0.07;
+  glow(ctx, mx, my, mr * 5, 'rgba(254,243,199,0.35)');
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.arc(mx, my, mr, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(180,160,120,0.35)';
+  for (let i = 0; i < 6; i++) {
+    ctx.beginPath();
+    ctx.arc(mx + rng.range(-0.6, 0.6) * mr, my + rng.range(-0.6, 0.6) * mr, mr * rng.range(0.08, 0.2), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Dunes, far (cool) to near (warm)
+  const layers = 6;
+  for (let l = 0; l < layers; l++) {
+    const t = l / (layers - 1);
+    const base = horizon + (h - horizon) * (t ** 1.3) * 0.85;
+    const amp = h * (0.03 + t * 0.08);
+    const f1 = rng.range(1.2, 2.6) / w;
+    const f2 = rng.range(3, 6) / w;
+    const p1 = rng.range(0, 7);
+    const p2 = rng.range(0, 7);
+    const yAt = (x: number) => base - amp * (0.6 * Math.sin(x * f1 * Math.PI * 2 + p1) + 0.4 * Math.sin(x * f2 * Math.PI * 2 + p2));
+    const lit = mixHex('#5b3a6e', '#f4a261', t);
+    const shade = mixHex('#2a1f4a', '#9c4a2f', t);
+    ctx.fillStyle = vGradient(ctx, base - amp, h, [
+      [0, lit],
+      [1, shade],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    for (let x = 0; x <= w; x += w / 160) ctx.lineTo(x, yAt(x));
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+    // Wind ripples on the near dunes
+    if (t > 0.4) {
+      ctx.strokeStyle = 'rgba(255,230,190,0.18)';
+      ctx.lineWidth = Math.max(1, h * 0.002);
+      for (let r = 0; r < 14 * t; r++) {
+        const off = rng.range(0.02, 0.5) * (h - base + amp);
+        ctx.beginPath();
+        for (let x = 0; x <= w; x += w / 80) ctx.lineTo(x, yAt(x) + off + Math.sin(x * 0.02 + r) * h * 0.004);
+        ctx.stroke();
+      }
+    }
+    // A camel caravan on one ridge
+    if (l === 2) {
+      const cx0 = w * rng.range(0.15, 0.6);
+      ctx.fillStyle = '#1c1433';
+      for (let c = 0; c < 4; c++) {
+        const cx = cx0 + c * w * 0.035;
+        const cy = yAt(cx);
+        const u = h * 0.012;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy - u * 2.2, u * 1.6, u * 0.8, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx - u * 0.3, cy - u * 2.9, u * 0.6, u * 0.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(cx + u * 1.2, cy - u * 3.6, u * 0.35, u * 1.6);
+        ctx.fillRect(cx + u * 1.2, cy - u * 3.8, u * 0.8, u * 0.4);
+        for (const lx of [-1.1, -0.5, 0.5, 1.1]) ctx.fillRect(cx + lx * u, cy - u * 1.7, u * 0.22, u * 1.7);
+      }
+    }
+  }
+}
+
+// ------------------------------------------------------------ lavender field
+
+function paintLavender(ctx: Ctx, w: number, h: number, rng: Rng): void {
+  const horizon = h * 0.42;
+  ctx.fillStyle = vGradient(ctx, 0, horizon, [
+    [0, '#7cc6f2'],
+    [0.7, '#cde8f5'],
+    [1, '#fde7c8'],
+  ]);
+  ctx.fillRect(0, 0, w, h);
+  const sx = w * rng.range(0.2, 0.8);
+  glow(ctx, sx, horizon - h * 0.08, w * 0.3, 'rgba(255,236,170,0.8)');
+  ctx.fillStyle = '#fff6d6';
+  ctx.beginPath();
+  ctx.arc(sx, horizon - h * 0.08, h * 0.045, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Clouds
+  for (let c = 0; c < 6; c++) {
+    const cx = rng.next() * w;
+    const cy = horizon * rng.range(0.1, 0.55);
+    const s = h * rng.range(0.03, 0.06);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.arc(cx + (i - 2.5) * s * 0.9, cy + Math.sin(i * 1.7) * s * 0.3, s * rng.range(0.7, 1.2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Rolling hills with cypress trees and a farmhouse
+  for (let l = 0; l < 3; l++) {
+    const base = horizon + h * 0.02 * l;
+    const amp = h * (0.05 - l * 0.012);
+    const p = rng.range(0, 7);
+    ctx.fillStyle = ['#9bb7a0', '#7fa36f', '#6b8f4e'][l];
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    for (let x = 0; x <= w; x += w / 100) ctx.lineTo(x, base - amp * (0.5 + 0.5 * Math.sin((x / w) * Math.PI * (2 + l) + p)));
+    ctx.lineTo(w, h);
+    ctx.fill();
+  }
+  const hx = w * rng.range(0.1, 0.8);
+  const hy = horizon + h * 0.03;
+  const u = h * 0.03;
+  ctx.fillStyle = '#f2e3c6';
+  ctx.fillRect(hx, hy - u, u * 2.2, u);
+  ctx.fillStyle = '#c2603d';
+  ctx.beginPath();
+  ctx.moveTo(hx - u * 0.2, hy - u);
+  ctx.lineTo(hx + u * 1.1, hy - u * 1.7);
+  ctx.lineTo(hx + u * 2.4, hy - u);
+  ctx.fill();
+  ctx.fillStyle = '#6b4a2b';
+  ctx.fillRect(hx + u * 0.9, hy - u * 0.55, u * 0.4, u * 0.55);
+  for (let i = 0; i < 9; i++) {
+    const tx = rng.next() * w;
+    const th = h * rng.range(0.05, 0.1);
+    ctx.fillStyle = '#2f4f2a';
+    ctx.beginPath();
+    ctx.ellipse(tx, horizon + h * 0.03 - th / 2, th * 0.12, th / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Lavender rows converging on a vanishing point
+  const vx = w * rng.range(0.35, 0.65);
+  const top = horizon + h * 0.07;
+  ctx.fillStyle = vGradient(ctx, top, h, [
+    [0, '#7c6aa8'],
+    [1, '#4a3a6b'],
+  ]);
+  ctx.fillRect(0, top, w, h - top);
+  const rows = 15;
+  for (let r = -rows; r <= rows; r++) {
+    const xBottom = vx + (r / rows) * w * 1.6;
+    // Soil gap between rows
+    ctx.strokeStyle = '#5e4630';
+    ctx.lineWidth = Math.max(1, w * 0.004);
+    ctx.beginPath();
+    ctx.moveTo(vx + (r / rows) * w * 0.02, top);
+    ctx.lineTo(xBottom + (w / rows) * 0.8, h);
+    ctx.stroke();
+    // Flower tufts along the row, bigger towards the viewer
+    for (let k = 0; k < 70; k++) {
+      const v = (k / 70) ** 1.8;
+      const y = top + (h - top) * v;
+      const xa = vx + (r / rows) * w * 0.02;
+      const x = xa + (xBottom - xa) * v + rng.range(-1, 1) * w * 0.004 * (1 + v * 4);
+      const size = h * (0.003 + v * 0.02);
+      ctx.fillStyle = mixHex(rng.pick(['#9b7fd4', '#b393e6', '#8a63c9', '#c4a8f0']), '#e9e3f5', (1 - v) * 0.35);
+      ctx.beginPath();
+      ctx.ellipse(x, y, size * 0.6, size * 1.4, rng.range(-0.3, 0.3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // A few bees / butterflies near the front
+  for (let b = 0; b < 5; b++) {
+    const bx = rng.next() * w;
+    const by = h * rng.range(0.65, 0.92);
+    const bs = h * 0.012;
+    ctx.fillStyle = rng.pick(['#facc15', '#fb923c', '#f472b6']);
+    ctx.beginPath();
+    ctx.ellipse(bx - bs, by, bs, bs * 0.6, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(bx + bs, by, bs, bs * 0.6, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(bx - bs * 0.15, by - bs * 0.6, bs * 0.3, bs * 1.2);
+  }
+}
+
+// ------------------------------------------------------------ galaxy
+
+function paintGalaxy(ctx: Ctx, w: number, h: number, rng: Rng): void {
+  ctx.fillStyle = '#05030f';
+  ctx.fillRect(0, 0, w, h);
+  // Nebula clouds
+  const hues = ['rgba(236,72,153,0.16)', 'rgba(99,102,241,0.18)', 'rgba(34,211,238,0.13)', 'rgba(168,85,247,0.16)', 'rgba(251,146,60,0.1)'];
+  for (let i = 0; i < 70; i++) {
+    glow(ctx, rng.next() * w, rng.next() * h, h * rng.range(0.08, 0.3), rng.pick(hues));
+  }
+  // Spiral galaxy
+  const gx = w * rng.range(0.3, 0.7);
+  const gy = h * rng.range(0.35, 0.65);
+  const arms = 3;
+  const tilt = rng.range(0.45, 0.7);
+  const rot = rng.range(0, Math.PI * 2);
+  glow(ctx, gx, gy, h * 0.18, 'rgba(255,236,200,0.85)');
+  for (let i = 0; i < 4200; i++) {
+    const arm = i % arms;
+    const t = rng.next() ** 0.7;
+    const a = rot + arm * ((Math.PI * 2) / arms) + t * Math.PI * 3.2 + rng.range(-0.35, 0.35) * (1 - t * 0.5);
+    const rr = t * h * 0.42;
+    const x = gx + Math.cos(a) * rr;
+    const y = gy + Math.sin(a) * rr * tilt;
+    ctx.globalAlpha = rng.range(0.3, 1) * (1 - t * 0.5);
+    ctx.fillStyle = t < 0.25 ? '#fde68a' : rng.pick(['#c4b5fd', '#93c5fd', '#f9a8d4', '#ffffff']);
+    ctx.fillRect(x, y, rng.range(0.6, 2.2) * (w / 1600), rng.range(0.6, 2.2) * (w / 1600));
+  }
+  ctx.globalAlpha = 1;
+  // Background stars
+  for (let i = 0; i < 900; i++) {
+    ctx.globalAlpha = rng.range(0.25, 1);
+    ctx.fillStyle = '#ffffff';
+    const r = rng.range(0.3, 1.6) * (w / 1600);
+    ctx.beginPath();
+    ctx.arc(rng.next() * w, rng.next() * h, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Planets in the foreground
+  const planets = rng.int(2, 3);
+  for (let p = 0; p < planets; p++) {
+    const px = w * (p === 0 ? rng.range(0.05, 0.25) : rng.range(0.7, 0.95));
+    const py = h * rng.range(0.15, 0.85);
+    const pr = h * rng.range(0.06, 0.14);
+    const [c1, c2] = rng.pick([
+      ['#f59e0b', '#7c2d12'],
+      ['#38bdf8', '#1e3a8a'],
+      ['#f472b6', '#701a75'],
+      ['#a3e635', '#14532d'],
+    ]);
+    const g = ctx.createRadialGradient(px - pr * 0.4, py - pr * 0.4, pr * 0.1, px, py, pr);
+    g.addColorStop(0, c1);
+    g.addColorStop(1, c2);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+    // Bands
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.clip();
+    for (let b = 0; b < 6; b++) {
+      ctx.fillStyle = `rgba(255,255,255,${rng.range(0.04, 0.12)})`;
+      ctx.fillRect(px - pr, py - pr + (b / 6) * pr * 2 + rng.range(0, pr * 0.1), pr * 2, pr * rng.range(0.06, 0.16));
+    }
+    ctx.restore();
+    if (p === 0) {
+      ctx.strokeStyle = 'rgba(253,230,138,0.7)';
+      ctx.lineWidth = pr * 0.08;
+      ctx.beginPath();
+      ctx.ellipse(px, py, pr * 1.7, pr * 0.45, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 }

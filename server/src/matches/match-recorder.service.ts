@@ -148,8 +148,11 @@ export class MatchRecorder {
         // Panel percentages (LIVE.economy) and a running boost campaign scale the formula.
         // Boost campaigns pay only for server-decided matches: bot results come from the client.
         const boost = input.kind === 'bots' ? 100 : boostPct(input.endedAt.getTime());
-        const xpGained = practice ? 0 : Math.round((xpForResult(p.rewardPieces ?? rewardPieces, placement, finished, input.ranked) * LIVE.economy.matchXpPct * boost) / 10_000);
-        const coinsRaw = (coinsForResult(p.rewardPieces ?? rewardPieces, placement, finished, input.ranked) * LIVE.economy.matchCoinPct * boost) / 10_000;
+        // Not finished: pay only for the part solved (leaving at the start earns nothing).
+        // Royale knock-outs did finish rounds, so they keep the normal rate.
+        const effort = finished || input.kind === 'royale' ? 1 : Math.max(0, Math.min(1, p.progress));
+        const xpGained = practice ? 0 : Math.round((xpForResult(p.rewardPieces ?? rewardPieces, placement, finished, input.ranked) * effort * LIVE.economy.matchXpPct * boost) / 10_000);
+        const coinsRaw = (coinsForResult(p.rewardPieces ?? rewardPieces, placement, finished, input.ranked) * effort * LIVE.economy.matchCoinPct * boost) / 10_000;
         // At least 1 gold for a finished match, nothing when the panel sets match gold to 0%.
         const coinsGained = practice || coinsRaw <= 0 ? 0 : Math.max(finished ? 1 : 0, Math.round(coinsRaw));
 

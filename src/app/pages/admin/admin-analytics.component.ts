@@ -27,8 +27,17 @@ interface Analytics {
     coinReasons: ReasonRow[];
     gemReasons: ReasonRow[];
     circulation: { coins: number; gems: number; players: number };
+    topItems: { item: string; sold: number; coins: number; gems: number }[];
   };
+  cheats: { id: number; userId: number; username: string; kind: string; detail: string | null; at: string }[];
 }
+
+/** Cheat flag kind → panel label. */
+const CHEAT: Record<string, string> = {
+  speed: 'Maçta insan üstü hız',
+  daily_proof: 'Günün Oyunu: kanıt yok',
+  daily_time: 'Günün Oyunu: imkânsız süre',
+};
 
 /** Ledger reason → panel label. */
 const REASON: Record<string, string> = {
@@ -53,6 +62,7 @@ const REASON: Record<string, string> = {
   achievement: 'Başarım ödülü',
   mail: 'Posta hediyesi',
   gift: 'Arkadaşa hediye',
+  tournament: 'Cumartesi turnuvası',
 };
 
 /** One chart column: bar heights in % of the chart and the tooltip lines. */
@@ -163,6 +173,31 @@ const shortDay = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
             </table>
           </div>
         </div>
+      </div>
+
+      <h2>En çok satan ürünler</h2>
+      <div class="table-wrap">
+        <table>
+          <tr><th>Ürün</th><th class="num">Satış</th><th class="num">Altın</th><th class="num">Elmas</th></tr>
+          @for (r of a.economy.topItems; track r.item) {
+            <tr><td>{{ r.item }}</td><td class="num">{{ n(r.sold) }}</td><td class="num">{{ r.coins ? n(r.coins) : '—' }}</td><td class="num">{{ r.gems ? n(r.gems) : '—' }}</td></tr>
+          } @empty {
+            <tr><td colspan="4" class="muted">Bu dönemde satış yok.</td></tr>
+          }
+        </table>
+      </div>
+
+      <h2>Hile şüphesi</h2>
+      <p class="note">Sunucunun reddettiği, ancak hileyle yapılabilecek hamleler. Oyuncu başına türe göre 10 dakikada en fazla bir kayıt. Tek kayıt bağlantı kopması olabilir; tekrar edenlere bak.</p>
+      <div class="table-wrap">
+        <table>
+          <tr><th>Zaman</th><th>Oyuncu</th><th>Tür</th><th>Ayrıntı</th></tr>
+          @for (c of a.cheats; track c.id) {
+            <tr><td>{{ c.at.slice(0, 16).replace('T', ' ') }}</td><td>{{ c.username }} <span class="muted">#{{ c.userId }}</span></td><td>{{ cheat(c.kind) }}</td><td class="muted">{{ c.detail }}</td></tr>
+          } @empty {
+            <tr><td colspan="4" class="muted">Kayıt yok.</td></tr>
+          }
+        </table>
       </div>
 
       <h2>Kayıt gününe göre geri dönüş</h2>
@@ -276,6 +311,10 @@ export class AdminAnalyticsComponent implements OnInit {
 
   perHead(total: number, players: number): number {
     return players ? Math.round(total / players) : 0;
+  }
+
+  cheat(kind: string): string {
+    return CHEAT[kind] ?? kind;
   }
 
   label(reason: string): string {

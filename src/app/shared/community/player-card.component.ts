@@ -7,6 +7,7 @@ import { tierStyle } from '../../core/tiers';
 import { AvatarComponent } from '../avatar.component';
 import { GameIconComponent } from '../game-icon.component';
 import { MODAL_STYLES } from '../modals/modal.styles';
+import { ACH_ICONS } from './achievements-modal.component';
 
 /**
  * Tap a player anywhere (friends, ladders, match results, rooms) → this card:
@@ -32,6 +33,17 @@ import { MODAL_STYLES } from '../modals/modal.styles';
                 }
               </div>
             </div>
+            @if (c.showcase?.length) {
+              <div class="showcase">
+                @for (s of c.showcase; track s.id) {
+                  <div class="sc" [title]="'comm.ach.' + s.id | t">
+                    <app-icon [name]="achIcon(s.id)" />
+                    <small>{{ 'comm.ach.' + s.id | t }}</small>
+                    <span class="st">@for (i of stars(s.tier); track $index) {★}</span>
+                  </div>
+                }
+              </div>
+            }
             <div class="stats">
               @for (r of c.ratings; track r.game) {
                 <div [style.--c]="tier(r.tier).color"><b><app-icon [name]="r.game" /> {{ r.rating }}</b><small><app-icon [name]="tier(r.tier).art" /> {{ tier(r.tier).name }}</small></div>
@@ -104,6 +116,10 @@ import { MODAL_STYLES } from '../modals/modal.styles';
       .head { display: flex; align-items: center; gap: 14px; margin: 4px 40px 14px 0; }
       .head h2 { margin: 0; font-size: 24px; font-weight: 900; word-break: break-all; }
       .head small { color: var(--text-dim); font-size: 13px; }
+      .showcase { display: flex; gap: 8px; justify-content: center; margin: 10px 0 4px; }
+      .sc { flex: 1; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 14px; background: linear-gradient(180deg, rgba(250, 204, 21, 0.2), rgba(250, 204, 21, 0.05)); box-shadow: inset 0 0 0 2px rgba(250, 204, 21, 0.35); font-size: 28px; }
+      .sc small { font-size: 11px; font-weight: 800; text-align: center; line-height: 1.1; }
+      .sc .st { font-size: 11px; color: #facc15; letter-spacing: 1px; }
       .banned { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 900; background: rgba(239, 68, 68, 0.3); color: #fecaca; }
       .dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: #64748b; &.on { background: #4ade80; box-shadow: 0 0 8px #4ade80; } }
       .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; margin-bottom: 14px; }
@@ -211,5 +227,13 @@ export class PlayerCardComponent {
         this.error.set(errorMessage(e));
       },
     });
+  }
+
+  achIcon(id: string): string {
+    return ACH_ICONS[id] ?? 'trophy';
+  }
+
+  stars(tier: number): number[] {
+    return Array.from({ length: tier });
   }
 }

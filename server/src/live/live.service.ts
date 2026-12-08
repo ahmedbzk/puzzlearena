@@ -173,7 +173,7 @@ export class LiveService implements OnModuleInit {
       },
       icons: LIVE.icons,
       // numbers that appear inside texts (guide): {passPrice}, {passXp}
-      economy: { passPremiumPrice: LIVE.economy.passPremiumPrice, passXpPerTier: LIVE.economy.passXpPerTier },
+      economy: { passPremiumPrice: LIVE.economy.passPremiumGems, passXpPerTier: LIVE.economy.passXpPerTier },
       languages: LIVE.languages,
       i18n: this.translations.get(lang) ?? {},
       campaigns: runningCampaigns().map((c) => ({

@@ -1,0 +1,173 @@
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
+import type { RoomSettings } from '../../core/arena/arena-client.service';
+import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
+import { LiveService } from '../../core/live/live.service';
+import { ModeCard, OnlineGame, PlayMode, isPartyMode, modeCard, pieceOptions } from '../../core/play-modes';
+import { AuthService } from '../../core/services/auth.service';
+import { EnergyService } from '../../core/services/energy.service';
+import { GameSetupService } from '../../core/services/game-setup.service';
+import { GameIconComponent } from '../../shared/game-icon.component';
+import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
+import { RoomSettingsFormComponent } from '../../shared/room-settings-form.component';
+
+/** Default size per game (jigsaw pieces, sudoku empty cells, memory cards). */
+const DEFAULT_SIZE: Record<OnlineGame, number> = { jigsaw: 48, sudoku: 35, memory: 16 };
+
+/** Cards whose text differs for sudoku / memory, with their tag icons. */
+const GAME_CARD_ART: Partial<Record<PlayMode, (g: OnlineGame) => string[]>> = {
+  bots: (g) => [g, 'bulb'],
+  duel: (g) => ['swords', g],
+  rush: () => ['hourglass', 'art/emotes/fire'],
+};
+
+/**
+ * Step 1 of every game: pick how to play. Same cards for puzzle, sudoku and memory.
+ *  - Hızlı Maç: straight into matchmaking (Normal or Dereceli; ranked never has bots)
+ *  - Düello / Eleme: a party lobby on the server (friends can join with its code)
+ *  - Özel Oda: settings and an optional password first, then the room
+ *  - Botlara Karşı / Hız Modu: handed back to the game's own screen (`local`)
+ */
+@Component({
+  selector: 'app-mode-picker',
+  standalone: true,
+  imports: [GameIconComponent, TranslatePipe, NoEmojiPipe, RoomSettingsFormComponent],
+  templateUrl: './mode-picker.component.html',
+  styleUrls: ['./setup.styles.scss', './mode-picker.component.scss'],
+})
+export class ModePickerComponent {
+  readonly game = input<OnlineGame>('jigsaw');
+  /** Bots / rush: the game's own lobby takes over. */
+  readonly local = output<PlayMode>();
+
+  private router = inject(Router);
+  private energy = inject(EnergyService);
+  readonly setup = inject(GameSetupService);
+  readonly live = inject(LiveService);
+  readonly auth = inject(AuthService);
+
+  private readonly allModes: PlayMode[] = ['bots', 'quick', 'duel', 'royale', 'rush', 'private'];
+  get playModes() {
+    return this.allModes.filter((m) => this.live.isModeOpen(m === 'quick' && this.ranked() ? 'ranked' : m)).map((m) => this.card(m));
+  }
+
+  /** Sudoku and memory have no pictures or sabotage: some cards read differently there. */
+  private card(id: PlayMode): ModeCard {
+    const c = modeCard(id);
+    const g = this.game();
+    if (g === 'jigsaw' || !GAME_CARD_ART[id]) return c;
+    const k = `playMode.${id}.${g}`;
+    return { ...c, text: translate(k + '.text'), tags: [translate(k + '.tag1'), translate(k + '.tag2')], tagArt: GAME_CARD_ART[id]!(g) };
+  }
+
+  readonly step = signal<'modes' | 'private'>('modes');
+  readonly playMode = signal<PlayMode>('quick');
+  readonly joinOpen = signal(false);
+  readonly joinCode = signal('');
+
+  // ---- quick match: Normal / Dereceli and the size
+  readonly ranked = signal(false);
+  readonly quickSize = signal(48);
+  readonly quickSizes = computed(() => pieceOptions(this.ranked() ? 'ranked' : 'quick', this.game()));
+  private info = computed(() => this.auth.user()?.games[this.game()]);
+  readonly rankedLocked = computed(() => !this.info()?.rankedUnlocked);
+  readonly rankedPlayed = computed(() => this.info()?.unrankedPlayed ?? 0);
+  readonly rankedRequired = computed(() => this.info()?.unrankedRequired ?? 3);
+
+  // ---- private room being made
+  readonly roomDraft = signal<RoomSettings>({ party: 'private', mode: 48, variant: 'classic', picture: 'random', sabotage: false, maxPlayers: 4 });
+  readonly passOn = signal(false);
+  readonly roomPass = signal('');
+
+  constructor() {
+    // A new game: its own default sizes.
+    effect(() => {
+      const g = this.game();
+      untracked(() => {
+        this.quickSize.set(DEFAULT_SIZE[g]);
+        this.roomDraft.update((d) => ({ ...d, mode: DEFAULT_SIZE[g], variant: 'classic', sabotage: false, picture: 'random' }));
+      });
+    });
+  }
+
+  readonly sizeLabel = computed(() => translate(this.game() === 'sudoku' ? 'hub.difficulty' : this.game() === 'memory' ? 'hub.deck' : 'arena.pieceCount'));
+
+  selectPlayMode(mode: PlayMode): void {
+    this.playMode.set(mode);
+  }
+
+  setRanked(on: boolean): void {
+    if (on && this.rankedLocked()) return;
+    this.ranked.set(on);
+    const sizes = this.quickSizes().map((s) => s.pieces);
+    if (!sizes.includes(this.quickSize())) this.quickSize.set(sizes.includes(DEFAULT_SIZE[this.game()]) ? DEFAULT_SIZE[this.game()] : sizes[0]);
+  }
+
+  exit(): void {
+    this.router.navigate(['/oyunlar']);
+  }
+
+  backToModes(): void {
+    this.step.set('modes');
+  }
+
+  async next(): Promise<void> {
+    const mode = this.playMode();
+    if (mode === 'quick') return this.quickMatch();
+    if (mode === 'private') {
+      this.step.set('private');
+      return;
+    }
+    if (isPartyMode(mode)) return this.openRoom(mode);
+    this.local.emit(mode);
+  }
+
+  /** Hızlı Maç: no lobby, straight into the queue (real players first, 1-2 bots if nobody comes; ranked: humans only). */
+  private async quickMatch(): Promise<void> {
+    if (!(await this.energy.gate())) return;
+    this.router.navigate(['/arena'], {
+      queryParams: { kind: this.ranked() ? 'ranked' : 'quick', game: this.game(), mode: this.quickSize(), variant: 'classic', players: 4 },
+    });
+  }
+
+  /** Düello / Eleme: a party lobby on the server. */
+  private openRoom(party: PlayMode): void {
+    const params: Record<string, string | number> = { kind: 'private', party, game: this.game(), variant: 'classic' };
+    const sizes = pieceOptions(party, this.game());
+    if (sizes.length) params['mode'] = sizes.some((s) => s.pieces === DEFAULT_SIZE[this.game()]) ? DEFAULT_SIZE[this.game()] : sizes[0].pieces;
+    this.router.navigate(['/arena'], { queryParams: params });
+  }
+
+  joinRoom(): void {
+    const code = this.joinCode().trim().toUpperCase();
+    if (code.length < 4) return;
+    this.router.navigate(['/arena'], { queryParams: { kind: 'private', game: this.game(), code } });
+  }
+
+  readonly picError = signal(false);
+  /** Own picture for the private room: kept here until the room exists, then sent to it. */
+  async uploadPicture(file: File): Promise<void> {
+    this.picError.set(false);
+    try {
+      await this.setup.loadCustomImage(file);
+      this.patchDraft({ picture: 'custom' });
+    } catch {
+      this.picError.set(true);
+    }
+  }
+
+  patchDraft(patch: Partial<RoomSettings>): void {
+    this.roomDraft.update((d) => ({ ...d, ...patch }));
+  }
+
+  /** Make the private room with the chosen settings (the password goes through the setup service). */
+  createPrivate(): void {
+    const pass = this.passOn() ? this.roomPass().trim() : '';
+    if (this.passOn() && !pass) return;
+    const d = this.roomDraft();
+    this.setup.roomPassword = pass || null;
+    this.router.navigate(['/arena'], {
+      queryParams: { kind: 'private', party: 'private', game: this.game(), mode: d.mode, variant: d.variant, picture: d.picture, sabotage: d.sabotage ? 1 : 0, players: d.maxPlayers },
+    });
+  }
+}

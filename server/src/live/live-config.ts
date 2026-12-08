@@ -72,10 +72,19 @@ function defaults() {
       /** Match rewards in percent of the formula (100 = normal). Campaign boosts come on top. */
       matchCoinPct: 100,
       matchXpPct: 100,
-      passPremiumPrice: 600,
+      /** Premium season pass, in gems (bought with gold it paid for itself). */
+      passPremiumGems: 80,
       passXpPerTier: 150,
       /** End-of-season league reward per tier. */
       seasonEndCoins: { Bronz: 50, Gümüş: 100, Altın: 200, Platin: 350, Elmas: 500 } as Record<string, number>,
+      /** Gems for finishing all 3 weekly quests, and on day 7 of the login streak. */
+      weeklyQuestGems: 5,
+      dailyDay7Gems: 2,
+      /** Ranked quests show up only when this many ranked matches were played in the last 7 days. */
+      rankedQuestMin: 30,
+      /** Weekly tournament (Saturday royale points): gems for the top 3, gold for 4-10. */
+      tournamentGems: [50, 30, 20],
+      tournamentCoins: 150,
       /** Sabotage energy cost in duels. */
       attackCost: 6,
       /** Invite link: gift for the new player at sign-up; the inviter is paid once the friend reaches `level`. */

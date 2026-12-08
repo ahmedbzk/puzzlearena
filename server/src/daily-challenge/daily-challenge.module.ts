@@ -6,11 +6,12 @@ import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { DAY_MS, localDayKey, nextLocalMidnight } from '../common/time';
 import { isUniqueViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
+import { flagCheat } from '../common/cheat-flag';
 import { applyCoins } from '../users/coin-ledger';
 import { applyGems } from '../users/gem-ledger';
 import { UsersService } from '../users/users.service';
 import { createSudoku, deckPairs, isSolvedSudoku, replayMemory } from './board-gen';
-import { DailyChallengeGame, MAX_RUN_MS, claimableAt, dailyChallengeFor, finishDeadline, minTimeMs, rankReward } from './daily-challenge.rules';
+import { DailyChallengeGame, MAX_RUN_MS, claimableAt, dailyChallengeFor, finishDeadline, minTimeMs, plausibleJoins, rankReward } from './daily-challenge.rules';
 
 export { dailyChallengeFor, rankReward } from './daily-challenge.rules';
 
@@ -64,6 +65,14 @@ export class FinishChallengeDto {
   @IsArray()
   @ArrayMaxSize(1000)
   flips?: number[][];
+
+  /** Jigsaw: when each join happened, in ms after the start (one per merge). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2000)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  joins?: number[];
 }
 
 @Injectable()
@@ -153,12 +162,20 @@ export class DailyChallengeService {
       if (!replay) throw new BadRequestException('Çözüm doğrulanamadı.');
       mistakes = replay.mistakes;
       moves = replay.turns;
+    } else if (game === 'jigsaw') {
+      if (!plausibleJoins(dto.joins, challenge.size, now.getTime() - run.startedAt.getTime())) {
+        flagCheat(this.prisma, userId, 'daily_proof', 'jigsaw joins ' + (dto.joins?.length ?? 0));
+        throw new BadRequestException('Çözüm doğrulanamadı.');
+      }
     }
 
     const elapsed = now.getTime() - run.startedAt.getTime();
     const floor = minTimeMs(game, challenge.size, mistakes);
     // Nobody solves the board this fast (the server clock even includes the countdown).
-    if (elapsed < floor) throw new BadRequestException('Bu süre gerçekçi değil.');
+    if (elapsed < floor) {
+      flagCheat(this.prisma, userId, 'daily_time', game + ' ' + Math.round(elapsed / 1000) + ' s < ' + Math.round(floor / 1000) + ' s');
+      throw new BadRequestException('Bu süre gerçekçi değil.');
+    }
     // Sudoku mistakes are self-reported: they can only make the time longer.
     const penalty = game === 'sudoku' ? mistakes * SUDOKU_PENALTY_MS : 0;
     // The client's time is used when it agrees with the server; it can never be much faster.
@@ -325,4 +342,5 @@ export class DailyChallengeController {
 
 @Module({ controllers: [DailyChallengeController], providers: [DailyChallengeService] })
 export class DailyChallengeModule {}
+
 

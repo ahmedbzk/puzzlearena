@@ -45,7 +45,7 @@ export class MatchesService {
    * cost no energy and still pay XP and gold. Open tickets count too, so starting several
    * matches at once can't make more than that many free.
    */
-  async start(userId: number, gameType: string) {
+  async start(userId: number, gameType: string, mode?: number) {
     const game = gameById(gameType);
     if (!game?.available) throw new BadRequestException('Bu oyun henüz açılmadı.');
     const ticket = await this.prisma.$transaction(async (tx) => {
@@ -58,7 +58,7 @@ export class MatchesService {
       ]);
       const warmUp = played + open < UNRANKED_REQUIRED;
       const rewarded = warmUp || (await takeEnergy(tx, userId, now));
-      return tx.matchTicket.create({ data: { id: randomUUID(), userId, gameType, rewarded } });
+      return tx.matchTicket.create({ data: { id: randomUUID(), userId, gameType, rewarded, mode: mode ?? null } });
     });
     return { ticketId: ticket.id, rewarded: ticket.rewarded, user: await this.users.publicProfile(userId) };
   }
@@ -68,9 +68,11 @@ export class MatchesService {
    * The ticket must be at least as old as the race the client reports, so a result can't
    * claim more time than really passed since the match started.
    */
-  private async redeem(userId: number, gameType: string, ticketId: string, raceMs: number): Promise<boolean> {
-    const t0 = await this.prisma.matchTicket.findFirst({ where: { id: ticketId, userId, gameType }, select: { createdAt: true } });
+  private async redeem(userId: number, gameType: string, ticketId: string, raceMs: number, mode: number): Promise<boolean> {
+    const t0 = await this.prisma.matchTicket.findFirst({ where: { id: ticketId, userId, gameType }, select: { createdAt: true, mode: true } });
     if (!t0) throw new BadRequestException('Maç bileti bulunamadı.');
+    // Started small, reported big: not the match that was started.
+    if (t0.mode !== null && t0.mode !== mode) throw new BadRequestException('Maç bileti bu moda ait değil.');
     if (Date.now() - t0.createdAt.getTime() < raceMs - OVERLAP_SLACK_MS) throw new BadRequestException('Geçersiz süre.');
     const used = await this.prisma.matchTicket.updateMany({
       where: { id: ticketId, userId, gameType, usedAt: null, createdAt: { gte: new Date(Date.now() - TICKET_TTL_MS) } },
@@ -153,7 +155,7 @@ export class MatchesService {
     // Clamp an obviously wrong client clock to something sensible.
     const safeStart = Math.abs(now.getTime() - startedAt.getTime()) > 6 * 3600_000 ? now : startedAt;
 
-    const rewarded = await this.redeem(userId, dto.gameType, dto.ticketId, raceMs);
+    const rewarded = await this.redeem(userId, dto.gameType, dto.ticketId, raceMs, dto.mode);
     const { matchId, outcomes } = await this.recorder.record({
       gameType: dto.gameType,
       kind: 'bots',

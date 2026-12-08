@@ -1,5 +1,4 @@
-import { RoomSettingsFormComponent } from '../../shared/room-settings-form.component';
-import type { RoomSettings } from '../../core/arena/arena-client.service';
+import { ModePickerComponent } from './mode-picker.component';
 import { botLook } from '../../core/race/bot-looks';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { EnergyService } from '../../core/services/energy.service';
@@ -52,7 +51,7 @@ const byId = (...ids: PlayMode[]) => ids.map(modeCard);
 @Component({
   selector: 'app-jigsaw-setup',
   standalone: true,
-  imports: [RoomSettingsFormComponent, GameIconComponent, AvatarComponent, FaceComponent, PartyBgComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
+  imports: [ModePickerComponent, GameIconComponent, AvatarComponent, FaceComponent, PartyBgComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
   templateUrl: './jigsaw-setup.component.html',
   styleUrls: ['./setup.styles.scss', './jigsaw-setup.component.scss'],
 })
@@ -67,7 +66,7 @@ export class JigsawSetupComponent implements OnInit {
 
   /** Game types, left to right. */
   /** Lobby tabs: local modes first, then the online ones (they open a room). */
-  private readonly allTabModes = byId('bots', 'rush', 'quick', 'ranked', 'duel', 'royale', 'private');
+  private readonly allTabModes = byId('bots', 'rush');
   /** Modes switched off in the admin panel are left out. */
   get tabModes() {
     return this.allTabModes.filter((m) => this.live.isModeOpen(m.id));
@@ -96,15 +95,7 @@ export class JigsawSetupComponent implements OnInit {
     this.levels.set(next);
     this.players.set(this.players() - 1);
   }
-  private readonly allPlayModes = byId('bots', 'quick', 'ranked', 'duel', 'royale', 'rush', 'private');
-  get playModes() {
-    return this.allPlayModes.filter((m) => this.live.isModeOpen(m.id));
-  }
-  readonly step = signal<'modes' | 'options' | 'private'>('modes');
-  /** Private room being made: its settings and optional password. */
-  readonly roomDraft = signal<RoomSettings>({ party: 'private', mode: 48, variant: 'classic', picture: 'random', sabotage: false, maxPlayers: 4 });
-  readonly passOn = signal(false);
-  readonly roomPass = signal('');
+  readonly step = signal<'modes' | 'options'>('modes');
   readonly pop = signal<Pop>(null);
   readonly playMode = signal<PlayMode>('bots');
   readonly card = computed(() => modeCard(this.playMode()));
@@ -115,17 +106,12 @@ export class JigsawSetupComponent implements OnInit {
   readonly variant = signal<Variant>('classic');
   /** Bots lobby: you + rivals. */
   readonly players = signal(4);
-  readonly joinCode = signal('');
-  readonly joinOpen = signal(false);
   readonly daily = signal<DailyBoard | null>(null);
   readonly rush = signal<RushBoard | null>(null);
   /** i18n key of the upload error, if any. */
   readonly fileError = signal<string | null>(null);
   readonly format = formatTime;
 
-  readonly rankedPlayed = computed(() => this.auth.user()?.games.jigsaw.unrankedPlayed ?? 0);
-  readonly rankedRequired = computed(() => this.auth.user()?.games.jigsaw.unrankedRequired ?? 3);
-  readonly rankedLocked = computed(() => !this.auth.user()?.games.jigsaw.rankedUnlocked);
 
   readonly playerOptions = computed(() => PLAYER_OPTIONS[this.playMode()]);
   readonly sizes = computed(() => pieceOptions(this.playMode()));
@@ -193,35 +179,10 @@ export class JigsawSetupComponent implements OnInit {
     this.router.navigate(['/oyunlar']);
   }
 
-  /**
-   * Continue from the selected game type: ranked goes straight into the solo queue,
-   * a private room is set up first, the other online modes open a party lobby, the rest the local lobby.
-   */
-  next(): void {
-    const mode = this.playMode();
-    if (mode === 'ranked') {
-      if (this.rankedLocked()) return;
-      void this.start();
-    } else if (mode === 'private') {
-      this.roomDraft.update((d) => ({ ...d, variant: this.variant() }));
-      this.step.set('private');
-    } else if (isPartyMode(mode)) this.openRoom(mode);
-    else this.step.set('options');
-  }
-
-  patchDraft(patch: Partial<RoomSettings>): void {
-    this.roomDraft.update((d) => ({ ...d, ...patch }));
-  }
-
-  /** Make the private room with the chosen settings (the password goes through the setup service). */
-  createPrivate(): void {
-    const pass = this.passOn() ? this.roomPass().trim() : '';
-    if (this.passOn() && !pass) return;
-    const d = this.roomDraft();
-    this.setup.roomPassword = pass || null;
-    this.router.navigate(['/arena'], {
-      queryParams: { kind: 'private', party: 'private', game: 'jigsaw', mode: d.mode, variant: d.variant, picture: d.picture, sabotage: d.sabotage ? 1 : 0, players: d.maxPlayers },
-    });
+  /** Bots / rush picked in the shared mode picker: the local lobby. */
+  openLocal(mode: PlayMode): void {
+    this.selectPlayMode(mode);
+    this.step.set('options');
   }
 
   /** Clicking a game type card selects it (Devam or a double click opens its lobby). */
@@ -246,7 +207,6 @@ export class JigsawSetupComponent implements OnInit {
   @HostListener('document:keydown.escape')
   onEscape(): void {
     if (this.pop()) this.pop.set(null);
-    else if (this.joinOpen()) this.joinOpen.set(false);
     else if (this.step() === 'options') this.backToModes();
   }
 
@@ -291,13 +251,6 @@ export class JigsawSetupComponent implements OnInit {
     } catch {
       this.fileError.set('hub.fileError');
     }
-  }
-
-  /** Join a friend's room by its code (from the game type screen). */
-  joinRoom(): void {
-    const code = this.joinCode().trim().toUpperCase();
-    if (code.length < 4) return;
-    this.router.navigate(['/arena'], { queryParams: { kind: 'private', game: 'jigsaw', code } });
   }
 
   /** A room lobby on the server for an online mode, carrying the choices made so far. */

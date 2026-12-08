@@ -3,6 +3,7 @@ import { errorMessage } from '../../core/api/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SeasonReward, SeasonService, SeasonTier, SeasonTrack, SeasonView } from '../../core/services/season.service';
 import { SoundService } from '../../core/services/sound.service';
+import { ShortfallService } from '../../core/services/shortfall.service';
 import { MODAL_STYLES } from './modal.styles';
 import { TranslatePipe, currentLocale, translate, translateOr } from '../../core/i18n/i18n.service';
 import { tierName } from '../../core/tiers';
@@ -44,8 +45,8 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
             @if (s.premium) {
               <span class="premium-on"><app-icon name="crown" /> {{ 'season.premiumOn' | t | noEmoji }}</span>
             } @else {
-              <button class="chunky gold unlock" (click)="buyPremium()" [disabled]="busy() === 'premium' || coins() < s.premiumPrice">
-                <app-icon name="crown" /> {{ 'season.unlockPremium' | t | noEmoji }} · <app-icon name="coin" /> {{ s.premiumPrice }}
+              <button class="chunky gold unlock" (click)="buyPremium()" [disabled]="busy() === 'premium'">
+                <app-icon name="crown" /> {{ 'season.unlockPremium' | t | noEmoji }} · <app-icon name="gem" /> {{ s.premiumPrice }}
               </button>
             }
           </div>
@@ -292,6 +293,7 @@ export class SeasonPassModalComponent implements OnInit, OnDestroy, AfterViewChe
   private seasons = inject(SeasonService);
   private auth = inject(AuthService);
   private sound = inject(SoundService);
+  private shortfall = inject(ShortfallService);
 
   readonly tracks = TRACKS;
   readonly season = signal<SeasonView | null>(null);
@@ -407,6 +409,8 @@ export class SeasonPassModalComponent implements OnInit, OnDestroy, AfterViewChe
   }
 
   buyPremium(): void {
+    const price = this.season()?.premiumPrice ?? 0;
+    if (!this.shortfall.check({ currency: 'gems', price, onRetry: () => this.buyPremium() })) return;
     this.busy.set('premium');
     this.error.set(null);
     this.seasons.buyPremium().subscribe({

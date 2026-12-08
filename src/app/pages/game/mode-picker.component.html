@@ -1,0 +1,139 @@
+@if (step() === 'modes') {
+  <!-- ============================================================ step 1: pick a game type -->
+  <div class="screen">
+    <header class="titlebar">
+      <button class="tb-back" (click)="exit()" [title]="'hub.backToGames' | t">‹</button>
+      <h2>{{ 'hub.pickType' | t }}</h2>
+      <span class="tb-side"></span>
+    </header>
+
+    <div class="type-row">
+      @for (m of playModes; track m.id; let i = $index) {
+        <button
+          class="tcard"
+          [class.sel]="playMode() === m.id"
+          [style.--c]="m.color"
+          [style.--g]="m.gradient"
+          [style.animation-delay.ms]="i * 45"
+          (click)="selectPlayMode(m.id)"
+          (dblclick)="next()"
+        >
+          <span class="t-info" [title]="m.text">?</span>
+          <span class="t-art">
+            <span class="t-icon">@if (m.art) {<app-icon [name]="m.art!" />} @else { {{ m.icon }} }</span>
+          </span>
+          <strong>{{ m.name }}</strong>
+          <span class="t-chip" [class.off]="!m.online"><i></i>{{ (m.online ? 'hub.online' : 'hub.offline') | t }}</span>
+          <small>{{ m.text }}</small>
+          <span class="t-tags">
+            @for (t of m.tags; track t; let i = $index) {
+              <span class="t-tag"><app-icon [name]="m.tagArt[i]" /> {{ t | noEmoji }}</span>
+            }
+          </span>
+          <span class="t-check">✓</span>
+        </button>
+      }
+    </div>
+
+    <footer class="foot">
+      <div class="join-wrap">
+        @if (joinOpen()) {
+          <input
+            class="join-input"
+            maxlength="8"
+            [placeholder]="'hub.roomCode' | t"
+            [value]="joinCode()"
+            (input)="joinCode.set($any($event.target).value.toUpperCase())"
+            (keydown.enter)="joinRoom()"
+          />
+          <button class="join-go" [disabled]="joinCode().trim().length < 4" (click)="joinRoom()">{{ 'hub.join' | t }}</button>
+        } @else {
+          <button class="join-open" (click)="joinOpen.set(true)"><app-icon name="key" /> {{ 'hub.joinByCode' | t | noEmoji }}</button>
+        }
+        @if (playMode() !== 'quick') {
+          <p class="foot-note"><span class="medal"><app-icon name="trophy" /></span> {{ 'hub.medalNote' | t }}</p>
+        }
+      </div>
+      @if (playMode() === 'quick') {
+        <!-- Quick match: ranked or not, and the size. No lobby: straight into matchmaking. -->
+        <div class="qm-bar">
+          <div class="qm-toggle">
+            <button [class.on]="!ranked()" (click)="setRanked(false)">
+              <app-icon name="flag-world" />
+              <span><b>{{ 'hub.quickNormal' | t }}</b><small>{{ 'hub.quickNormalSub' | t }}</small></span>
+            </button>
+            <button [class.on]="ranked()" [class.locked]="rankedLocked()" (click)="setRanked(true)" [title]="rankedLocked() ? ('hub.lockedMatches' | t: { played: rankedPlayed(), required: rankedRequired() } | noEmoji) : ''">
+              <app-icon [name]="rankedLocked() ? 'lock' : 'trophy'" />
+              <span>
+                <b>{{ 'hub.quickRanked' | t }}</b>
+                <small>{{ rankedLocked() ? ('hub.quickRankedLocked' | t: { played: rankedPlayed(), required: rankedRequired() }) : ('hub.quickRankedSub' | t) }}</small>
+              </span>
+            </button>
+          </div>
+          <div class="qm-sizes">
+            <span class="qm-label">{{ sizeLabel() }}</span>
+            @for (s of quickSizes(); track s.pieces) {
+              <button class="qm-size" [class.on]="quickSize() === s.pieces" (click)="quickSize.set(s.pieces)" [title]="s.hint">
+                @if (game() !== 'sudoku') {<b>{{ s.pieces }}</b>} @if (game() !== 'jigsaw') {<small>{{ s.name }}</small>}
+              </button>
+            }
+          </div>
+        </div>
+      }
+      <button class="go-btn" (click)="next()">{{ (playMode() === 'quick' ? 'hub.findMatch' : 'hub.continue') | t }}</button>
+    </footer>
+  </div>
+} @else {
+  <!-- ============================================================ private room: settings + password before it is made -->
+  <div class="screen pr-screen">
+    <header class="titlebar">
+      <button class="tb-back" (click)="backToModes()" [title]="'hub.backToGames' | t">‹</button>
+      <h2>{{ 'arena.createRoomTitle' | t }}</h2>
+      <span class="tb-side"></span>
+    </header>
+
+    <div class="pr-body">
+      <div class="pr-hero">
+        <span class="pr-badge"><app-icon name="key" /></span>
+        <div>
+          <h3>{{ 'arena.createRoomTitle' | t }}</h3>
+          <p>{{ 'arena.createRoomSub' | t }}</p>
+        </div>
+      </div>
+
+      <div class="pr-grid">
+        <section class="pr-panel">
+          <h4><app-icon name="gear" /> {{ 'arena.matchSettings' | t | noEmoji }}</h4>
+          <app-room-settings-form [value]="roomDraft()" [game]="game()" [allowUpload]="game() === 'jigsaw'" [customSrc]="setup.customImageUrl()" (change)="patchDraft($event)" (upload)="uploadPicture($event)" />
+          @if (picError()) {
+            <p class="pr-hint err">{{ 'hub.fileError' | t }}</p>
+          }
+        </section>
+
+        <section class="pr-panel pr-pass">
+          <h4><app-icon name="lock" /> {{ 'arena.password' | t }}</h4>
+          <div class="pr-toggle">
+            <button [class.on]="!passOn()" (click)="passOn.set(false)">
+              <app-icon name="friends" />
+              <b>{{ 'arena.passwordNone' | t }}</b>
+              <small>{{ 'arena.passwordNoneSub' | t }}</small>
+            </button>
+            <button [class.on]="passOn()" (click)="passOn.set(true)">
+              <app-icon name="lock" />
+              <b>{{ 'arena.passwordOn' | t }}</b>
+              <small>{{ 'arena.passwordOnSub' | t }}</small>
+            </button>
+          </div>
+          @if (passOn()) {
+            <input class="pr-input" type="text" maxlength="20" autocomplete="off" [placeholder]="'arena.passwordPh' | t" [value]="roomPass()" (input)="roomPass.set($any($event.target).value)" (keydown.enter)="createPrivate()" />
+          }
+          <p class="pr-hint"><app-icon name="invite" /> {{ 'arena.passwordHint' | t }}</p>
+        </section>
+      </div>
+    </div>
+
+    <footer class="pr-foot">
+      <button class="pr-go" [disabled]="passOn() && !roomPass().trim()" (click)="createPrivate()"><app-icon name="key" /> {{ 'arena.createRoomBtn' | t }}</button>
+    </footer>
+  </div>
+}

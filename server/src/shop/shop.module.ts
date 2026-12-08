@@ -255,6 +255,12 @@ export class ShopService {
     if (typeof expectedCost === 'number' && expectedCost !== cost) throw new ConflictException('Fiyat değişti. Marketi yenileyip tekrar dene.');
 
     const owned = 'Bu ürün zaten sende.';
+    // A friend's gift of this item still in your mail: take that instead of paying.
+    const giftWaiting = await this.prisma.inboxMessage.findFirst({
+      where: { userId, itemId, kind: 'gift', states: { none: { userId, claimedAt: { not: null } } } },
+      select: { id: true },
+    });
+    if (giftWaiting) throw new BadRequestException('Bu ürün posta kutunda hediye olarak bekliyor. Önce onu al.');
     try {
       await this.prisma.$transaction(async (tx) => {
         const already = await tx.userItem.findUnique({ where: { userId_itemId: { userId, itemId } } });

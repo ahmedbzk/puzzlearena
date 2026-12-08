@@ -58,7 +58,7 @@ export class DailyRunner {
   }
 
   /** proof: the solved sudoku grid or the memory flip log, checked by the server. */
-  finish(timeMs: number, mistakes: number, moves: number, proof: { grid?: number[]; flips?: number[][] } = {}): void {
+  finish(timeMs: number, mistakes: number, moves: number, proof: { grid?: number[]; flips?: number[][]; joins?: number[] } = {}): void {
     void (this.started ?? Promise.resolve(false)).then((ok) => {
       if (!ok) return;
       this.state.set({ kind: 'saving' });

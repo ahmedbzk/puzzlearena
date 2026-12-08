@@ -17,6 +17,7 @@ import {
   errorMessage,
 } from '../../core/api/api.service';
 import { AuthService } from '../../core/services/auth.service';
+import { ShortfallService } from '../../core/services/shortfall.service';
 import { RARITY_LABEL, formatDateTime } from '../../core/tiers';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { TranslatePipe, currentLocale, translate, translateOr } from '../../core/i18n/i18n.service';
@@ -39,6 +40,7 @@ export class MarketComponent implements OnInit {
   private route = inject(ActivatedRoute);
   readonly auth = inject(AuthService);
   readonly friends = inject(FriendsService);
+  private shortfall = inject(ShortfallService);
 
   readonly items = signal<ShopItem[] | null>(null);
   readonly tab = signal<ItemType | 'coins' | 'gems'>('avatar');
@@ -156,8 +158,11 @@ export class MarketComponent implements OnInit {
   private toastTimer?: ReturnType<typeof setTimeout>;
 
   ngOnInit(): void {
-    const tab = this.route.snapshot.queryParamMap.get('tab');
-    if (tab === 'coins' || tab === 'gems' || tab === 'avatar' || tab === 'frame' || tab === 'table' || tab === 'emote') this.tab.set(tab);
+    // The "get gems" pop-up may send the player here while the market is already open.
+    this.route.queryParamMap.subscribe((q) => {
+      const tab = q.get('tab');
+      if (tab === 'coins' || tab === 'gems' || tab === 'avatar' || tab === 'frame' || tab === 'table' || tab === 'emote') this.tab.set(tab);
+    });
     const to = Number(this.route.snapshot.queryParamMap.get('hediye'));
     if (to > 0) {
       this.giftFriend = to;
@@ -209,6 +214,15 @@ export class MarketComponent implements OnInit {
   }
 
   buy(item: ShopItem, currency: 'coins' | 'gems' = 'coins'): void {
+    const price = currency === 'gems' ? (item.gemPrice ?? 0) : item.price;
+    const ok = this.shortfall.check({
+      currency,
+      price,
+      altGems: currency === 'coins' ? item.gemPrice : null,
+      onAltGems: () => this.buy(item, 'gems'),
+      onRetry: () => this.buy(item, currency),
+    });
+    if (!ok) return;
     this.confirmingItem.set({ item, currency });
   }
 
@@ -256,6 +270,11 @@ export class MarketComponent implements OnInit {
     const item = this.purchased();
     this.purchased.set(null);
     if (item && item.type !== 'emote') this.equip(item);
+  }
+
+  /** A gold pack the player cannot pay for: the gem shortfall pop-up. */
+  pickGold(o: GoldOffer): void {
+    if (this.shortfall.check({ currency: 'gems', price: o.gems, onRetry: () => this.pickGold(o) })) this.confirmingGold.set(o);
   }
 
   confirmGold(): void {

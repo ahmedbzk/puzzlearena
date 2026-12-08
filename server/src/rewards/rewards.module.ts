@@ -6,6 +6,7 @@ import { isUniqueViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { addSeasonXp } from '../seasons/season-xp';
 import { applyCoins } from '../users/coin-ledger';
+import { applyGems } from '../users/gem-ledger';
 import { ONLINE_ENABLED } from '../users/progression';
 import { UsersService } from '../users/users.service';
 import { Metric, Period, QuestDef } from './reward-rules';
@@ -74,12 +75,15 @@ function window(period: Period, now = new Date()): { key: string; start: Date; e
 // ------------------------------------------------------------ catalogue
 
 /** Quests that can actually be completed right now. */
-function activePool(period: Period): QuestDef[] {
-  return (LIVE.quests[period] ?? []).filter((q) => ONLINE_ENABLED || !q.online);
+function activePool(period: Period, rankedOk: boolean): QuestDef[] {
+  return (LIVE.quests[period] ?? []).filter((q) => (ONLINE_ENABLED || !q.online) && (rankedOk || !RANKED_METRICS.has(q.metric)));
 }
+const RANKED_METRICS = new Set<Metric>(['ranked', 'rankedWins']);
 
 type WindowMatch = {
   placement: number;
+  /** Players in the match (bots too); wins and podiums need a rival. */
+  players: number;
   finished: boolean;
   ranked: boolean;
   gameType: string;
@@ -92,10 +96,11 @@ function measure(metric: Metric, matches: WindowMatch[]): number {
   switch (metric) {
     case 'finished':
       return finished.length;
+    // A win or podium needs a finished race against someone, and the podium can't be last place.
     case 'wins':
-      return matches.filter((m) => m.placement === 1).length;
+      return finished.filter((m) => m.placement === 1 && m.players > 1).length;
     case 'podiums':
-      return matches.filter((m) => m.placement <= 3).length;
+      return finished.filter((m) => m.placement <= 3 && m.placement < m.players).length;
     case 'ranked':
       return matches.filter((m) => m.ranked).length;
     case 'rankedWins':
@@ -142,11 +147,15 @@ export class RewardsService {
     // Streak the player is on (or would be on after claiming today).
     const streak = todayClaim ? todayClaim.streak : (yesterdayClaim?.streak ?? 0) + 1;
     const dayIndex = (streak - 1) % LIVE.economy.dailyRewards.length;
+    const last = dayIndex === LIVE.economy.dailyRewards.length - 1;
     return {
       canClaim: !todayClaim,
       streak,
       dayIndex,
       todayCoins: LIVE.economy.dailyRewards[dayIndex],
+      /** Day 7 of the streak also gives gems. */
+      todayGems: last ? LIVE.economy.dailyDay7Gems : 0,
+      day7Gems: LIVE.economy.dailyDay7Gems,
       rewards: LIVE.economy.dailyRewards,
       nextResetAt: window('daily').end.getTime(),
     };
@@ -163,9 +172,10 @@ export class RewardsService {
       this.prisma.$transaction(async (tx) => {
         await tx.dailyClaim.create({ data: { userId, day, streak: state.streak, coins: state.todayCoins } });
         await applyCoins(tx, userId, state.todayCoins, 'daily', day, `Günlük ödül · ${state.streak}. gün`);
+        if (state.todayGems > 0) await applyGems(tx, userId, state.todayGems, 'daily', day, `Günlük ödül · ${state.streak}. gün`);
       }),
     );
-    return { coins: state.todayCoins, streak: state.streak, user: await this.users.publicProfile(userId) };
+    return { coins: state.todayCoins, gems: state.todayGems, streak: state.streak, user: await this.users.publicProfile(userId) };
   }
 
   // ------------------------------------------------------------ quests (daily / weekly / monthly)
@@ -182,13 +192,14 @@ export class RewardsService {
           previewUsed: true,
           ghostUsed: true,
           edgesUsed: true,
-          match: { select: { ranked: true, gameType: true, pieceCount: true } },
+          match: { select: { ranked: true, gameType: true, pieceCount: true, playerCount: true } },
         },
       }),
       this.prisma.questClaim.findMany({ where: { userId, day: w.key, period }, select: { questId: true } }),
     ]);
     const matches: WindowMatch[] = rows.map((r) => ({
       placement: r.placement,
+      players: r.match.playerCount,
       finished: r.finishTimeMs !== null,
       ranked: r.match.ranked,
       gameType: r.match.gameType,
@@ -200,7 +211,9 @@ export class RewardsService {
       period,
       key: w.key,
       endsAt: w.end.getTime(),
-      quests: pickQuests(activePool(period), userId, w.key).map(({ metric, ...q }) => {
+      /** Weekly: gems for finishing all three. */
+      bonusGems: period === 'weekly' ? LIVE.economy.weeklyQuestGems : 0,
+      quests: pickQuests(activePool(period, await this.rankedOk(period, w.key)), userId, w.key).map(({ metric, ...q }) => {
         const progress = Math.min(q.target, measure(metric, matches));
         return { ...q, progress, completed: progress >= q.target, claimed: claimed.has(q.id) };
       }),
@@ -213,6 +226,9 @@ export class RewardsService {
     if (!quest) throw new NotFoundException('Bu görev şu an senin listende yok.');
     if (quest.claimed) throw new BadRequestException('Bu görevin ödülünü zaten aldın.');
     if (!quest.completed) throw new BadRequestException('Görev henüz tamamlanmadı.');
+    // Never more than 3 quests a period, even if the pool changed meanwhile.
+    const taken = await this.prisma.questClaim.count({ where: { userId, period, day: state.key } });
+    if (taken >= 3) throw new BadRequestException('Bu dönemin görevlerini zaten tamamladın.');
     await onceOnly('Bu görevin ödülünü zaten aldın.', () =>
       this.prisma.$transaction(async (tx) => {
         await tx.questClaim.create({
@@ -223,7 +239,30 @@ export class RewardsService {
         await applyCoins(tx, userId, quest.coins, 'quest', questId, `${PERIOD_LABEL[period]} görev: ${quest.title}`);
       }),
     );
-    return { coins: quest.coins, xp: quest.xp, user: await this.users.publicProfile(userId) };
+    // All three weekly quests done: a few gems (a steady gem income for free players).
+    let gems = 0;
+    if (period === 'weekly' && taken + 1 >= 3 && LIVE.economy.weeklyQuestGems > 0) {
+      gems = LIVE.economy.weeklyQuestGems;
+      await this.prisma.$transaction((tx) => applyGems(tx, userId, gems, 'quest', `weekly:${state.key}`, 'Haftalık görevlerin hepsi'));
+    }
+    return { coins: quest.coins, xp: quest.xp, gems, user: await this.users.publicProfile(userId) };
+  }
+
+  /**
+   * Ranked quests only when the ranked queue is alive (else they can't be done). Decided once
+   * per period, so a player's three quests don't change in the middle of it.
+   */
+  private rankedCache = new Map<string, boolean>();
+  private async rankedOk(period: Period, key: string): Promise<boolean> {
+    const k = `${period}:${key}`;
+    const hit = this.rankedCache.get(k);
+    if (hit !== undefined) return hit;
+    const since = new Date(Date.now() - 7 * 24 * 3600_000);
+    const n = await this.prisma.match.count({ where: { ranked: true, createdAt: { gte: since } } });
+    const ok = n >= LIVE.economy.rankedQuestMin;
+    if (this.rankedCache.size > 50) this.rankedCache.clear();
+    this.rankedCache.set(k, ok);
+    return ok;
   }
 
   /** For lobby badges: is there something to collect? */
@@ -238,6 +277,8 @@ export class RewardsService {
       s.quests.filter((q) => q.completed && !q.claimed).length;
     return {
       dailyAvailable: daily.canClaim,
+      streak: daily.streak,
+      dailyGems: daily.todayGems,
       questsReady: ready(d) + ready(wk) + ready(m),
       readyByPeriod: { daily: ready(d), weekly: ready(wk), monthly: ready(m) },
       questsDone: d.quests.filter((q) => q.claimed).length,

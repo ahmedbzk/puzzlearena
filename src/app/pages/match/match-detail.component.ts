@@ -57,7 +57,7 @@ export class MatchDetailComponent implements OnInit {
         this.match.set(m);
         this.setBgGame(m.gameType as GameId);
         // Re-create the exact picture from its seed (procedural themes only).
-        if (ART_THEMES.some((t) => t.id === m.picture)) {
+        if (m.gameType === 'jigsaw' && ART_THEMES.some((t) => t.id === m.picture)) {
           this.picture.set(createArtCanvas(480, 360, m.picture as ArtThemeId, m.seed).toDataURL('image/jpeg', 0.85));
         }
       },

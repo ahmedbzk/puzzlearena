@@ -373,6 +373,7 @@ export interface QuestBoard {
   period: QuestPeriod;
   key: string;
   endsAt: number;
+  bonusGems?: number;
   quests: Quest[];
 }
 
@@ -387,6 +388,8 @@ export interface AudioSettings {
 
 export interface RewardSummary {
   dailyAvailable: boolean;
+  streak?: number;
+  dailyGems?: number;
   questsReady: number;
   readyByPeriod: Record<QuestPeriod, number>;
   questsDone: number;
@@ -451,6 +454,8 @@ export interface DailyState {
   streak: number;
   dayIndex: number;
   todayCoins: number;
+  todayGems?: number;
+  day7Gems?: number;
   rewards: number[];
   nextResetAt: number;
 }
@@ -561,8 +566,8 @@ export class ApiService {
   }
 
   /** A bot match starts: spends one energy and returns the ticket for its result. */
-  startMatch(gameType: GameId): Observable<{ ticketId: string; rewarded: boolean; user: UserProfile }> {
-    return this.http.post<{ ticketId: string; rewarded: boolean; user: UserProfile }>(`${API_URL}/matches/start`, { gameType });
+  startMatch(gameType: GameId, mode?: number): Observable<{ ticketId: string; rewarded: boolean; user: UserProfile }> {
+    return this.http.post<{ ticketId: string; rewarded: boolean; user: UserProfile }>(`${API_URL}/matches/start`, { gameType, mode });
   }
 
   submitMatch(body: SubmitMatchRequest): Observable<SubmitMatchResponse> {
@@ -615,7 +620,7 @@ export class ApiService {
   }
 
   /** sudoku: send the solved `grid` (81 digits) · memory: send `flips`, every turn as [card, card]. */
-  finishDailyChallenge(body: { timeMs: number; mistakes: number; moves: number; grid?: number[]; flips?: number[][] }): Observable<DailyChallengeFinish> {
+  finishDailyChallenge(body: { timeMs: number; mistakes: number; moves: number; grid?: number[]; flips?: number[][]; joins?: number[] }): Observable<DailyChallengeFinish> {
     return this.http.post<DailyChallengeFinish>(`${API_URL}/daily-challenge/finish`, body);
   }
 

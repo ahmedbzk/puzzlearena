@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
 import { EnergyService, clock } from '../../core/services/energy.service';
+import { ShortfallService } from '../../core/services/shortfall.service';
 import { MODAL_STYLES } from '../modals/modal.styles';
 import { TranslatePipe } from '../../core/i18n/i18n.service';
 import { IconsPipe } from '../icons.pipe';
@@ -44,8 +45,9 @@ import { GameIconComponent } from '../game-icon.component';
                   class="offer chunky"
                   [class.gold]="o.id === 'coins'"
                   [class.gem]="o.id === 'gems'"
-                  [disabled]="energy.busy() || !canAfford(o)"
-                  (click)="energy.buy(o.id)"
+                  [class.short]="!canAfford(o)"
+                  [disabled]="energy.busy()"
+                  (click)="buyOffer(o)"
                 >
                   <span class="o-amount">+{{ o.energy }} <app-icon name="energy" /></span>
                   <span class="o-price"><app-icon [name]="o.id === 'coins' ? 'coin' : 'gem'" /> {{ o.id === 'coins' ? o.coins : o.gems }}</span>
@@ -79,6 +81,7 @@ import { GameIconComponent } from '../game-icon.component';
         em { font-style: normal; font-weight: 800; font-size: 13px; color: #fde68a; }
       }
       .offers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .offer.short { filter: saturate(0.45) brightness(0.85); }
       .offer { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; cursor: pointer; }
       .offer.gem { color: #fff; background: linear-gradient(180deg, #38bdf8, #6366f1); }
       .o-amount { font-size: 22px; font-weight: 900; }
@@ -96,7 +99,15 @@ import { GameIconComponent } from '../game-icon.component';
 export class EnergyModalComponent {
   readonly energy = inject(EnergyService);
   private auth = inject(AuthService);
+  private shortfall = inject(ShortfallService);
   readonly clock = clock;
+
+  /** Not enough gold/gems: the shortfall pop-up (over this one), else buy. */
+  buyOffer(o: { id: 'coins' | 'gems'; coins: number; gems: number }): void {
+    const currency = o.id;
+    const price = currency === 'coins' ? o.coins : o.gems;
+    if (this.shortfall.check({ currency, price, onRetry: () => this.energy.buy(currency) })) this.energy.buy(currency);
+  }
 
   canAfford(o: { coins: number; gems: number }): boolean {
     const u = this.auth.user();

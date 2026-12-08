@@ -1,0 +1,119 @@
+// Sudoku board of an online match (same look as the bot game).
+
+.sd-area {
+  position: absolute;
+  top: 104px;
+  bottom: 84px;
+  left: 16px;
+  right: 286px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+}
+
+.sd-board {
+  height: min(100%, calc(100vw - 600px));
+  min-height: 300px;
+  aspect-ratio: 1;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: repeat(9, 1fr);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #f8fafc;
+  box-shadow: 0 0 0 4px #1e3a8a, 0 24px 60px rgba(0, 0, 0, 0.5);
+  container-type: size;
+}
+
+.sd-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-right: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+  background: #fff;
+  color: #2563eb;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.12s;
+  &.bt { border-top: 3px solid #1e3a8a; }
+  &.bl { border-left: 3px solid #1e3a8a; }
+  &.bb { border-bottom: none; }
+  &.br { border-right: none; }
+  &.given { color: #0f172a; background: #f1f5f9; }
+  &.area { background: #e0ecff; }
+  &.same { background: #bfdbfe; }
+  &.sel { background: #fde68a; box-shadow: inset 0 0 0 3px #f59e0b; }
+  &.bad { background: #fecaca; animation: shake 0.35s; }
+  &:hover:not(.sel) { background: #fef3c7; }
+}
+.sd-val { font-size: 6.2cqmin; line-height: 1; animation: pop 0.2s ease-out; &.wrong { color: #dc2626; } }
+.sd-cell.given .sd-val { animation: none; }
+.sd-notes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+  height: 100%;
+  padding: 2px;
+  i { display: grid; place-items: center; font-style: normal; font-size: 2.1cqmin; font-weight: 700; color: #64748b; }
+}
+@keyframes pop { from { transform: scale(1.6); opacity: 0; } }
+@keyframes shake {
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+// ------------------------------------------------------------ number pad
+.sd-pad {
+  flex: none;
+  width: 236px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 22px;
+  background: rgba(14, 19, 44, 0.82);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+}
+.pad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pad-key {
+  position: relative;
+  height: 64px;
+  border: none;
+  border-radius: 16px;
+  color: #fff;
+  background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+  box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+  transition: transform 0.1s, filter 0.15s;
+  b { font-size: 28px; font-weight: 900; }
+  small { position: absolute; right: 7px; bottom: 6px; font-size: 11px; font-weight: 800; opacity: 0.7; }
+  &:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.1); }
+  &:active:not(:disabled) { transform: translateY(2px); }
+  &:disabled { opacity: 0.3; cursor: default; }
+}
+.pad-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tool {
+  height: 44px;
+  border: none;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  &.on { background: linear-gradient(180deg, #fbbf24, #f59e0b); color: #3b1d02; }
+}
+.pad-hint { margin: 0; text-align: center; font-size: 11px; color: var(--text-dim); }
+
+@media (max-width: 900px) {
+  .sd-area { top: 120px; right: 12px; left: 12px; bottom: 150px; flex-direction: column; gap: 12px; }
+  .sd-board { height: auto; width: min(100%, 60vh); }
+  .sd-pad { width: min(100%, 420px); }
+  .pad-grid { grid-template-columns: repeat(9, 1fr); }
+  .pad-key { height: 48px; b { font-size: 20px; } }
+}

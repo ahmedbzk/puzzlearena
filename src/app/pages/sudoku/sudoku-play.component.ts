@@ -318,7 +318,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   private ticket?: Promise<string | undefined>;
   private takeTicket(): void {
     this.ticket = new Promise((resolve) =>
-      this.api.startMatch('sudoku').subscribe({
+      this.api.startMatch('sudoku', this.level().empty).subscribe({
         next: (r) => {
           this.auth.setUser(r.user);
           resolve(r.ticketId);

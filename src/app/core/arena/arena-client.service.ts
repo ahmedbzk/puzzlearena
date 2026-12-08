@@ -55,6 +55,8 @@ export interface RoomView {
   settings: RoomSettings;
   /** The room has a password (the password itself never reaches clients). */
   locked?: boolean;
+  /** >0: the room has its own picture (fetch with room:pictureGet). */
+  pictureVer?: number;
   round: number;
   rounds: number;
   participants: RoomParticipant[];
@@ -73,6 +75,8 @@ export interface RoundInfo {
   /** Rush: when time runs out. */
   endsAt: number | null;
   kind: ArenaKind;
+  /** jigsaw / sudoku / memory. */
+  game?: string;
   rounds: number;
   /** Rush: puzzles solved so far. */
   solved?: number;
@@ -149,6 +153,7 @@ export type ArenaEvent =
   | { type: 'match:emote'; data: { id: string; emoji: string } }
   | { type: 'match:end'; data: MatchEnd }
   | { type: 'room:kicked'; data: object }
+  | { type: 'room:rematch'; data: { code: string; game: string; from: string } }
   | { type: 'room:chat'; data: RoomChatLine }
   | { type: 'room:chatlog'; data: RoomChatLine[] }
   | { type: 'spec:actions'; data: { id: string; items: unknown[] } }
@@ -207,6 +212,7 @@ const SERVER_EVENTS = [
   'spec:actions',
   'spec:reset',
   'room:kicked',
+  'room:rematch',
   'room:chat',
   'room:chatlog',
 ] as const;
@@ -221,6 +227,9 @@ export class ArenaClient {
   /** Fires when the server drops this socket because the account was suspended. */
   readonly banned = new Subject<void>();
   readonly events = new Subject<ArenaEvent>();
+  /** Last measured round trip in ms (null = not measured yet). */
+  readonly rtt = signal<number | null>(null);
+  private pingTimer?: ReturnType<typeof setInterval>;
   /** server clock − local clock, in ms (refreshed with every round). */
   private clockOffset = 0;
   private socket?: Socket;
@@ -251,6 +260,7 @@ export class ArenaClient {
     this.ready = new Promise<void>((resolve, reject) => {
       socket.on('arena:ready', () => {
         this.connected.set(true);
+        this.startPing();
         if (first) {
           first = false;
           resolve();
@@ -271,6 +281,7 @@ export class ArenaClient {
     });
     socket.on('disconnect', () => {
       this.connected.set(false);
+      this.rtt.set(null);
       this.events.next({ type: 'disconnected', data: null });
     });
     return this.ready;
@@ -288,12 +299,28 @@ export class ArenaClient {
     });
   }
 
+  /** Measures the round trip every few seconds (the connection bars in a match). */
+  private startPing(): void {
+    if (this.pingTimer) return;
+    const once = () => {
+      const s = this.socket;
+      if (!s?.connected) return;
+      const t0 = performance.now();
+      s.timeout(5000).emit('ping:rtt', {}, (err: unknown) => this.rtt.set(err ? 5000 : Math.round(performance.now() - t0)));
+    };
+    once();
+    this.pingTimer = setInterval(once, 4000);
+  }
+
   /** Fire-and-forget (moves, stats, emotes). */
   send(event: string, body: object): void {
     this.socket?.emit(event, body);
   }
 
   disconnect(): void {
+    clearInterval(this.pingTimer);
+    this.pingTimer = undefined;
+    this.rtt.set(null);
     this.socket?.removeAllListeners();
     this.socket?.disconnect();
     this.socket = undefined;

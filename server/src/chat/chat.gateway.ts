@@ -174,7 +174,11 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
       const before = Number(b?.before) || undefined;
       const rows = await this.prisma.chatMessage.findMany({
         where: {
-          OR: [{ fromId: u.id, toId: friendId }, { fromId: friendId, toId: u.id }],
+          deletedAt: null,
+          OR: [
+            { fromId: u.id, toId: friendId, hiddenFrom: false },
+            { fromId: friendId, toId: u.id, hiddenTo: false },
+          ],
           ...(before ? { id: { lt: before } } : {}),
         },
         orderBy: { id: 'desc' },
@@ -212,11 +216,64 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     });
   }
 
+  /**
+   * Deletes one of your own messages for both sides. It disappears for both players at once;
+   * the row stays (hidden) only as evidence for reports and is purged after 30 days.
+   */
+  @SubscribeMessage('dm:delete')
+  dmDelete(@ConnectedSocket() s: Socket, @MessageBody() b: { id?: unknown }) {
+    return this.run(s, async (u) => {
+      const id = Number(b?.id);
+      const row = Number.isInteger(id) ? await this.prisma.chatMessage.findUnique({ where: { id } }) : null;
+      if (!row || row.deletedAt) throw new ChatError('Mesaj bulunamadı.');
+      if (row.fromId !== u.id) throw new ChatError('Yalnız kendi mesajını silebilirsin.');
+      await this.prisma.chatMessage.update({ where: { id }, data: { deletedAt: new Date() } });
+      this.io.to(`u:${row.toId}`).to(`u:${row.fromId}`).emit('dm:deleted', { id, fromId: row.fromId, toId: row.toId });
+      void this.purge(row.fromId, row.toId);
+      return {};
+    });
+  }
+
+  /** Clears a conversation on your side only (the friend still sees it). */
+  @SubscribeMessage('dm:clear')
+  dmClear(@ConnectedSocket() s: Socket, @MessageBody() b: { friendId?: unknown }) {
+    return this.run(s, async (u) => {
+      const friendId = Number(b?.friendId);
+      if (!Number.isInteger(friendId) || friendId === u.id) throw new ChatError('Geçersiz oyuncu.');
+      await this.prisma.chatMessage.updateMany({ where: { fromId: u.id, toId: friendId }, data: { hiddenFrom: true } });
+      await this.prisma.chatMessage.updateMany({ where: { fromId: friendId, toId: u.id }, data: { hiddenTo: true, readAt: new Date() } });
+      // Your other open tabs follow.
+      this.io.to(`u:${u.id}`).emit('dm:cleared', { friendId });
+      void this.purge(u.id, friendId);
+      return {};
+    });
+  }
+
+  /**
+   * Really removes what no player can see any more: messages both sides cleared, and
+   * deleted ones after 30 days. Nothing goes while the pair has a report (admins need it).
+   */
+  private async purge(a: number, b: number): Promise<void> {
+    try {
+      const reported = await this.prisma.playerReport.count({
+        where: { OR: [{ reporterId: a, targetId: b }, { reporterId: b, targetId: a }] },
+      });
+      if (reported) return;
+      const pair = { OR: [{ fromId: a, toId: b }, { fromId: b, toId: a }] };
+      const monthAgo = new Date(Date.now() - 30 * 24 * 3600_000);
+      await this.prisma.chatMessage.deleteMany({
+        where: { AND: [pair, { OR: [{ hiddenFrom: true, hiddenTo: true, deletedAt: null }, { deletedAt: { lt: monthAgo } }] }] },
+      });
+    } catch {
+      /* best effort */
+    }
+  }
+
   /** Unread private messages per friend. */
   @SubscribeMessage('dm:unread')
   dmUnread(@ConnectedSocket() s: Socket) {
     return this.run(s, async (u) => {
-      const rows = await this.prisma.chatMessage.groupBy({ by: ['fromId'], where: { toId: u.id, readAt: null }, _count: { _all: true } });
+      const rows = await this.prisma.chatMessage.groupBy({ by: ['fromId'], where: { toId: u.id, readAt: null, deletedAt: null, hiddenTo: false }, _count: { _all: true } });
       return { unread: Object.fromEntries(rows.map((r) => [r.fromId, r._count._all])) };
     });
   }

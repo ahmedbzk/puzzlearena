@@ -6,22 +6,20 @@ import {
   ArenaKind,
   COUNTDOWN_MS,
   MAX_ENERGY,
-  MIN_MS_PER_STEP,
   PICTURES,
   RECONNECT_GRACE_MS,
   ROYALE_BREAK_MS,
   BOT_LEVELS,
   BotLevel,
-  royaleRounds,
   RUSH_DURATION_MS,
-  RUSH_SIZES,
   Variant,
   graceAfterWinner,
   royaleCut,
   speedSlackMs,
 } from './arena.config';
 import type { PartyKind } from './arena.config';
-import { BOT_PROFILES, BOT_SKILLS, BotSim, JigsawTracker, ONLINE_ASPECT, Rng, chooseGrid, randomSeed, subSeed } from './shared';
+import { BOT_PROFILES, BOT_SKILLS, BotSim, Rng, randomSeed, subSeed } from './shared';
+import { GameRules, StepTracker, rulesOf } from './games';
 
 export type Phase = 'lobby' | 'countdown' | 'playing' | 'between' | 'ended';
 
@@ -54,7 +52,7 @@ export interface Participant {
   /** Cosmetics shown to spectators: frame (CSS) and table theme (CSS or "anim:<id>"). */
   frame: string | null;
   table: string | null;
-  tracker?: JigsawTracker;
+  tracker?: StepTracker;
   /** ms since the current round started, null while still playing. */
   finishedAt: number | null;
   /** Royale: [round, order within the round] when knocked out. */
@@ -125,6 +123,8 @@ export interface RoomHost {
   finished(room: Room, standings: Participant[]): void;
   /** No humans left in a lobby: forget the room. */
   closed(room: Room): void;
+  /** A player sent something only a cheat can (links faster than the speed limit). */
+  flag?(room: Room, userId: number | null, detail: string): void;
 }
 
 const TICK_MS = 250;
@@ -162,6 +162,10 @@ export class Room {
   phase: Phase = 'lobby';
   /** Private room password (never sent to clients); null = open. */
   password: string | null = null;
+  /** Private room: the host's own picture (a JPEG/WebP data URL), only in memory. */
+  customPicture: string | null = null;
+  /** Bumped on every new custom picture, so clients know to fetch it again. */
+  pictureVer = 0;
   /** Users let in without the password (invited friends). */
   allowed = new Set<number>();
   /** Last time this room was shared to the global chat. */
@@ -192,7 +196,12 @@ export class Room {
     readonly code: string | null = null,
     /** Daily puzzle: fixed seed/picture for everyone. */
     private fixed: { seed: number; picture: string } | null = null,
-  ) {}
+  ) {
+    this.rules = rulesOf(game);
+  }
+
+  /** What a step is in this room's game, board sizes, bot pace. */
+  readonly rules: GameRules;
 
   // ------------------------------------------------------------ membership
 
@@ -300,7 +309,7 @@ export class Room {
 
   /** Royale round sizes (the lobby's piece choice is the last round). */
   get royaleSizes(): number[] {
-    return royaleRounds(this.settings.mode);
+    return this.rules.royaleRounds(this.settings.mode);
   }
 
   /** Host: remove a bot, or send a player out of the lobby. Returns the kicked user's id. */
@@ -366,7 +375,7 @@ export class Room {
   }
 
   private beginRound(round: number): void {
-    const size = this.kind === 'royale' ? this.royaleSizes[Math.min(round, this.royaleSizes.length - 1)] : this.kind === 'rush' ? RUSH_SIZES[0] : this.settings.mode;
+    const size = this.kind === 'royale' ? this.royaleSizes[Math.min(round, this.royaleSizes.length - 1)] : this.kind === 'rush' ? this.rules.rushSizes[0] : this.settings.mode;
     this.spec = this.makeSpec(round, size);
     this.roundStartsAt = Date.now() + COUNTDOWN_MS;
     this.deadline = this.kind === 'rush' ? this.roundStartsAt + RUSH_DURATION_MS : null;
@@ -386,13 +395,12 @@ export class Room {
   private makeSpec(round: number, size: number): RoundSpec {
     const seed = this.fixed?.seed ?? randomSeed();
     const picture = this.fixed?.picture ?? (this.settings.picture === 'random' ? this.rng.pick(PICTURES) : this.settings.picture);
-    const { cols, rows } = chooseGrid(size, ONLINE_ASPECT);
-    return { round, seed, mode: size, pieceCount: cols * rows, picture, variant: this.settings.variant };
+    const variant = this.rules.rotate ? this.settings.variant : 'classic';
+    return { round, seed, mode: size, pieceCount: this.rules.pieceCount(size), picture, variant };
   }
 
   private prepare(p: Participant, spec: RoundSpec, startsAt: number): void {
-    const { cols, rows } = chooseGrid(spec.mode, ONLINE_ASPECT);
-    p.tracker = new JigsawTracker(cols, rows);
+    p.tracker = this.rules.tracker(spec.seed, spec.mode);
     p.finishedAt = null;
     p.finishStamp = null;
     p.rushStartsAt = startsAt;
@@ -404,7 +412,7 @@ export class Room {
       const botRng = new Rng(subSeed(spec.seed, 100 + this.participants.indexOf(p)));
       // Royale and later rounds: bots get a little faster so finals stay tense.
       const speed = this.kind === 'royale' ? Math.max(0.8, 1 - spec.round * 0.05) : 1;
-      p.bot = new BotSim(botRng, p.tracker.total, p.botSkill, speed);
+      p.bot = new BotSim(botRng, p.tracker.total, p.botSkill, speed, this.rules.botSeconds(p.tracker.total, spec.mode));
     }
   }
 
@@ -415,6 +423,7 @@ export class Room {
       serverNow: Date.now(),
       endsAt: this.deadline,
       kind: this.kind,
+      game: this.game,
       rounds: this.kind === 'royale' ? this.royaleSizes.length : 1,
     };
   }
@@ -471,11 +480,18 @@ export class Room {
       const elapsed = Date.now() - startsAt;
       if (elapsed < 0) return;
       const [a, b] = p.pendingLinks.shift()!;
-      if ((p.tracker.steps + 1) * MIN_MS_PER_STEP > elapsed + speedSlackMs(p.tracker.total)) continue;
-      const before = p.tracker.steps;
-      if (p.tracker.link(a, b) !== 'merged') continue;
-      if (p.tracker.steps > before) {
-        if (this.settings.sabotage) p.energy = Math.min(MAX_ENERGY, p.energy + (p.tracker.steps - before));
+      if ((p.tracker.steps + 1) * this.rules.minMsPerStep > elapsed + speedSlackMs(p.tracker.total)) {
+        this.host.flag?.(this, p.userId, this.game + ' ' + this.kind + ': step ' + (p.tracker.steps + 1) + '/' + p.tracker.total + ' at ' + Math.round(elapsed / 1000) + ' s');
+        continue;
+      }
+      const gained = p.tracker.apply(a, b);
+      if (gained > 0 && this.game !== 'jigsaw' && p.actionLog.length < MAX_ACTION_LOG) {
+        const item: SpecItem = [Math.round(elapsed), 'l', a, b];
+        p.actionLog.push(item);
+        this.toWatchers(p, 'spec:actions', { id: p.id, items: [item] });
+      }
+      if (gained > 0) {
+        if (this.settings.sabotage) p.energy = Math.min(MAX_ENERGY, p.energy + gained);
         this.sendProgress(p);
       }
       if (p.tracker.done) return this.markFinished(p, elapsed);
@@ -592,7 +608,8 @@ export class Room {
     p.rushSolved++;
     p.rushPieces += p.tracker?.pieceCount ?? 0;
     p.rushRound++;
-    const size = RUSH_SIZES[Math.min(p.rushRound, RUSH_SIZES.length - 1)];
+    const sizes = this.rules.rushSizes;
+    const size = sizes[Math.min(p.rushRound, sizes.length - 1)];
     const spec = this.makeSpec(p.rushRound, size);
     const startsAt = Date.now();
     this.prepare(p, spec, startsAt);
@@ -725,6 +742,7 @@ export class Room {
       hostId: this.hostId,
       settings: this.settings,
       locked: !!this.password,
+      pictureVer: this.customPicture ? this.pictureVer : 0,
       round: this.spec?.round ?? 0,
       rounds: this.kind === 'royale' ? this.royaleSizes.length : 1,
       participants: this.participants.map((p) => ({

@@ -93,6 +93,12 @@ export class CommunityController {
     return this.community.achievements(user.id);
   }
 
+  @Post('achievements/showcase')
+  @HttpCode(200)
+  showcase(@CurrentUser() user: AuthUser, @Body() b: { ids?: unknown }) {
+    return this.community.setShowcase(user.id, b?.ids);
+  }
+
   @Throttle(LIMIT.claim)
   @Post('achievements/:id/:tier/claim')
   @HttpCode(200)

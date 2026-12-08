@@ -98,6 +98,15 @@ export class ChatService {
     socket.on('disconnect', () => this.connected.set(false));
     socket.on('global:message', (m: GlobalLine) => this.global.update((l) => [...l.slice(-59), m]));
     socket.on('global:deleted', (d: { id: number }) => this.global.update((l) => l.filter((m) => m.id !== d.id)));
+    socket.on('dm:deleted', (d: { id: number; fromId: number; toId: number }) => {
+      const me = this.auth.user()?.id;
+      const friend = d.fromId === me ? d.toId : d.fromId;
+      this.dms.update((all) => (all[friend] ? { ...all, [friend]: all[friend].filter((m) => m.id !== d.id) } : all));
+    });
+    socket.on('dm:cleared', (d: { friendId: number }) => {
+      this.dms.update((all) => ({ ...all, [d.friendId]: [] }));
+      this.unread.update((u) => ({ ...u, [d.friendId]: 0 }));
+    });
     socket.on('dm:message', (m: DmLine) => {
       const me = this.auth.user()?.id;
       const friend = m.fromId === me ? m.toId : m.fromId;
@@ -106,6 +115,18 @@ export class ChatService {
         if (this.open() && this.channel() === friend) socket.emit('dm:read', { friendId: friend });
         else this.unread.update((u) => ({ ...u, [friend]: (u[friend] ?? 0) + 1 }));
       }
+    });
+  }
+
+  /** Deletes one of your own private messages for both sides. */
+  deleteDm(id: number): void {
+    this.socket?.emit('dm:delete', { id }, (r: Ack) => this.error.set(r.ok ? null : translateServer(r.error)));
+  }
+
+  /** Clears a conversation on your side only. */
+  clearDm(friendId: number): void {
+    this.socket?.emit('dm:clear', { friendId }, (r: Ack) => {
+      if (!r.ok) this.error.set(translateServer(r.error));
     });
   }
 
