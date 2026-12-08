@@ -1,4 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { ChatService } from '../../core/chat/chat.service';
 import { CommunityService, Referral } from '../../core/services/community.service';
 import { AuthService } from '../../core/services/auth.service';
 import { errorMessage } from '../../core/api/api.service';
@@ -30,7 +32,7 @@ import { GameIconComponent } from '../game-icon.component';
               }
             </button>
             <button [class.on]="tab() === 'add'" (click)="tab.set('add')">{{ 'social.tabAdd' | t }}</button>
-            <button [class.on]="tab() === 'invite'" (click)="openInvite()">🎁 {{ 'comm.inviteTab' | t }}</button>
+            <button [class.on]="tab() === 'invite'" (click)="openInvite()"><app-icon name="invite" /> {{ 'comm.inviteTab' | t }}</button>
           </div>
 
           @switch (tab()) {
@@ -43,6 +45,8 @@ import { GameIconComponent } from '../game-icon.component';
                       <b>{{ f.username }}</b>
                       <small><i class="dot" [class.on]="f.online"></i>{{ f.online ? ('social.online' | t) : seen(f.lastSeenAt) }} · {{ 'nav.level' | t }} {{ f.level }}</small>
                     </span>
+                    <button class="mini icon" (click)="message(f.id)" [title]="'chat.message' | t">💬</button>
+                    <button class="mini icon" (click)="gift(f.id)" [title]="'gift.send' | t"><app-icon name="gift" /></button>
                     <button class="mini danger" (click)="fs.remove(f.requestId)" [title]="'social.removeFriend' | t">✕</button>
                   </li>
                 } @empty {
@@ -90,7 +94,7 @@ import { GameIconComponent } from '../game-icon.component';
                   <p class="lead">{{ 'comm.inviteLead' | t: { level: r.level, coins: r.inviterCoins, gems: r.inviterGems, gift: r.inviteeCoins } }}</p>
                   <div class="link">
                     <input readonly [value]="link(r.code)" (focus)="$any($event.target).select()" />
-                    <button class="chunky green" (click)="copy(r.code)">{{ (copied() ? 'comm.copied' : 'comm.copy') | t }}</button>
+                    <button class="chunky green" (click)="copy(r.code)"><app-icon name="copy" /> {{ (copied() ? 'comm.copied' : 'comm.copy') | t }}</button>
                   </div>
                   <small class="code">{{ 'comm.inviteCode' | t }} <b>{{ r.code }}</b> · {{ 'comm.inviteCount' | t: { n: r.rewarded, max: r.maxRewards } }}</small>
                 </div>
@@ -143,6 +147,7 @@ import { GameIconComponent } from '../game-icon.component';
       .mini { height: 32px; padding: 0 12px; border: none; border-radius: 10px; font-weight: 900; font-size: 13px; color: #fff; background: rgba(255, 255, 255, 0.12); cursor: pointer; }
       .mini.ok { background: linear-gradient(180deg, #4ade80, #16a34a); }
       .mini.danger { background: rgba(239, 68, 68, 0.25); }
+      .mini.icon { display: inline-grid; place-items: center; width: 36px; padding: 0; font-size: 17px; app-icon { font-size: 24px; } }
       .add { display: flex; gap: 8px; }
       .add input { flex: 1; height: 46px; padding: 0 14px; border: 2px solid rgba(255, 255, 255, 0.12); border-radius: 14px; font-size: 16px; color: #fff; background: rgba(0, 0, 0, 0.3); }
       .add button { padding: 0 16px; cursor: pointer; }
@@ -170,6 +175,20 @@ export class FriendsModalComponent {
 
   card(id: number): void {
     this.community.openCard(id, 'friends');
+  }
+
+  private router = inject(Router);
+  private chat = inject(ChatService);
+
+  message(id: number): void {
+    this.fs.open.set(false);
+    this.chat.toggle(id);
+  }
+
+  /** Pick the present in the market, with this friend already chosen. */
+  gift(id: number): void {
+    this.fs.open.set(false);
+    void this.router.navigate(['/market'], { queryParams: { hediye: id } });
   }
 
   openInvite(): void {

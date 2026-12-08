@@ -84,6 +84,9 @@ export interface Participant {
   /** Emote rate limit (token bucket). */
   emoteTokens: number;
   emoteAt: number;
+  /** Room chat rate limit (token bucket). */
+  chatTokens: number;
+  chatAt: number;
   /** Daily puzzle: this is the player's first paid attempt today, so it goes on the leaderboard. */
   dailyCounts?: boolean;
 }
@@ -130,6 +133,13 @@ const MAX_PENDING_LINKS = 400;
 /** Emotes: a burst of this many, then one per EMOTE_REFILL_MS. */
 const EMOTE_BURST = 3;
 const EMOTE_REFILL_MS = 1500;
+/** Room chat: a burst of this many lines, then one per CHAT_REFILL_MS; the last CHAT_KEEP lines are kept. */
+const CHAT_BURST = 4;
+const CHAT_REFILL_MS = 2500;
+const CHAT_KEEP = 30;
+export const CHAT_MAX = 200;
+
+export interface RoomChatLine { id: number; pid: string; name: string; avatar: string; text: string; at: number }
 /** Modes where a player may only watch rivals once they are done with their own board. */
 const NO_PEEKING: ReadonlySet<ArenaKind> = new Set<ArenaKind>(['ranked', 'duel', 'royale']);
 /** Moves kept per puzzle for spectators (same cap as a replay). */
@@ -150,6 +160,15 @@ const BOT_TABLES = CATALOG.filter((i) => i.type === 'table' && (i.price > 0 || i
 export class Room {
   readonly participants: Participant[] = [];
   phase: Phase = 'lobby';
+  /** Private room password (never sent to clients); null = open. */
+  password: string | null = null;
+  /** Users let in without the password (invited friends). */
+  allowed = new Set<number>();
+  /** Last time this room was shared to the global chat. */
+  sharedAt = 0;
+  /** Lobby chat, newest last (humans only, never bot rooms). */
+  chat: RoomChatLine[] = [];
+  private chatSeq = 1;
   hostId: string | null = null;
   spec: RoundSpec | null = null;
   roundStartsAt = 0;
@@ -199,6 +218,7 @@ export class Room {
       if (socketId) existing.sockets.add(socketId);
       existing.disconnectedAt = null;
       existing.left = false;
+      if (this.chat.length) this.host.send(existing, 'room:chatlog', this.chat);
       return existing;
     }
     const p = this.blank(`u${user.id}`, user.id, user.name, user.avatar, color, false);
@@ -209,6 +229,7 @@ export class Room {
     this.participants.push(p);
     if (!this.hostId) this.hostId = p.id;
     this.emitRoom();
+    if (this.chat.length) this.host.send(p, 'room:chatlog', this.chat);
     return p;
   }
 
@@ -536,6 +557,22 @@ export class Room {
     this.host.broadcast(this, 'match:emote', { id: p.id, emoji });
   }
 
+  /** One chat line from a human in the room; false when rate-limited. */
+  say(userId: number, text: string): boolean {
+    const p = this.find(userId);
+    if (!p || p.isBot || p.left) return false;
+    const now = Date.now();
+    p.chatTokens = Math.min(CHAT_BURST, p.chatTokens + (now - p.chatAt) / CHAT_REFILL_MS);
+    p.chatAt = now;
+    if (p.chatTokens < 1) return false;
+    p.chatTokens -= 1;
+    const line: RoomChatLine = { id: this.chatSeq++, pid: p.id, name: p.name, avatar: p.avatar, text, at: now };
+    this.chat.push(line);
+    if (this.chat.length > CHAT_KEEP) this.chat.shift();
+    this.host.broadcast(this, 'room:chat', line);
+    return true;
+  }
+
   // ------------------------------------------------------------ finishing
 
   private markFinished(p: Participant, elapsed: number): void {
@@ -687,6 +724,7 @@ export class Room {
       phase: this.phase,
       hostId: this.hostId,
       settings: this.settings,
+      locked: !!this.password,
       round: this.spec?.round ?? 0,
       rounds: this.kind === 'royale' ? this.royaleSizes.length : 1,
       participants: this.participants.map((p) => ({
@@ -718,6 +756,7 @@ export class Room {
     return {
       room: this.view(userId),
       round: spec ? this.roundPayload(spec, this.kind === 'rush' && p ? p.rushStartsAt : this.roundStartsAt) : null,
+      chat: this.chat,
     };
   }
 
@@ -764,6 +803,8 @@ export class Room {
       finishStamp: null,
       emoteTokens: EMOTE_BURST,
       emoteAt: 0,
+      chatTokens: CHAT_BURST,
+      chatAt: 0,
     };
   }
 

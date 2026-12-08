@@ -29,6 +29,14 @@ export const GAME_MODES: GameMode[] = (
 export class GameSetupService {
   readonly customImage = signal<HTMLImageElement | null>(null);
   readonly customImageUrl = signal<string | null>(null);
+  /** Password for the private room about to be made (kept out of the URL). */
+  roomPassword: string | null = null;
+
+  takeRoomPassword(): string | null {
+    const p = this.roomPassword;
+    this.roomPassword = null;
+    return p;
+  }
 
   async loadCustomImage(file: File): Promise<void> {
     const url = URL.createObjectURL(file);

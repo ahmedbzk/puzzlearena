@@ -11,6 +11,7 @@ import {
 } from '@nestjs/websockets';
 import type { Namespace, Socket } from 'socket.io';
 import { PrismaService } from '../prisma/prisma.service';
+import { ChatGateway } from '../chat/chat.gateway';
 import { AttackKind, QueueKind, SoloKind, Variant } from './arena.config';
 import { ArenaError, ArenaService, ArenaUser } from './arena.service';
 import { PlayStats } from './room';
@@ -37,6 +38,7 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     private arena: ArenaService,
     private jwt: JwtService,
     private prisma: PrismaService,
+    private chat: ChatGateway,
   ) {}
 
   afterInit(io: Namespace): void {
@@ -105,13 +107,32 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
   }
 
   @SubscribeMessage('room:create')
-  roomCreate(@ConnectedSocket() s: Socket, @MessageBody() b: { game?: string; settings?: Record<string, unknown> }) {
-    return this.run(s, (u) => this.arena.createRoom(u, s.id, String(b?.game ?? 'jigsaw'), b?.settings ?? {}));
+  roomCreate(@ConnectedSocket() s: Socket, @MessageBody() b: { game?: string; settings?: Record<string, unknown>; password?: string }) {
+    return this.run(s, (u) => this.arena.createRoom(u, s.id, String(b?.game ?? 'jigsaw'), b?.settings ?? {}, b?.password));
+  }
+
+  @SubscribeMessage('room:password')
+  roomPassword(@ConnectedSocket() s: Socket, @MessageBody() b: { password?: string }) {
+    return this.run(s, (u) => this.arena.setPassword(u.id, b?.password));
+  }
+
+  /** Post the room to the global chat as a joinable card. */
+  @SubscribeMessage('room:share')
+  roomShare(@ConnectedSocket() s: Socket) {
+    return this.run(s, async (u) => {
+      const info = this.arena.shareInfo(u.id);
+      try {
+        await this.chat.postRoomShare(u, info);
+      } catch (e) {
+        throw new ArenaError(e instanceof Error ? e.message : 'Paylaşılamadı.');
+      }
+      return {};
+    });
   }
 
   @SubscribeMessage('room:join')
-  roomJoin(@ConnectedSocket() s: Socket, @MessageBody() b: { code?: string }) {
-    return this.run(s, (u) => this.arena.joinRoom(u, s.id, String(b?.code ?? '')));
+  roomJoin(@ConnectedSocket() s: Socket, @MessageBody() b: { code?: string; password?: string }) {
+    return this.run(s, (u) => this.arena.joinRoom(u, s.id, String(b?.code ?? ''), b?.password));
   }
 
   @SubscribeMessage('room:update')
@@ -196,6 +217,11 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     return this.run(s, (u) => this.arena.attack(u.id, b?.kind as AttackKind));
   }
 
+  @SubscribeMessage('room:say')
+  say(@ConnectedSocket() s: Socket, @MessageBody() b: { text?: string }) {
+    return this.run(s, (u) => this.arena.say(u.id, String(b?.text ?? '')));
+  }
+
   @SubscribeMessage('play:emote')
   async emote(@ConnectedSocket() s: Socket, @MessageBody() b: { emoji?: string }) {
     const u = await this.user(s);
@@ -210,7 +236,7 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
       const result = await fn(user);
       return { ok: true, ...(result && typeof result === 'object' ? (result as object) : {}) };
     } catch (e) {
-      if (e instanceof ArenaError) return { ok: false, error: e.message };
+      if (e instanceof ArenaError) return { ok: false, error: e.message, ...(e.code ? { code: e.code } : {}) };
       console.error(e);
       return { ok: false, error: 'Beklenmeyen bir hata oluştu.' };
     }

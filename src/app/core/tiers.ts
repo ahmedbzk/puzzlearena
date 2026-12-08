@@ -1,12 +1,12 @@
 import { currentLocale, localizedRecord, translate } from './i18n/i18n.service';
 
 /** Display data for league tiers (rules live on the server, see server/src/users/progression.ts). */
-export const TIER_STYLE: Record<string, { icon: string; color: string }> = {
-  Bronz: { icon: '🥉', color: '#f59e6b' },
-  Gümüş: { icon: '🥈', color: '#cbd5e1' },
-  Altın: { icon: '🥇', color: '#fbbf24' },
-  Platin: { icon: '💠', color: '#67e8f9' },
-  Elmas: { icon: '💎', color: '#c084fc' },
+export const TIER_STYLE: Record<string, { icon: string; art: string; color: string }> = {
+  Bronz: { icon: '🥉', art: 'tier-bronze', color: '#f59e6b' },
+  Gümüş: { icon: '🥈', art: 'tier-silver', color: '#cbd5e1' },
+  Altın: { icon: '🥇', art: 'tier-gold', color: '#fbbf24' },
+  Platin: { icon: '💠', art: 'tier-platinum', color: '#67e8f9' },
+  Elmas: { icon: '💎', art: 'tier-diamond', color: '#c084fc' },
 };
 
 export const TIER_TABLE = [
@@ -23,12 +23,14 @@ export function tierName(tier: string | undefined | null): string {
   return TIER_STYLE[t] ? translate('tier.' + t) : t;
 }
 
-export function tierStyle(tier: string | undefined | null): { icon: string; color: string; name: string } {
+export function tierStyle(tier: string | undefined | null): { icon: string; art: string; color: string; name: string } {
   const key = TIER_STYLE[tier ?? ''] ? (tier as string) : 'Bronz';
   return { ...TIER_STYLE[key], name: tierName(key) };
 }
 
 export const MEDALS = ['🥇', '🥈', '🥉'];
+/** Drawn podium medals (the same art as the Gold / Silver / Bronze leagues). */
+export const MEDAL_ART = ['tier-gold', 'tier-silver', 'tier-bronze'];
 
 export function medal(place: number): string {
   return MEDALS[place - 1] ?? `${place}.`;

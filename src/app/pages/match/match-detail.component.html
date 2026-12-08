@@ -28,7 +28,7 @@
     </div>
     @if (me(); as p) {
       <div class="my-place">
-        <span class="big">{{ medal(p.placement) }}</span>
+        <span class="big"><app-medal [place]="p.placement" other="dot" /></span>
         <strong>{{ 'match.youPlaced' | t: { n: p.placement } }}</strong>
       </div>
     }
@@ -59,7 +59,7 @@
         <tbody>
           @for (p of m.players; track p.placement) {
             <tr [class.me]="p.isMe">
-              <td class="place">{{ medal(p.placement) }}</td>
+              <td class="place"><app-medal [place]="p.placement" other="dot" /></td>
               <td>
                 <span class="av"><app-face [value]="p.avatar || '🙂'" /></span>
                 @if (p.userId && !p.isBot && !p.isMe) {

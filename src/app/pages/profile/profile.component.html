@@ -1,168 +1,218 @@
 @if (auth.user(); as u) {
-  <!-- ============================================================ LEFT -->
-  <aside class="left">
-    <section class="panel card">
-      <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="84" />
-      <h1>{{ u.username }}</h1>
-      <p class="since">{{ 'profile.since' | t: { date: dateTime(u.createdAt) } }}</p>
-      <app-level-bar
-        class="level small"
-        [label]="('lobby.level' | t) + ' ' + u.level"
-        [progress]="auth.levelProgress()"
-        [xp]="u.xp - u.levelStartXp + '/' + (u.nextLevelXp - u.levelStartXp) + ' XP'"
-      />
-      @if (stats(); as s) {
-        <div class="mini-stats">
-          <div><strong>{{ s.played }}</strong><small>{{ 'profile.matches' | t }}</small></div>
-          <div><strong>{{ s.wins }}</strong><small>{{ 'profile.wins' | t }}</small></div>
-          <div><strong>{{ 'profile.percent' | t: { n: winRate() } }}</strong><small>{{ 'profile.winRate' | t }}</small></div>
-          <div><strong>{{ duration(s.totalPlayMs) }}</strong><small>{{ 'profile.time' | t }}</small></div>
-        </div>
-      }
-      <div class="actions">
-        <a class="btn gold" routerLink="/market" [queryParams]="{ tab: 'coins' }"><app-icon name="coin" /> {{ u.coins }} · {{ 'profile.buyCoins' | t }}</a>
-        <a class="btn gold" routerLink="/market" [queryParams]="{ tab: 'gems' }"><app-icon name="gem" /> {{ u.gems }} · {{ 'profile.buyGems' | t }}</a>
-        <button class="btn danger" (click)="logout()">⏻ {{ 'profile.logout' | t }}</button>
+  <div class="wrap">
+    <!-- ============================================================ HERO -->
+    <section class="hero">
+      <div class="hero-glow"></div>
+      <button class="avatar-btn" (click)="setTab('esyalar')" [title]="'lobby.wardrobe' | t">
+        <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="118" />
+        <span class="edit"><app-icon name="crown" /></span>
+      </button>
+
+      <div class="who">
+        <h1>{{ u.username }}</h1>
+        <p class="since">{{ 'profile.since' | t: { date: dateTime(u.createdAt) } }}</p>
+        <app-level-bar
+          class="level"
+          [label]="('lobby.level' | t) + ' ' + u.level"
+          [progress]="auth.levelProgress()"
+          [xp]="u.xp - u.levelStartXp + '/' + (u.nextLevelXp - u.levelStartXp) + ' XP'"
+        />
       </div>
+
+      <div class="stats">
+        <div class="stat"><app-icon name="swords" /><strong>{{ stats()?.played ?? '–' }}</strong><small>{{ 'profile.matches' | t }}</small></div>
+        <div class="stat"><app-icon name="trophy" /><strong>{{ stats()?.wins ?? '–' }}</strong><small>{{ 'profile.wins' | t }}</small></div>
+        <div class="stat"><app-icon name="tier-gold" /><strong>{{ 'profile.percent' | t: { n: winRate() } }}</strong><small>{{ 'profile.winRate' | t }}</small></div>
+        <div class="stat"><app-icon name="hourglass" /><strong>{{ stats() ? duration(stats()!.totalPlayMs) : '–' }}</strong><small>{{ 'profile.time' | t }}</small></div>
+      </div>
+
     </section>
 
-    <section class="panel">
-      <h3 class="panel-title"><app-icon name="trophy" /> {{ 'lobby.leagues' | t }}</h3>
-      <div class="leagues">
-        @for (g of games; track g.id) {
-          @if (u.games[g.id]; as r) {
-            <a class="league" [routerLink]="['/siralama', g.id]" [style.--c]="tier(r.tier).color">
-              <span class="l-game"><app-icon [name]="g.id" /></span>
-              <div class="l-body">
-                <strong>{{ g.short }}</strong>
-                <small><span class="itx" [innerHTML]="!g.onlineRanked ? ('game.' + g.id + '.fact3' | t) : r.rankedUnlocked ? ('profile.rankedPlayed' | t: { n: r.rankedPlayed }) : ('profile.rankedLocked' | t: { n: r.unrankedPlayed, total: r.unrankedRequired })  | icons"></span></small>
-              </div>
-              <span class="l-tier">{{ tier(r.tier).icon }} {{ r.rating }}</span>
-            </a>
+    <!-- ============================================================ TABS -->
+    <nav class="tabs">
+      @for (t of tabs; track t.id) {
+        <button [class.active]="tab() === t.id" (click)="setTab(t.id)">
+          <app-icon [name]="t.icon" /> <span>{{ t.label | t }}</span>
+          @if (t.id === 'hesap' && !u.emailVerified) {
+            <i class="dot"></i>
           }
-        }
-      </div>
-    </section>
+        </button>
+      }
+    </nav>
 
-    <section class="panel items">
-      <h3 class="panel-title"><app-icon name="chest" /> {{ 'profile.items' | t }} <a class="to-market" routerLink="/market">{{ 'profile.toMarket' | t }} ›</a></h3>
-      <div class="item-tabs">
-        @for (ty of itemTypes; track ty.id) {
-          <button [class.active]="itemTab() === ty.id" (click)="itemTab.set(ty.id)" [title]="'market.type.' + ty.id | t">
-            <app-icon [name]="ty.icon" /> <small>{{ countOwned(ty.id) }}</small>
-          </button>
-        }
-      </div>
-      @if (owned() === null) {
-        <p class="items-note">…</p>
-      } @else if (tabOwned().length === 0) {
-        <p class="items-note">{{ 'profile.noItems' | t }} <a routerLink="/market" [queryParams]="{ tab: itemTab() }">{{ 'profile.toMarket' | t }}</a></p>
-      } @else {
-        <div class="item-grid">
-          @for (item of tabOwned(); track item.id) {
-            <button
-              class="item"
-              [class.on]="item.equipped"
-              [class.busy]="equipping() === item.id"
-              [class.static]="item.type === 'emote'"
-              (click)="equip(item)"
-              [title]="itemName(item) + (item.equipped ? ' · ' + ('market.usingNow' | t) : item.type === 'emote' ? '' : ' · ' + ('market.use' | t))"
-            >
-              @switch (item.type) {
-                @case ('avatar') {
-                  <app-face [value]="item.value" />
-                }
-                @case ('frame') {
-                  <app-avatar [emoji]="u.avatar" [frame]="item.value" [size]="40" />
-                }
-                @case ('table') {
-                  <span class="swatch" [style.background]="tableCss(item.value)"></span>
-                }
-                @case ('emote') {
-                  <app-face [value]="item.value" />
+    <div class="body">
+      @switch (tab()) {
+        <!-- ------------------------------------------------ overview -->
+        @case ('genel') {
+          <section class="panel">
+            <h3 class="sec-title"><app-icon name="trophy" /> {{ 'lobby.leagues' | t }}</h3>
+            <div class="leagues">
+              @for (g of games; track g.id) {
+                @if (u.games[g.id]; as r) {
+                  <a class="league" [routerLink]="['/siralama', g.id]" [style.--c]="tier(r.tier).color">
+                    <span class="l-game"><app-icon [name]="g.id" /> {{ g.short }}</span>
+                    <app-icon class="l-art" [name]="tier(r.tier).art" [size]="96" />
+                    <strong class="l-tier">{{ tier(r.tier).name }}</strong>
+                    <span class="l-rating">{{ r.rating }}</span>
+                    <small class="l-note"><span class="itx" [innerHTML]="!g.onlineRanked ? ('game.' + g.id + '.fact3' | t) : r.rankedUnlocked ? ('profile.rankedPlayed' | t: { n: r.rankedPlayed }) : ('profile.rankedLocked' | t: { n: r.unrankedPlayed, total: r.unrankedRequired })  | icons"></span></small>
+                  </a>
                 }
               }
-              @if (item.equipped) {
-                <span class="check">✓</span>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h3 class="sec-title"><app-icon name="hourglass" /> {{ 'profile.records' | t }}</h3>
+            <div class="records">
+              @for (mode of modes; track mode.pieces) {
+                <div class="rec" [class.has]="!!jigsawBest()?.bestByMode?.[mode.pieces]">
+                  <small><app-icon name="jigsaw" /> {{ mode.pieces }}</small>
+                  <strong>{{ jigsawBest()?.bestByMode?.[mode.pieces] ? format(jigsawBest()!.bestByMode[mode.pieces]) : '–' }}</strong>
+                </div>
               }
-            </button>
-          }
-        </div>
-      }
-      @if (itemError(); as e) {
-        <p class="items-note error">{{ e }}</p>
-      }
-    </section>
-
-  </aside>
-
-  <!-- ============================================================ RIGHT -->
-  <section class="panel history">
-    <h3 class="panel-title">
-      <app-icon name="scroll" /> {{ 'profile.last15' | t }}
-      <span class="chips">
-        <button [class.active]="filter() === null" (click)="setFilter(null)">{{ 'profile.all' | t }}</button>
-        @for (g of games; track g.id) {
-          <button [class.active]="filter() === g.id" (click)="setFilter(g.id)"><app-icon [name]="g.id" /> {{ g.short }}</button>
+            </div>
+          </section>
         }
-      </span>
-    </h3>
 
-    <div class="records">
-      <span class="rec-label"><app-icon name="hourglass" /> {{ 'profile.records' | t }}</span>
-      @for (mode of modes; track mode.pieces) {
-        <div class="rec">
-          <small>{{ mode.pieces }}</small>
-          <strong>{{ jigsawBest()?.bestByMode?.[mode.pieces] ? format(jigsawBest()!.bestByMode[mode.pieces]) : '–' }}</strong>
-        </div>
-      }
-    </div>
+        <!-- ------------------------------------------------ match history -->
+        @case ('maclar') {
+          <section class="panel history">
+            <div class="chips">
+              <button [class.active]="filter() === null" (click)="setFilter(null)">{{ 'profile.all' | t }}</button>
+              @for (g of games; track g.id) {
+                <button [class.active]="filter() === g.id" (click)="setFilter(g.id)"><app-icon [name]="g.id" /> {{ g.short }}</button>
+              }
+            </div>
+            <div class="table-box">
+              @if (history(); as list) {
+                @if (list.length === 0) {
+                  <p class="empty-note">{{ 'profile.empty' | t }} <a routerLink="/">{{ 'profile.emptyLink' | t }}</a></p>
+                } @else {
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{{ 'profile.col.date' | t }}</th>
+                        <th>{{ 'profile.col.game' | t }}</th>
+                        <th>{{ 'profile.col.type' | t }}</th>
+                        <th>{{ 'profile.col.place' | t }}</th>
+                        <th>{{ 'profile.time' | t }}</th>
+                        <th>{{ 'profile.col.winner' | t }}</th>
+                        <th>XP</th>
+                        <th>{{ 'profile.col.coins' | t }}</th>
+                        <th>{{ 'profile.col.league' | t }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (m of list; track m.matchId) {
+                        <tr (click)="open(m)" [title]="'profile.openMatch' | t">
+                          <td class="date">{{ dateTime(m.startedAt) }}</td>
+                          <td><app-icon [name]="m.gameType" /> {{ sizeLabel(m.gameType, m.pieceCount) }}</td>
+                          <td><span class="type" [class.ranked]="m.ranked">{{ (m.ranked ? 'profile.ranked' : 'profile.unranked') | t }}</span></td>
+                          <td class="place"><app-medal [place]="m.placement" other="dot" /><small>/{{ m.playerCount }}</small></td>
+                          <td class="num">{{ m.finishTimeMs !== null ? format(m.finishTimeMs) : ('profile.percent' | t: { n: (m.progress * 100).toFixed(0) }) }}</td>
+                          <td>{{ m.winnerName ?? '-' }}</td>
+                          <td class="num xp">+{{ m.xpGained }}</td>
+                          <td class="num gold">+{{ m.coinsGained }}</td>
+                          <td class="num">
+                            @if (m.ratingChange !== null) {
+                              <span [class.up]="m.ratingChange > 0" [class.down]="m.ratingChange < 0">{{ m.ratingChange > 0 ? '+' : '' }}{{ m.ratingChange }}</span>
+                            } @else {
+                              <span class="muted">–</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+              } @else {
+                <p class="empty-note">…</p>
+              }
+            </div>
+          </section>
+        }
 
-    <div class="scroll table-box">
-      @if (history(); as list) {
-        @if (list.length === 0) {
-          <p class="empty-note">{{ 'profile.empty' | t }} <a routerLink="/">{{ 'profile.emptyLink' | t }}</a></p>
-        } @else {
-          <table>
-            <thead>
-              <tr>
-                <th>{{ 'profile.col.date' | t }}</th>
-                <th>{{ 'profile.col.game' | t }}</th>
-                <th>{{ 'profile.col.type' | t }}</th>
-                <th>{{ 'profile.col.place' | t }}</th>
-                <th>{{ 'profile.time' | t }}</th>
-                <th>{{ 'profile.col.winner' | t }}</th>
-                <th>XP</th>
-                <th>{{ 'profile.col.coins' | t }}</th>
-                <th>{{ 'profile.col.league' | t }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (m of list; track m.matchId) {
-                <tr (click)="open(m)" [title]="'profile.openMatch' | t">
-                  <td class="date">{{ dateTime(m.startedAt) }}</td>
-                  <td><app-icon [name]="m.gameType" /> {{ sizeLabel(m.gameType, m.pieceCount) }}</td>
-                  <td><span class="type" [class.ranked]="m.ranked">{{ (m.ranked ? 'profile.ranked' : 'profile.unranked') | t }}</span></td>
-                  <td class="place">{{ medal(m.placement) }}<small>/{{ m.playerCount }}</small></td>
-                  <td class="num">{{ m.finishTimeMs !== null ? format(m.finishTimeMs) : ('profile.percent' | t: { n: (m.progress * 100).toFixed(0) }) }}</td>
-                  <td>{{ m.winnerName ?? '-' }}</td>
-                  <td class="num xp">+{{ m.xpGained }}</td>
-                  <td class="num gold">+{{ m.coinsGained }}</td>
-                  <td class="num">
-                    @if (m.ratingChange !== null) {
-                      <span [class.up]="m.ratingChange > 0" [class.down]="m.ratingChange < 0">
-                        {{ m.ratingChange > 0 ? '+' : '' }}{{ m.ratingChange }}
-                      </span>
-                    } @else {
-                      <span class="muted">–</span>
+        <!-- ------------------------------------------------ owned items -->
+        @case ('esyalar') {
+          <section class="panel items">
+            <div class="item-tabs">
+              @for (ty of itemTypes; track ty.id) {
+                <button [class.active]="itemTab() === ty.id" (click)="itemTab.set(ty.id)">
+                  <app-icon [name]="ty.icon" /> <span>{{ 'market.type.' + ty.id | t }}</span> <small>{{ countOwned(ty.id) }}</small>
+                </button>
+              }
+              <a class="to-market" routerLink="/market"><app-icon name="basket" /> {{ 'profile.toMarket' | t }}</a>
+            </div>
+            @if (owned() === null) {
+              <p class="empty-note">…</p>
+            } @else if (tabOwned().length === 0) {
+              <p class="empty-note">{{ 'profile.noItems' | t }} <a routerLink="/market" [queryParams]="{ tab: itemTab() }">{{ 'profile.toMarket' | t }}</a></p>
+            } @else {
+              <div class="item-grid">
+                @for (item of tabOwned(); track item.id) {
+                  <button
+                    class="item"
+                    [class.on]="item.equipped"
+                    [class.busy]="equipping() === item.id"
+                    [class.static]="item.type === 'emote'"
+                    (click)="equip(item)"
+                    [title]="itemName(item) + (item.equipped ? ' · ' + ('market.usingNow' | t) : item.type === 'emote' ? '' : ' · ' + ('market.use' | t))"
+                  >
+                    @switch (item.type) {
+                      @case ('avatar') {
+                        <app-face [value]="item.value" />
+                      }
+                      @case ('frame') {
+                        <app-avatar [emoji]="u.avatar" [frame]="item.value" [size]="64" />
+                      }
+                      @case ('table') {
+                        <span class="swatch" [style.background]="tableCss(item.value)"></span>
+                      }
+                      @case ('emote') {
+                        <app-face [value]="item.value" />
+                      }
                     }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
+                    <span class="i-name">{{ itemName(item) }}</span>
+                    @if (item.equipped) {
+                      <span class="check">✓</span>
+                    }
+                  </button>
+                }
+              </div>
+            }
+            @if (itemError(); as e) {
+              <p class="empty-note error">{{ e }}</p>
+            }
+          </section>
+        }
+
+        <!-- ------------------------------------------------ account -->
+        @case ('hesap') {
+          <div class="account">
+            <section class="panel">
+              <h3 class="sec-title"><app-icon name="account" /> {{ 'comm.account' | t }}</h3>
+              <app-account-panel />
+            </section>
+
+            <section class="panel blocked">
+              <h3 class="sec-title"><app-icon name="block" /> {{ 'comm.blockedList' | t: { n: community.blocked().length } }}</h3>
+              <ul>
+                @for (b of community.blocked(); track b.id) {
+                  <li>
+                    <app-avatar [emoji]="b.avatar" [size]="38" />
+                    <b>{{ b.username }}</b>
+                    <button class="small-btn" [disabled]="unblocking() === b.id" (click)="unblock(b.id)">{{ 'comm.unblock' | t }}</button>
+                  </li>
+                } @empty {
+                  <li class="empty">{{ 'comm.blockedNone' | t }}</li>
+                }
+              </ul>
+
+              <button class="logout" (click)="logout()"><app-icon name="login" /> {{ 'profile.logout' | t }}</button>
+            </section>
+          </div>
         }
       }
     </div>
-  </section>
+  </div>
 }

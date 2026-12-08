@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 /** One "how do I…" line: the situation, then where to click. */
 export interface HelpTip {
@@ -31,10 +32,11 @@ export const ADMIN_HELP: Record<string, HelpPage> = {
       { q: 'Enerjisi bitti, beklemek istemiyor', a: 'Oyuncuyu aç → enerji sayısını yaz → "Enerjiyi ayarla".' },
       { q: 'Ödül ya da özür hediyesi vermek', a: 'Oyuncuyu aç → ürünü seç → "Hediye et". Yanlış verdiysen eşya listesinde "Geri al".' },
       { q: 'Hile, küfür, sahte hesap', a: 'Oyuncuyu aç → sebep yaz → "Yasakla". Hemen oyundan atılır, tekrar giremez. "Yasağı kaldır" ile geri alınır.' },
-      { q: 'Birine panel yetkisi vermek', a: 'Oyuncuyu aç → "Yönetici yap". Sayfayı yenileyince lobi menüsünde Yönetim çıkar.' },
-      { q: 'Şifresini unuttu, kurtarma kodu da yok', a: 'Hesabın gerçekten onun olduğundan emin ol → oyuncuyu aç → "Şifre sıfırla". Çıkan geçici şifreyi ona ilet; giriş yapınca Ayarlar → Hesap\'tan değiştirsin.' },
+      { q: 'Birine panel yetkisi vermek', a: 'Sadece ana yönetici yapabilir: oyuncuyu aç → "Yönetici yap". Sayfayı yenileyince lobi menüsünde Yönetim çıkar.' },
+      { q: 'Sohbette küfür, taciz, reklam', a: 'Oyuncuyu aç → "Genel sohbet" satırından 1 saat / 1 gün / 1 hafta sustur. Arkadaş mesajları etkilenmez. Tekrarlarsa yasakla. Genel sohbette tek mesajı silmek için mesajın yanındaki ×.' },
+      { q: 'Şifresini unuttu', a: 'E-postası varsa giriş ekranındaki "Şifremi unuttum" ile kendisi sıfırlar. E-postası yoksa: hesabın gerçekten onun olduğundan emin ol → oyuncuyu aç → "Şifre sıfırla". Çıkan geçici şifreyi ona ilet; giriş yapınca Ayarlar → Hesap\'tan değiştirsin.' },
     ],
-    warn: ['Yönetici panelde her şeyi değiştirebilir; sadece güvendiğin kişiye ver.', 'Her işlem İşlem Kaydı\'na yazılır.', 'Geçici şifre sadece bir kez gösterilir; sayfayı kapatmadan kopyala.'],
+    warn: ['Yönetici panelde her şeyi değiştirebilir; sadece güvendiğin kişiye ver.', 'Ana yönetici, sunucudaki ADMIN_USERNAMES ayarında yazan hesaptır. Diğer yöneticiler onun ve birbirlerinin hesabına dokunamaz, yönetici veremez/alamaz.', 'Her işlem İşlem Kaydı\'na yazılır.', 'Geçici şifre sadece bir kez gösterilir; sayfayı kapatmadan kopyala.'],
   },
   reports: {
     path: '/admin/sikayetler',
@@ -180,6 +182,7 @@ export const ADMIN_HELP: Record<string, HelpPage> = {
 @Component({
   selector: 'app-admin-help',
   standalone: true,
+  imports: [GameIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (help(); as h) {
@@ -191,7 +194,7 @@ export const ADMIN_HELP: Record<string, HelpPage> = {
           }
         </ul>
         @for (w of h.warn ?? []; track w) {
-          <p class="warn">⚠️ {{ w }}</p>
+          <p class="warn"><app-icon name="report" [size]="18" /> {{ w }}</p>
         }
       </details>
     }

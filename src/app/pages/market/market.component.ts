@@ -20,6 +20,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { RARITY_LABEL, formatDateTime } from '../../core/tiers';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { TranslatePipe, currentLocale, translate, translateOr } from '../../core/i18n/i18n.service';
+import { FriendsService } from '../../core/services/friends.service';
 import { faceArt, frameArt } from '../../shared/faces/art';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
@@ -37,6 +38,7 @@ export class MarketComponent implements OnInit {
   private api = inject(ApiService);
   private route = inject(ActivatedRoute);
   readonly auth = inject(AuthService);
+  readonly friends = inject(FriendsService);
 
   readonly items = signal<ShopItem[] | null>(null);
   readonly tab = signal<ItemType | 'coins' | 'gems'>('avatar');
@@ -86,6 +88,10 @@ export class MarketComponent implements OnInit {
   readonly purchased = signal<ShopItem | null>(null);
   /** Item purchase waiting for "Satın Al" (gold or gems), so a stray tap never spends. */
   readonly confirmingItem = signal<{ item: ShopItem; currency: 'coins' | 'gems' } | null>(null);
+  /** Gift pop-up: the item, the chosen friend and how it is paid. */
+  readonly gifting = signal<{ item: ShopItem; friendId: number | null; currency: 'coins' | 'gems' } | null>(null);
+  /** Opened from the friends list ("?hediye=<id>"): that friend is pre-selected. */
+  private giftFriend: number | null = null;
   private readonly rarityOrder: ShopItem['rarity'][] = ['legendary', 'epic', 'rare', 'common'];
   /** Drawn icon per rarity (common has none). */
   readonly rarityIcon: Record<ShopItem['rarity'], string> = { legendary: 'crown', epic: 'art/emotes/heart', rare: 'gem', common: '' };
@@ -152,6 +158,11 @@ export class MarketComponent implements OnInit {
   ngOnInit(): void {
     const tab = this.route.snapshot.queryParamMap.get('tab');
     if (tab === 'coins' || tab === 'gems' || tab === 'avatar' || tab === 'frame' || tab === 'table' || tab === 'emote') this.tab.set(tab);
+    const to = Number(this.route.snapshot.queryParamMap.get('hediye'));
+    if (to > 0) {
+      this.giftFriend = to;
+      this.showToast(translate('gift.choose'), false);
+    }
     this.load();
     this.api.coinStore().subscribe({ next: (s) => this.coinStore.set(s) });
     this.loadOrders();
@@ -218,6 +229,28 @@ export class MarketComponent implements OnInit {
     });
   }
 
+  startGift(item: ShopItem): void {
+    this.detail.set(null);
+    this.friends.load();
+    const currency = item.price > 0 && (this.canAfford(item) || item.gemPrice === null) ? 'coins' : 'gems';
+    this.gifting.set({ item, friendId: this.giftFriend, currency });
+  }
+
+  friendName(id: number): string {
+    return this.friends.list()?.friends.find((f) => f.id === id)?.username ?? '';
+  }
+
+  sendGift(): void {
+    const g = this.gifting();
+    if (!g || g.friendId === null) return;
+    const cost = g.currency === 'gems' ? (g.item.gemPrice ?? undefined) : g.item.price;
+    const name = this.friendName(g.friendId);
+    this.run(g.item, this.api.gift(g.item.id, g.friendId, g.currency, cost), translate('gift.sent', { name }), () => {
+      this.gifting.set(null);
+      this.giftFriend = null;
+    });
+  }
+
   /** "Use now" on the purchase pop-up. */
   usePurchased(): void {
     const item = this.purchased();
@@ -275,6 +308,7 @@ export class MarketComponent implements OnInit {
       error: (err) => {
         this.showToast(errorMessage(err), true);
         this.confirmingItem.set(null);
+        this.gifting.set(null);
         this.busy.set(null);
       },
     });

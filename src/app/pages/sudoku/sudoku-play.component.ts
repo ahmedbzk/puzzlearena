@@ -23,6 +23,7 @@ import { MatchExitComponent } from '../../shared/match-exit.component';
 import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
+import { MedalComponent } from '../../shared/medal.component';
 
 type Phase = 'countdown' | 'playing' | 'finished';
 type SaveState = { kind: 'saving' } | { kind: 'saved'; res: SubmitMatchResponse } | { kind: 'error'; message: string };
@@ -34,7 +35,7 @@ const PENALTY_MS = 10_000;
 @Component({
   selector: 'app-sudoku-play',
   standalone: true,
-  imports: [GameIconComponent, MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, IconsPipe],
+  imports: [GameIconComponent, MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, IconsPipe, MedalComponent],
   templateUrl: './sudoku-play.component.html',
   styleUrls: ['../play/play.component.scss', './sudoku-play.component.scss'],
 })
@@ -97,7 +98,6 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   });
   readonly format = formatTime;
   readonly tier = tierStyle;
-  readonly medal = (place: number): string => ['🥇', '🥈', '🥉'][place - 1] ?? '🏅';
 
   private solution: number[] = [];
   private seed = 0;

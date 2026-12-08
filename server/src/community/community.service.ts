@@ -48,13 +48,9 @@ export class CommunityService {
       select: { id: true, username: true, avatar: true, xp: true, frameItemId: true, createdAt: true, lastSeenAt: true, bannedAt: true },
     });
     if (!u) throw new NotFoundException('Kullanıcı bulunamadı.');
-    const [ratings, counts, frame, friendship, block] = await Promise.all([
+    // No match / win counts: players asked for them to stay private.
+    const [ratings, frame, friendship, block] = await Promise.all([
       this.prisma.userRating.findMany({ where: { userId: targetId }, select: { gameType: true, rating: true } }),
-      this.prisma.$queryRaw<{ played: bigint; wins: bigint }[]>`
-        SELECT COUNT(*) AS played, COALESCE(SUM(mp.placement = 1 AND m.player_count > 1), 0) AS wins
-        FROM match_players mp JOIN matches m ON m.id = mp.match_id
-        WHERE mp.user_id = ${targetId} AND mp.practice = 0
-      `,
       u.frameItemId ? this.prisma.item.findUnique({ where: { id: u.frameItemId }, select: { value: true } }) : null,
       this.prisma.friendship.findFirst({
         where: { OR: [{ userId: viewerId, friendId: targetId }, { userId: targetId, friendId: viewerId }] },
@@ -76,8 +72,6 @@ export class CommunityService {
       level: levelInfo(u.xp).level,
       since: u.createdAt.getTime(),
       online: !!u.lastSeenAt && Date.now() - u.lastSeenAt.getTime() < 2 * 60_000,
-      played: Number(counts[0]?.played ?? 0),
-      wins: Number(counts[0]?.wins ?? 0),
       ratings: ratings.map((r) => ({ game: r.gameType, rating: r.rating, tier: tierFor(r.rating).tier })),
       me: viewerId === targetId,
       friend,

@@ -53,6 +53,8 @@ export interface RoomView {
   phase: RoomPhase;
   hostId: string | null;
   settings: RoomSettings;
+  /** The room has a password (the password itself never reaches clients). */
+  locked?: boolean;
   round: number;
   rounds: number;
   participants: RoomParticipant[];
@@ -147,6 +149,8 @@ export type ArenaEvent =
   | { type: 'match:emote'; data: { id: string; emoji: string } }
   | { type: 'match:end'; data: MatchEnd }
   | { type: 'room:kicked'; data: object }
+  | { type: 'room:chat'; data: RoomChatLine }
+  | { type: 'room:chatlog'; data: RoomChatLine[] }
   | { type: 'spec:actions'; data: { id: string; items: unknown[] } }
   | { type: 'spec:reset'; data: { id: string; spec: SpecPuzzleView } }
   | { type: 'disconnected'; data: null }
@@ -169,13 +173,24 @@ export interface WatchResult {
   isBot: boolean;
 }
 
-export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+/** One line of a room's lobby chat. */
+export interface RoomChatLine {
+  id: number;
+  pid: string;
+  name: string;
+  avatar: string;
+  text: string;
+  at: number;
+}
+
+export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string; code?: string };
 
 export interface ResumeResult {
   inRoom: boolean;
   queued?: boolean;
   room?: RoomView;
   round?: RoundInfo | null;
+  chat?: RoomChatLine[];
 }
 
 const SERVER_URL = API_URL.replace(/\/api$/, '');
@@ -192,6 +207,8 @@ const SERVER_EVENTS = [
   'spec:actions',
   'spec:reset',
   'room:kicked',
+  'room:chat',
+  'room:chatlog',
 ] as const;
 
 /**
@@ -265,7 +282,7 @@ export class ArenaClient {
       const timer = setTimeout(() => resolve({ ok: false, error: translate('arena.err.timeout') }), 10_000);
       this.socket!.emit(event, body, (ack: Ack<T>) => {
         clearTimeout(timer);
-        if (ack && !ack.ok) resolve({ ok: false, error: translateServer(ack.error) });
+        if (ack && !ack.ok) resolve({ ok: false, error: translateServer(ack.error), ...(ack.code ? { code: ack.code } : {}) });
         else resolve(ack ?? { ok: false, error: translate('arena.err.empty') });
       });
     });

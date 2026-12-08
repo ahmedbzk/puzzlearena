@@ -1,11 +1,12 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService, GameId, ItemType, MatchSummary, PlayerStats, ShopItem, errorMessage } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
 import { GAMES, gameInfo, sizeLabel } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
+import { CommunityService } from '../../core/services/community.service';
 import { GAME_MODES } from '../../core/services/game-setup.service';
-import { formatDateTime, formatDuration, medal, tierStyle } from '../../core/tiers';
+import { formatDateTime, formatDuration, tierStyle } from '../../core/tiers';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { FaceComponent } from '../../shared/faces/face.component';
 import { tableCss } from '../../shared/table-bg/table-bg.component';
@@ -13,18 +14,40 @@ import { TranslatePipe, translateOr } from '../../core/i18n/i18n.service';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { LevelBarComponent } from '../../shared/level-bar.component';
+import { MedalComponent } from '../../shared/medal.component';
+import { AccountPanelComponent } from '../../shared/account/account-panel.component';
+
+/** Profile tabs (the id is also the ?sekme= value, so the bell can open the account tab). */
+export type ProfileTab = 'genel' | 'maclar' | 'esyalar' | 'hesap';
+const TABS: { id: ProfileTab; icon: string; label: string }[] = [
+  { id: 'genel', icon: 'shieldlevel', label: 'profile.tab.overview' },
+  { id: 'maclar', icon: 'scroll', label: 'profile.tab.matches' },
+  { id: 'esyalar', icon: 'chest', label: 'profile.tab.items' },
+  { id: 'hesap', icon: 'account', label: 'comm.account' },
+];
 
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [LevelBarComponent, GameIconComponent, RouterLink, AvatarComponent, FaceComponent, TranslatePipe, IconsPipe],
+  imports: [LevelBarComponent, GameIconComponent, RouterLink, AvatarComponent, FaceComponent, TranslatePipe, IconsPipe, MedalComponent, AccountPanelComponent],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss',
 })
 export class ProfileComponent {
   private api = inject(ApiService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  readonly tabs = TABS;
+  readonly tab = signal<ProfileTab>('genel');
   readonly auth = inject(AuthService);
+  readonly community = inject(CommunityService);
+  /** Player being unblocked (button busy). */
+  readonly unblocking = signal<number | null>(null);
+
+  unblock(id: number): void {
+    this.unblocking.set(id);
+    this.community.unblock(id).subscribe({ next: () => this.unblocking.set(null), error: () => this.unblocking.set(null) });
+  }
 
   readonly stats = signal<PlayerStats | null>(null);
   readonly history = signal<MatchSummary[] | null>(null);
@@ -73,12 +96,15 @@ export class ProfileComponent {
   readonly format = formatTime;
   readonly dateTime = formatDateTime;
   readonly duration = formatDuration;
-  readonly medal = medal;
   readonly tier = tierStyle;
   readonly gameOf = gameInfo;
   readonly sizeLabel = sizeLabel;
 
   constructor() {
+    this.route.queryParamMap.subscribe((q) => {
+      const t = q.get('sekme') as ProfileTab | null;
+      this.tab.set(TABS.some((x) => x.id === t) ? (t as ProfileTab) : 'genel');
+    });
     effect(
       () => {
         // Re-runs whenever the cached profile changes (login, after a match, a purchase).
@@ -92,6 +118,10 @@ export class ProfileComponent {
       },
       { allowSignalWrites: true },
     );
+  }
+
+  setTab(t: ProfileTab): void {
+    void this.router.navigate([], { queryParams: { sekme: t === 'genel' ? null : t }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   setFilter(game: GameId | null): void {

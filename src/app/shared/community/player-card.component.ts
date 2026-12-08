@@ -33,10 +33,8 @@ import { MODAL_STYLES } from '../modals/modal.styles';
               </div>
             </div>
             <div class="stats">
-              <div><b>{{ c.played }}</b><small>{{ 'comm.played' | t }}</small></div>
-              <div><b>{{ c.wins }}</b><small>{{ 'comm.wins' | t }}</small></div>
               @for (r of c.ratings; track r.game) {
-                <div [style.--c]="tier(r.tier).color"><b><app-icon [name]="r.game" /> {{ r.rating }}</b><small>{{ tier(r.tier).icon }} {{ tier(r.tier).name }}</small></div>
+                <div [style.--c]="tier(r.tier).color"><b><app-icon [name]="r.game" /> {{ r.rating }}</b><small><app-icon [name]="tier(r.tier).art" /> {{ tier(r.tier).name }}</small></div>
               }
             </div>
 
@@ -84,9 +82,9 @@ import { MODAL_STYLES } from '../modals/modal.styles';
                   @if (c.blocked) {
                     <button class="chunky ghost" [disabled]="busy()" (click)="unblock(c)">{{ 'comm.unblock' | t }}</button>
                   } @else {
-                    <button class="chunky ghost" (click)="mode.set('block')">🚫 {{ 'comm.block' | t }}</button>
+                    <button class="chunky ghost" (click)="mode.set('block')"><app-icon name="block" /> {{ 'comm.block' | t }}</button>
                   }
-                  <button class="chunky ghost" (click)="mode.set('report')">⚠️ {{ 'comm.report' | t }}</button>
+                  <button class="chunky ghost" (click)="mode.set('report')"><app-icon name="report" /> {{ 'comm.report' | t }}</button>
                 </div>
               </div>
             }
@@ -118,7 +116,7 @@ import { MODAL_STYLES } from '../modals/modal.styles';
       textarea { width: 100%; min-height: 70px; padding: 10px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.12); background: rgba(0, 0, 0, 0.3); color: #fff; font: inherit; resize: vertical; box-sizing: border-box; }
       .actions { display: flex; gap: 8px; margin-top: 10px; }
       .actions.col { flex-direction: column; }
-      .actions button { flex: 1; height: 46px; font-size: 15px; color: #fff; cursor: pointer; app-icon { vertical-align: -4px; } }
+      .actions button { flex: 1; height: 46px; font-size: 15px; color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; app-icon { font-size: 20px; vertical-align: 0; } }
       .row2 { display: flex; gap: 8px; button { flex: 1; } }
       .ghost { background: rgba(255, 255, 255, 0.1); }
       .red { background: linear-gradient(180deg, #f87171, #dc2626); }

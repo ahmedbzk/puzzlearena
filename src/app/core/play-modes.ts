@@ -43,7 +43,7 @@ export const PLAY_MODES: ModeCard[] = (
   },
   {
     id: 'duel', icon: '⚔️', art: 'swords', name: 'Düello', text: '1v1 sabotajlı yarış: enerji topla, rakibine saldır.', online: true,
-    color: '#fb7185', gradient: 'linear-gradient(135deg, #e11d48, #7e22ce)', tags: ['⚔️ 1v1', '🌪️ Sabotaj'], tagArt: ['swords', 'art/emotes/fire'],
+    color: '#fb7185', gradient: 'linear-gradient(135deg, #e11d48, #7e22ce)', tags: ['⚔️ 1v1', '🌪️ Sabotaj'], tagArt: ['swords', 'tornado'],
   },
   {
     id: 'royale', icon: '👑', art: 'crown', name: 'Eleme', text: '8 kişiye kadar. Her turda en yavaşlar elenir.', online: true,

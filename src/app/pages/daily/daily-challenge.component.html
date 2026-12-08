@@ -90,7 +90,7 @@
           <ol class="rows">
             @for (r of s.rows; track r.userId) {
               <li [class.me]="r.userId === auth.user()?.id" [class.top]="r.position <= 3">
-                <span class="pos">{{ medal(r.position) }}</span>
+                <span class="pos"><app-medal [place]="r.position" other="number" /></span>
                 <span class="av"><app-face [value]="r.avatar" /></span>
                 <span class="name">{{ r.username }}</span>
                 <span class="time">{{ format(r.timeMs) }}</span>
@@ -107,7 +107,7 @@
           </ol>
         } @else {
           <div class="empty">
-            <span>🥇</span>
+            <span><app-medal [place]="1" /></span>
             <p [innerHTML]="'dailyGame.empty' | t"></p>
           </div>
         }

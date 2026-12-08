@@ -8,7 +8,10 @@ import { AdminApi, AdminItem, AdminUserRow, GAME_LABEL, KIND_LABEL, Paged, dateT
 const ONLINE_MS = 2 * 60_000;
 
 interface UserExtras {
-  hasRecovery: boolean;
+  email: string | null;
+  emailVerified: boolean;
+  google: boolean;
+  facebook: boolean;
   inviteCode: string | null;
   invitedBy: string | null;
   invites: number;
@@ -86,14 +89,17 @@ interface UserExtras {
           </div>
           <div class="row" style="margin-top: 10px">
             @if (u.bannedAt) {<span class="pill bad">Yasaklı: {{ u.banReason || 'sebep yok' }} ({{ dt(u.bannedAt) }})</span>}
-            @if (u.role === 'admin') {<span class="pill acc">Yönetici</span>}
+            @if (u.owner) {<span class="pill acc">Ana yönetici</span>} @else if (u.role === 'admin') {<span class="pill acc">Yönetici</span>}
+            @if (muted()) {<span class="pill warn">Sohbette susturuldu: {{ dt(u.chatMutedUntil) }}'e kadar</span>}
             @if (u.steamId) {<span class="pill">Steam bağlı</span>}
             <span class="pill">Kayıt {{ dt(u.createdAt) }}</span>
             <span class="pill">Son giriş {{ dt(u.lastLoginAt) }}</span>
           </div>
           @if (extras(); as x) {
             <div class="row" style="margin-top: 6px">
-              <span class="pill" [class.warn]="!x.hasRecovery">Kurtarma kodu: {{ x.hasRecovery ? 'var' : 'yok' }}</span>
+              <span class="pill" [class.warn]="!x.emailVerified">E-posta: {{ !x.email ? 'yok' : x.emailVerified ? 'onaylı' : 'onaysız' }}</span>
+              @if (x.google) {<span class="pill">Google bağlı</span>}
+              @if (x.facebook) {<span class="pill">Facebook bağlı</span>}
               @if (x.invitedBy) {<span class="pill">Davet eden: {{ x.invitedBy }}</span>}
               <span class="pill">Davet ettiği: {{ x.invites }} ({{ x.rewarded }} ödüllü)</span>
               @if (x.reportsOpen) {<a class="pill bad" routerLink="/admin/sikayetler">{{ x.reportsOpen }} açık şikâyet</a>}
@@ -130,19 +136,31 @@ interface UserExtras {
             }
           </div>
           <div class="row" style="margin-top: 8px">
-            <button (click)="resetPassword()" title="Şifresini ve kurtarma kodunu unutan oyuncu için">Şifre sıfırla</button>
+            <button (click)="resetPassword()" title="Şifresini unutan ve e-postası olmayan oyuncu için">Şifre sıfırla</button>
             @if (tempPassword(); as p) {
               <span class="pill acc" style="font-size: 14px">Geçici şifre: <b style="user-select: all">{{ p }}</b></span>
               <span class="muted">Sadece şimdi görünür; oyuncuya ilet.</span>
             }
           </div>
           <div class="row" style="margin-top: 8px">
-            @if (u.role === 'admin') {
-              <button class="danger" (click)="role('player')">Yöneticiliği kaldır</button>
+            <span class="muted">Genel sohbet:</span>
+            @if (muted()) {
+              <button class="ok" (click)="mute(0)">Susturmayı kaldır</button>
             } @else {
-              <button (click)="role('admin')">Yönetici yap</button>
+              <button (click)="mute(60)">1 saat sustur</button>
+              <button (click)="mute(1440)">1 gün sustur</button>
+              <button (click)="mute(10080)">1 hafta sustur</button>
             }
           </div>
+          @if (meOwner() && !u.owner) {
+            <div class="row" style="margin-top: 8px">
+              @if (u.role === 'admin') {
+                <button class="danger" (click)="role('player')">Yöneticiliği kaldır</button>
+              } @else {
+                <button (click)="role('admin')">Yönetici yap</button>
+              }
+            </div>
+          }
 
           <h2>Eşyalar ({{ u.items.length }})</h2>
           <div class="row">
@@ -254,7 +272,22 @@ export class AdminUsersComponent implements OnInit {
   readonly game: Record<string, string | undefined> = GAME_LABEL;
   readonly kind: Record<string, string | undefined> = KIND_LABEL;
 
+  /** Only the main admin (ADMIN_USERNAMES) may hand out or take away admin rights. */
+  readonly meOwner = signal(false);
+
+  muted(): boolean {
+    const until = this.user()?.chatMutedUntil;
+    return !!until && new Date(until).getTime() > Date.now();
+  }
+
+  async mute(minutes: number): Promise<void> {
+    const u = this.user();
+    const r = await this.api.run(this.api.post<{ chatMutedUntil: string | null }>(`users/${u.id}/mute`, { minutes }), minutes ? 'Oyuncu genel sohbette susturuldu.' : 'Susturma kaldırıldı.');
+    if (r) this.setUser({ ...u, chatMutedUntil: r.chatMutedUntil });
+  }
+
   ngOnInit(): void {
+    void this.api.run(this.api.get<{ owner: boolean }>('me')).then((m) => this.meOwner.set(!!m?.owner));
     void this.load();
     const id = Number(this.route.snapshot.queryParamMap.get('id'));
     if (id) void this.openUser(id);

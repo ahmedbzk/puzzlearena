@@ -1,5 +1,6 @@
 import { EnergyPillComponent } from './energy/energy-pill.component';
 import { FriendsService } from '../core/services/friends.service';
+import { NotificationsService } from '../core/services/notifications.service';
 import { Component, inject, signal } from '@angular/core';
 import { SettingsModalComponent } from './modals/settings-modal.component';
 import { FxTargetDirective } from './currency-fx.component';
@@ -29,6 +30,12 @@ import { LogoComponent } from './logo.component';
             <app-icon name="friends" />
             @if (friends.incoming()) {
               <span class="badge">{{ friends.incoming() }}</span>
+            }
+          </button>
+          <button class="pill bell" (click)="notifications.show()" [title]="'notif.title' | t">
+            <app-icon name="bell" />
+            @if (notifications.unread()) {
+              <span class="dot"></span>
             }
           </button>
           <app-energy-pill />
@@ -82,6 +89,8 @@ import { LogoComponent } from './logo.component';
       .coins { background: rgba(251, 191, 36, 0.15); color: #fde68a; }
       .friends { position: relative; border: none; cursor: pointer; color: #fff; background: rgba(255, 255, 255, 0.08); font-size: 16px; }
       .friends .badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; font-size: 11px; font-weight: 900; background: #ef4444; display: grid; place-items: center; }
+      .bell { position: relative; border: none; cursor: pointer; padding: 5px 10px; color: #fff; background: rgba(255, 255, 255, 0.08); font-size: 18px; }
+      .bell .dot { position: absolute; top: 2px; right: 4px; width: 11px; height: 11px; border-radius: 50%; background: #ef4444; border: 2px solid #0b0f24; box-shadow: 0 0 8px rgba(239, 68, 68, 0.8); }
       .coins.gems { background: rgba(34, 211, 238, 0.15); color: #a5f3fc; }
       .plus {
         display: grid;
@@ -129,6 +138,7 @@ import { LogoComponent } from './logo.component';
 })
 export class NavbarComponent {
   readonly friends = inject(FriendsService);
+  readonly notifications = inject(NotificationsService);
   readonly auth = inject(AuthService);
   readonly fx = inject(CurrencyFxService);
   readonly settings = signal(false);

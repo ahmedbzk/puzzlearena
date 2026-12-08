@@ -1,0 +1,227 @@
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseIntPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { AdminGuard, AdminUser } from '../admin/admin.guard';
+import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
+import { LocalText } from '../live/live-config';
+import { PrismaService } from '../prisma/prisma.service';
+
+type Json = Record<string, unknown>;
+type AdminReq = { admin: AdminUser };
+
+const DAY_MS = 86_400_000;
+const PAGE = 30;
+/** The bell shows this many at most (newest first). */
+const LIST_MAX = 40;
+
+const parseText = (s: string): LocalText => {
+  try {
+    const v = JSON.parse(s);
+    return v && typeof v === 'object' ? v : { tr: String(s) };
+  } catch {
+    return { tr: s };
+  }
+};
+const localText = (v: unknown, max: number): LocalText => {
+  const out: LocalText = {};
+  if (v && typeof v === 'object' && !Array.isArray(v)) {
+    for (const [k, t] of Object.entries(v)) if (/^[a-z]{2}(-[A-Z]{2})?$/.test(k) && typeof t === 'string' && t.trim()) out[k] = t.trim().slice(0, max);
+  }
+  return out;
+};
+/** Only in-app routes ("/market", "/oyun/jigsaw?x=1"), never outside links. */
+const route = (v: unknown): string | null => {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s) return null;
+  if (!/^\/[a-zA-Z0-9/_\-?=&.]*$/.test(s) || s.startsWith('//')) throw new BadRequestException('Bağlantı uygulama içi bir yol olmalı (ör. /market).');
+  return s.slice(0, 120);
+};
+
+/**
+ * Bell notifications: short messages to one player, some players or everyone, plus one per
+ * running campaign. Unlike the mail box (Duyurular) they carry no gifts; opening the bell reads them.
+ */
+@Injectable()
+export class NotificationsService {
+  constructor(private prisma: PrismaService) {}
+
+  /** Running campaigns get their notification the first time anyone asks. */
+  private async syncCampaigns(): Promise<void> {
+    const now = new Date();
+    const running = await this.prisma.campaign.findMany({
+      where: { active: true, startsAt: { lte: now }, endsAt: { gt: now }, notification: null },
+      select: { id: true, title: true, body: true, ctaRoute: true, startsAt: true, endsAt: true },
+    });
+    for (const c of running) {
+      await this.prisma.notification
+        .create({
+          data: { kind: 'campaign', campaignId: c.id, title: c.title, body: c.body, route: c.ctaRoute, createdAt: c.startsAt, expiresAt: c.endsAt },
+        })
+        // Two requests at once: the unique campaignId keeps it to one.
+        .catch(() => undefined);
+    }
+  }
+
+  async list(userId: number) {
+    await this.syncCampaigns();
+    const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { createdAt: true } });
+    const now = new Date();
+    const rows = await this.prisma.notification.findMany({
+      where: {
+        // Personal ones, broadcasts sent after sign-up, and every running campaign.
+        OR: [{ userId }, { userId: null, createdAt: { gte: me.createdAt } }, { userId: null, kind: 'campaign' }],
+        AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }],
+        // A switched-off campaign takes its notification away too.
+        NOT: { campaign: { active: false } },
+      },
+      include: { reads: { where: { userId }, select: { readAt: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: LIST_MAX,
+    });
+    const items = rows.map((n) => ({
+      id: n.id,
+      kind: n.kind,
+      title: parseText(n.title),
+      body: parseText(n.body),
+      route: n.route,
+      createdAt: n.createdAt.getTime(),
+      read: n.reads.length > 0,
+    }));
+    return { items, unread: items.filter((i) => !i.read).length };
+  }
+
+  /** Opening the bell: everything listed counts as read. */
+  async readAll(userId: number) {
+    const { items } = await this.list(userId);
+    const ids = items.filter((i) => !i.read).map((i) => i.id);
+    if (ids.length) await this.prisma.notificationRead.createMany({ data: ids.map((notificationId) => ({ notificationId, userId })), skipDuplicates: true });
+    return this.list(userId);
+  }
+
+  // ------------------------------------------------------------ admin
+
+  async adminList(page: number) {
+    const where = { kind: 'admin' };
+    const [total, rows] = await Promise.all([
+      this.prisma.notification.count({ where }),
+      this.prisma.notification.findMany({
+        where,
+        include: { user: { select: { username: true } }, _count: { select: { reads: true } } },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * PAGE,
+        take: PAGE,
+      }),
+    ]);
+    return {
+      total,
+      pages: Math.max(1, Math.ceil(total / PAGE)),
+      items: rows.map((n) => ({
+        id: n.id,
+        to: n.user?.username ?? null,
+        title: parseText(n.title),
+        body: parseText(n.body),
+        route: n.route,
+        sentBy: n.sentBy,
+        createdAt: n.createdAt,
+        expiresAt: n.expiresAt,
+        read: n._count.reads,
+      })),
+    };
+  }
+
+  async send(admin: AdminUser, b: Json) {
+    const title = localText(b.title, 80);
+    const body = localText(b.body, 500);
+    if (!title.tr) throw new BadRequestException('Türkçe başlık boş olamaz.');
+    const days = Number(b.expiresDays ?? 0);
+    if (!Number.isInteger(days) || days < 0 || days > 365) throw new BadRequestException('Geçerlilik 0-365 gün olmalı.');
+    const base = {
+      kind: 'admin',
+      title: JSON.stringify(title),
+      body: JSON.stringify(body),
+      route: route(b.route),
+      sentBy: admin.username,
+      expiresAt: days ? new Date(Date.now() + days * DAY_MS) : null,
+    };
+    let sent: number;
+    if (b.audience === 'all') {
+      await this.prisma.notification.create({ data: { ...base, userId: null } });
+      sent = await this.prisma.user.count();
+    } else {
+      const names = (Array.isArray(b.usernames) ? b.usernames : String(b.usernames ?? '').split(/[,\n]/)).map((n) => String(n).trim()).filter(Boolean);
+      const unique = [...new Set(names)].slice(0, 500);
+      if (!unique.length) throw new BadRequestException('En az bir kullanıcı adı yaz.');
+      const users = await this.prisma.user.findMany({ where: { username: { in: unique } }, select: { id: true, username: true } });
+      const found = new Set(users.map((u) => u.username.toLowerCase()));
+      const missing = unique.filter((n) => !found.has(n.toLowerCase()));
+      if (missing.length) throw new BadRequestException(`Bulunamayan oyuncular: ${missing.slice(0, 10).join(', ')}`);
+      await this.prisma.notification.createMany({ data: users.map((u) => ({ ...base, userId: u.id })) });
+      sent = users.length;
+    }
+    await this.log(admin, 'notification.send', b.audience === 'all' ? 'herkes' : `${sent} oyuncu`, { title: title.tr, route: base.route, days });
+    return { sent };
+  }
+
+  async remove(admin: AdminUser, id: number) {
+    const n = await this.prisma.notification.findUnique({ where: { id } });
+    if (!n || n.kind !== 'admin') throw new NotFoundException('Bildirim bulunamadı.');
+    await this.prisma.notification.delete({ where: { id } });
+    await this.log(admin, 'notification.delete', `#${id}`, { title: n.title });
+    return { ok: true };
+  }
+
+  private log(admin: AdminUser, action: string, target: string | null, detail?: unknown) {
+    return this.prisma.adminLog.create({
+      data: {
+        adminId: admin.id,
+        adminName: admin.username,
+        action,
+        target: target?.slice(0, 120) ?? null,
+        detail: detail === undefined ? null : JSON.stringify(detail).slice(0, 60_000),
+      },
+    });
+  }
+}
+
+@Controller('notifications')
+@UseGuards(AuthGuard)
+export class NotificationsController {
+  constructor(private svc: NotificationsService) {}
+
+  @Get()
+  list(@CurrentUser() user: AuthUser) {
+    return this.svc.list(user.id);
+  }
+
+  @Post('read-all')
+  @HttpCode(200)
+  readAll(@CurrentUser() user: AuthUser) {
+    return this.svc.readAll(user.id);
+  }
+}
+
+@Controller('admin/notifications')
+@UseGuards(AdminGuard)
+export class NotificationsAdminController {
+  constructor(private svc: NotificationsService) {}
+
+  @Get()
+  list(@Query('page') page = '1') {
+    return this.svc.adminList(Number(page) || 1);
+  }
+
+  @Post()
+  @HttpCode(200)
+  send(@Req() req: AdminReq, @Body() b: Json) {
+    return this.svc.send(req.admin, b);
+  }
+
+  @Delete(':id')
+  remove(@Req() req: AdminReq, @Param('id', ParseIntPipe) id: number) {
+    return this.svc.remove(req.admin, id);
+  }
+}
+
+@Module({
+  controllers: [NotificationsController, NotificationsAdminController],
+  providers: [NotificationsService, AdminGuard],
+})
+export class NotificationsModule {}

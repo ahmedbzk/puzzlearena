@@ -23,6 +23,7 @@ import { DailyChallengeService, DailyRunner } from '../../core/services/daily-ch
 import { DailyResultComponent } from '../../shared/daily-result.component';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
+import { MedalComponent } from '../../shared/medal.component';
 
 type Phase = 'countdown' | 'playing' | 'finished';
 type SaveState =
@@ -37,7 +38,7 @@ const GAP = 10;
 @Component({
   selector: 'app-memory-play',
   standalone: true,
-  imports: [GameIconComponent, MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, IconsPipe],
+  imports: [GameIconComponent, MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, IconsPipe, MedalComponent],
   templateUrl: './memory-play.component.html',
   styleUrls: ['../play/play.component.scss', './memory-play.component.scss'],
 })
@@ -89,7 +90,6 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
 
   readonly format = formatTime;
   readonly tier = tierStyle;
-  readonly medal = (place: number): string => ['🥇', '🥈', '🥉'][place - 1] ?? '🏅';
 
   private seed = 0;
   private bots?: BotRace;

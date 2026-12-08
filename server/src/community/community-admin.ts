@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectabl
 import * as bcrypt from 'bcryptjs';
 import { randomInt } from 'crypto';
 import { AdminGuard, AdminUser } from '../admin/admin.guard';
+import { assertCanManage } from '../admin/owner';
 import { LocalText } from '../live/live-config';
 import { PrismaService } from '../prisma/prisma.service';
 import { trDay } from '../users/energy';
@@ -290,7 +291,7 @@ export class CommunityAdminService {
   async userExtras(id: number) {
     const u = await this.prisma.user.findUnique({
       where: { id },
-      select: { recoveryHash: true, referredById: true, inviteCode: true },
+      select: { email: true, emailVerifiedAt: true, googleId: true, facebookId: true, referredById: true, inviteCode: true },
     });
     if (!u) throw new NotFoundException('Kullanıcı bulunamadı.');
     const [invitedBy, invites, rewarded, reportsOpen, reportsTotal, blockedBy] = await Promise.all([
@@ -301,11 +302,22 @@ export class CommunityAdminService {
       this.prisma.playerReport.count({ where: { targetId: id } }),
       this.prisma.userBlock.count({ where: { blockedId: id } }),
     ]);
-    return { hasRecovery: !!u.recoveryHash, inviteCode: u.inviteCode, invitedBy, invites, rewarded, reportsOpen, reportsTotal, blockedBy };
+    return { email: u.email, emailVerified: !!u.emailVerifiedAt, google: !!u.googleId, facebook: !!u.facebookId, inviteCode: u.inviteCode, invitedBy, invites, rewarded, reportsOpen, reportsTotal, blockedBy };
+  }
+
+  async mute(admin: AdminUser, id: number, raw: unknown) {
+    await assertCanManage(this.prisma, admin, id);
+    const minutes = Number(raw);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 60 * 24 * 30) throw new BadRequestException('Süre 0-43200 dakika olmalı.');
+    const until = minutes ? new Date(Date.now() + minutes * 60_000) : null;
+    await this.prisma.user.update({ where: { id }, data: { chatMutedUntil: until } });
+    await this.log(admin, minutes ? 'user.mute' : 'user.unmute', `#${id}`, minutes ? { minutes } : undefined);
+    return { chatMutedUntil: until };
   }
 
   /** Sets a temporary password, shown once to the admin, who gives it to the player. */
   async resetPassword(admin: AdminUser, id: number) {
+    await assertCanManage(this.prisma, admin, id);
     const u = await this.prisma.user.findUnique({ where: { id }, select: { id: true, username: true } });
     if (!u) throw new NotFoundException('Kullanıcı bulunamadı.');
     const password = Array.from({ length: 10 }, () => TEMP_ALPHABET[randomInt(TEMP_ALPHABET.length)]).join('');
@@ -366,5 +378,12 @@ export class CommunityAdminController {
   @HttpCode(200)
   resetPassword(@Req() req: AdminReq, @Param('id', ParseIntPipe) id: number) {
     return this.svc.resetPassword(req.admin, id);
+  }
+
+  /** Global chat mute: minutes (0 = lift it). */
+  @Post('users/:id/mute')
+  @HttpCode(200)
+  mute(@Req() req: AdminReq, @Param('id', ParseIntPipe) id: number, @Body() b: { minutes?: unknown }) {
+    return this.svc.mute(req.admin, id, b?.minutes);
   }
 }

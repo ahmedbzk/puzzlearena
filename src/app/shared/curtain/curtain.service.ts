@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { SoundService } from '../../core/services/sound.service';
+import { SplashService } from '../splash/splash.service';
 
 /**
  * splash  – app start: panels closed, big logo + loading bar
@@ -13,7 +14,8 @@ export type CurtainState = 'splash' | 'closing' | 'closed' | 'opening' | 'idle';
 
 export const CLOSE_MS = 650;
 export const OPEN_MS = 800;
-const SPLASH_MIN_MS = 2000;
+/** The loading screen (SplashComponent) keeps its own minimum time on start-up. */
+const SPLASH_MIN_MS = 0;
 /** Panels stay shut a moment so the new screen can finish rendering behind them. */
 const HOLD_MS = 300;
 
@@ -21,6 +23,7 @@ const HOLD_MS = 300;
 @Injectable({ providedIn: 'root' })
 export class CurtainService {
   private sound = inject(SoundService);
+  private splash = inject(SplashService);
   readonly state = signal<CurtainState>('splash');
   private closedAt = 0;
   private closing?: Promise<void>;
@@ -35,8 +38,9 @@ export class CurtainService {
    * Match countdowns wait for this; otherwise "3" plays behind the panels.
    */
   whenRevealed(): Promise<void> {
-    if (this.state() === 'idle') return Promise.resolve();
-    return new Promise((resolve) => this.revealWaiters.push(resolve));
+    const panels = this.state() === 'idle' ? Promise.resolve() : new Promise<void>((resolve) => this.revealWaiters.push(resolve));
+    // The loading screen (app start / sign-in) covers everything too.
+    return panels.then(() => this.splash.whenGone());
   }
 
   /** Resolves once the panels fully cover the screen. */
@@ -73,18 +77,28 @@ export class CurtainService {
     this.cancelOpen();
     this.openTimers.push(
       setTimeout(() => {
+        // On start-up the loading screen is on top: no panel animation to wait for.
+        if (s === 'splash') {
+          this.state.set('idle');
+          this.flushReveal();
+          return;
+        }
         this.state.set('opening');
-        if (s !== 'splash') this.sound.swoosh();
+        this.sound.swoosh();
         this.openTimers.push(
           setTimeout(() => {
             this.state.set('idle');
-            const waiters = this.revealWaiters;
-            this.revealWaiters = [];
-            waiters.forEach((w) => w());
+            this.flushReveal();
           }, OPEN_MS),
         );
       }, wait),
     );
+  }
+
+  private flushReveal(): void {
+    const waiters = this.revealWaiters;
+    this.revealWaiters = [];
+    waiters.forEach((w) => w());
   }
 
   private cancelOpen(): void {

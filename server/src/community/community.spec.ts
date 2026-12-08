@@ -1,23 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { makeRecoveryCode, normalizeCode } from '../auth/recovery-code';
+import { usernameBase } from '../auth/social';
+import { maskEmail } from '../mail/mailer.service';
 import { ACHIEVEMENTS, reachedTiers, tierReward } from './achievements';
 
-describe('recovery code', () => {
-  it('looks like XXXX-XXXX-XXXX without look-alike characters', () => {
-    for (let i = 0; i < 200; i++) {
-      const c = makeRecoveryCode();
-      assert.match(c, /^[A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4}$/);
-    }
+describe('social sign-up names', () => {
+  it('turns a display name into a valid username', () => {
+    assert.equal(usernameBase('Ahmet Can Öztürk'), 'AhmetCanOzturk');
+    assert.equal(usernameBase('Şule'), 'Sule');
+    assert.match(usernameBase('李'), /^oyuncu/);
+    for (const n of ['a', 'Çok uzun bir isim soyisim burada', '!!!']) assert.match(usernameBase(n), /^[a-zA-Z0-9]{3,20}$/);
   });
 
-  it('ignores case, spaces and dashes when typed back', () => {
-    assert.equal(normalizeCode(' k7qm-2xhp rw4c '), 'K7QM2XHPRW4C');
-  });
-
-  it('codes are not repeated', () => {
-    const seen = new Set(Array.from({ length: 500 }, makeRecoveryCode));
-    assert.equal(seen.size, 500);
+  it('masks e-mails in the log', () => {
+    assert.equal(maskEmail('ahmet@gmail.com'), 'a***@gmail.com');
   });
 });
 

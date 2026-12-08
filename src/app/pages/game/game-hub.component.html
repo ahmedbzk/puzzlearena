@@ -22,7 +22,7 @@
 
       @if (rating(); as r) {
         <div class="league" [style.--c]="tier(r.tier).color">
-          <span class="l-icon">{{ tier(r.tier).icon }}</span>
+          <span class="l-icon"><app-icon [name]="tier(r.tier).art" /></span>
           <div>
             <strong>{{ tier(r.tier).name }} · {{ r.rating }}</strong>
             @if (r.rankedUnlocked) {
@@ -74,9 +74,9 @@
                 <tbody>
                   @for (r of rows; track r.userId) {
                     <tr [class.me]="r.userId === auth.user()?.id" class="tap" (click)="community.openCard(r.userId, 'ladder:' + (game()?.id ?? ''))">
-                      <td class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</td>
+                      <td class="pos"><app-medal [place]="r.position" other="number" /></td>
                       <td class="player"><span class="av"><app-face [value]="r.avatar" /></span>{{ r.username }}</td>
-                      <td class="tier" [style.color]="tier(r.tier).color">{{ tier(r.tier).icon }} {{ tier(r.tier).name }}</td>
+                      <td class="tier" [style.color]="tier(r.tier).color"><app-icon [name]="tier(r.tier).art" /> {{ tier(r.tier).name }}</td>
                       <td class="num">{{ r.rating }}</td>
                       <td class="num">{{ r.rankedPlayed }}</td>
                     </tr>
@@ -104,7 +104,7 @@
                 <ol class="rows">
                   @for (r of rows; track r.userId) {
                     <li [class.me]="r.userId === auth.user()?.id" class="tap" (click)="community.openCard(r.userId, 'ladder:' + (game()?.id ?? ''))">
-                      <span class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</span>
+                      <span class="pos"><app-medal [place]="r.position" other="number" /></span>
                       <span class="av"><app-face [value]="r.avatar" /></span>
                       <span class="name">{{ r.username }}</span>
                       <span class="val">{{ format(r.bestMs) }}</span>
@@ -126,7 +126,7 @@
               <ol class="rows">
                 @for (r of d.rows; track r.userId) {
                   <li [class.me]="r.userId === auth.user()?.id" class="tap" (click)="community.openCard(r.userId, 'ladder:' + (game()?.id ?? ''))">
-                    <span class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</span>
+                    <span class="pos"><app-medal [place]="r.position" other="number" /></span>
                     <span class="av"><app-face [value]="r.avatar" /></span>
                     <span class="name">{{ r.username }}</span>
                     <span class="val">{{ format(r.timeMs) }}</span>
@@ -150,7 +150,7 @@
               <ol class="rows">
                 @for (r of rb.rows; track r.userId) {
                   <li [class.me]="r.userId === auth.user()?.id" class="tap" (click)="community.openCard(r.userId, 'ladder:' + (game()?.id ?? ''))">
-                    <span class="pos">{{ r.position <= 3 ? medal(r.position) : r.position }}</span>
+                    <span class="pos"><app-medal [place]="r.position" other="number" /></span>
                     <span class="av"><app-face [value]="r.avatar" /></span>
                     <span class="name">{{ r.username }}</span>
                     <span class="val">{{ r.score }} <app-icon name="jigsaw" /></span>

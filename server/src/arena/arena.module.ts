@@ -6,6 +6,7 @@ import { LIVE } from '../live/live-config';
 import { MAX_ENERGY, PICTURES, PRIVATE_MODES, QUEUES, ROYALE_ROUNDS, RUSH_DURATION_MS, RUSH_SIZES } from './arena.config';
 import { ArenaGateway } from './arena.gateway';
 import { ArenaService } from './arena.service';
+import { ChatModule } from '../chat/chat.module';
 
 function clampLimit(n: number): number {
   return Math.min(100, Math.max(1, n || 20));
@@ -111,7 +112,9 @@ export class ArenaController {
 }
 
 @Module({
+  imports: [ChatModule],
   controllers: [ArenaController],
   providers: [ArenaService, ArenaGateway],
+  exports: [ArenaService],
 })
 export class ArenaModule {}

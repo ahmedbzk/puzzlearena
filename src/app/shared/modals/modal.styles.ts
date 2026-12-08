@@ -25,9 +25,9 @@ export const MODAL_STYLES = `
     background: linear-gradient(180deg, #1d2257, #121637);
     border: 2px solid rgba(255, 255, 255, 0.12);
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+    /* No will-change here: a layer kept after the pop animation stays rasterised at the
+       small start scale, so text and buttons looked blurred until hovered. */
     animation: pop 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
-    /* own GPU layer: the pop animation scales it without repainting */
-    will-change: transform, opacity;
   }
   .title {
     margin: 0 0 4px;

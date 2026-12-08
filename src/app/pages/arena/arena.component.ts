@@ -18,6 +18,7 @@ import {
   MatchEnd,
   QueueStatus,
   ResumeResult,
+  RoomChatLine,
   RoomParticipant,
   RoomSettings,
   RoomView,
@@ -36,18 +37,22 @@ import { createJigsawLayout } from '../../games/jigsaw/core/jigsaw-layout';
 import { JigsawAction, JigsawRecorder, actionItem, decodeReplay, encodeReplay } from '../../games/jigsaw/core/replay';
 import { Spectator } from './spectator';
 import { MatchExitComponent } from '../../shared/match-exit.component';
-import { BOT_LEVELS, BotLevel, PARTY_MODES, PLAYER_OPTIONS, PlayMode, SEATS_NOTE, botLevel, isPartyMode, modeCard, pieceOptions } from '../../core/play-modes';
+import { BOT_LEVELS, BotLevel, PLAYER_OPTIONS, PlayMode, SEATS_NOTE, botLevel, modeCard, pieceOptions } from '../../core/play-modes';
 import { PartyBgComponent } from '../../shared/party-bg';
 import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
 
-type LobbyPop = 'mode' | 'pieces' | 'rules' | 'picture' | 'invite' | null;
+type LobbyPop = 'mode' | 'pieces' | 'rules' | 'picture' | 'invite' | 'settings' | null;
 import { JigsawEngine } from '../../games/jigsaw/render/jigsaw-engine';
 import { EmoteBarComponent } from '../../shared/emote-bar.component';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { CurtainService } from '../../shared/curtain/curtain.service';
+import { MedalComponent } from '../../shared/medal.component';
+import { RoomChatComponent } from './room-chat.component';
+import { RoomSettingsFormComponent } from '../../shared/room-settings-form.component';
+import { GameSetupService } from '../../core/services/game-setup.service';
 
-type Screen = 'connecting' | 'queue' | 'lobby' | 'loading' | 'countdown' | 'playing' | 'waiting' | 'between' | 'out' | 'result' | 'error';
+type Screen = 'connecting' | 'password' | 'queue' | 'lobby' | 'loading' | 'countdown' | 'playing' | 'waiting' | 'between' | 'out' | 'result' | 'error';
 
 /** Labels for the online modes (also used by the setup screen). */
 export const KIND_INFO: Record<ArenaKind, { name: string; icon: string }> = {
@@ -62,9 +67,9 @@ export const KIND_INFO: Record<ArenaKind, { name: string; icon: string }> = {
 const KIND_ART: Record<string, string> = { quick: 'energy', ranked: 'trophy', duel: 'swords', royale: 'crown', private: 'key', daily: 'calendar', rush: 'hourglass' };
 for (const [id, info] of Object.entries(KIND_INFO)) localized(info, { name: `arena.kind.${id}` });
 
-const ATTACK_INFO: Record<AttackKind, { name: string; icon: string; hint: string }> = {
-  scramble: { name: 'Karıştır', icon: '🌪️', hint: 'Rakibin 4 parçasını dağıtır' },
-  freeze: { name: 'Dondur', icon: '🧊', hint: 'Rakip 3 sn parça tutamaz' },
+const ATTACK_INFO: Record<AttackKind, { name: string; icon: string; hint: string; art?: string }> = {
+  scramble: { name: 'Karıştır', icon: '🌪️', hint: 'Rakibin 4 parçasını dağıtır', art: 'tornado' },
+  freeze: { name: 'Dondur', icon: '🧊', hint: 'Rakip 3 sn parça tutamaz', art: 'freeze' },
   fog: { name: 'Sis', icon: '🌫️', hint: 'Rakibin ekranı 5 sn bulanır' },
 };
 for (const [id, info] of Object.entries(ATTACK_INFO)) localized(info, { name: `arena.attack.${id}.name`, hint: `arena.attack.${id}.hint` });
@@ -73,7 +78,6 @@ const ACTIONS_KEY = 'pa.arena.actions';
 /** Modes where rivals' boards open only once your own puzzle is done (server: room.ts NO_PEEKING). */
 const NO_PEEKING: ReadonlySet<ArenaKind> = new Set<ArenaKind>(['ranked', 'duel', 'royale']);
 /** Server text for a party trying ranked (translated through the server-message table). */
-const RANKED_SOLO = 'Dereceli tek başına oynanır; partiyle oynanamaz.';
 /** Countdown value for the final "go" beat (shown translated). */
 const GO = 'GO';
 
@@ -84,7 +88,7 @@ const GO = 'GO';
 @Component({
   selector: 'app-arena',
   standalone: true,
-  imports: [AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe],
+  imports: [AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, RoomChatComponent, RoomSettingsFormComponent],
   templateUrl: './arena.component.html',
   styleUrls: ['../play/play.component.scss', './arena.component.scss'],
 })
@@ -117,6 +121,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   }
   readonly sound = inject(SoundService);
   private curtain = inject(CurtainService);
+  private setup = inject(GameSetupService);
 
   readonly screen = signal<Screen>('connecting');
   readonly error = signal<string | null>(null);
@@ -138,6 +143,17 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly roundNote = signal<string | null>(null);
   readonly lostConnection = signal(false);
   readonly copied = signal(false);
+  /** Joining a locked room / the host editing the password. */
+  readonly passDraft = signal('');
+  readonly passError = signal<string | null>(null);
+  readonly passBusy = signal(false);
+  readonly joinCodeAsked = signal('');
+  readonly sharing = signal(false);
+  /** Lobby chat of the current room (lines from blocked players are dropped). */
+  readonly chatLines = signal<RoomChatLine[]>([]);
+  private chatRoomId: string | null = null;
+  readonly humanCount = computed(() => this.room()?.participants.filter((p) => !p.isBot && !p.left).length ?? 0);
+  readonly seatColors = computed(() => Object.fromEntries((this.room()?.participants ?? []).map((p) => [p.id, p.color])));
   readonly emotes = new EmoteChannel();
   /** Spectating: whose board is open (participant id). */
   readonly watchId = signal<string | null>(null);
@@ -150,8 +166,6 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
   // ------------------------------------------------------------ room lobby
   readonly pop = signal<LobbyPop>(null);
-  /** Order of the mode switch in the room lobby. */
-  readonly switchModes = (['quick', 'ranked', 'duel', 'royale', 'private', 'bots', 'rush'] as PlayMode[]).map(modeCard);
   readonly partyCard = computed(() => modeCard(this.room()?.settings.party ?? 'private'));
   readonly queueCard = computed(() => modeCard((this.queue()?.kind ?? this.kind()) as PlayMode));
   readonly roomName = computed(() => {
@@ -180,16 +194,11 @@ export class ArenaComponent implements OnInit, OnDestroy {
     return this.hasBots() ? 'bot' : 'flag-world';
   });
   // ---- party lobby
-  readonly partyTabs = PARTY_MODES.map(modeCard);
-  readonly soloTabs = (['bots', 'rush'] as PlayMode[]).map(modeCard);
   readonly botLevels = BOT_LEVELS;
   readonly levelOf = botLevel;
   /** Difficulty of the next bot the host adds. */
   readonly newBotLevel = signal<BotLevel>('normal');
   readonly hasBots = computed(() => !!this.room()?.participants.some((p) => p.isBot));
-  /** Ranked is solo only: a lobby with more than one player can't pick it. */
-  readonly rankedLocked = computed(() => (this.room()?.participants.filter((p) => !p.isBot && !p.left).length ?? 0) > 1);
-  readonly rankedSoloText = RANKED_SOLO;
   /** Competitive modes: rivals' boards can be watched only once you are done yourself. */
   readonly canWatchRivals = computed(() => {
     const me = this.me();
@@ -338,6 +347,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
     if (resume.ok && resume.inRoom && resume.room) {
       this.kind.set(resume.room.kind);
       this.room.set(resume.room);
+      this.chatRoomId = resume.room.id;
+      this.chatLines.set((resume.chat ?? []).filter((l) => !this.community.isBlocked(this.userIdOf(l.pid))));
       if (resume.round && resume.room.phase !== 'lobby') await this.startRound(resume.round, true);
       else this.screen.set('lobby');
       return;
@@ -374,6 +385,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
         ? await this.arena.request('room:join', { code })
         : await this.arena.request('room:create', {
             game,
+            password: this.setup.takeRoomPassword() ?? undefined,
             settings: {
               party: q.get('party') ?? 'private',
               mode,
@@ -384,6 +396,14 @@ export class ArenaComponent implements OnInit, OnDestroy {
             },
           });
       if (ack.ok) this.screen.set('lobby');
+      else if (code && ack.code === 'password') {
+        // A locked room: ask for its password here instead of failing.
+        this.joinCodeAsked.set(code.trim().toUpperCase());
+        this.passDraft.set('');
+        this.passError.set(null);
+        this.screen.set('password');
+        return;
+      }
     } else {
       ack = await this.arena.request('queue:join', { game, kind, mode, variant, players });
       if (ack.ok) this.screen.set('queue');
@@ -406,6 +426,10 @@ export class ArenaComponent implements OnInit, OnDestroy {
         }
         break;
       case 'room:update':
+        if (e.data.id !== this.chatRoomId) {
+          this.chatRoomId = e.data.id;
+          this.chatLines.set([]);
+        }
         this.room.set(e.data);
         // A party lobby that started with its own bots plays its mode right in the room.
         if (e.data.phase !== 'lobby' && e.data.kind !== this.kind()) this.kind.set(e.data.kind);
@@ -447,6 +471,12 @@ export class ArenaComponent implements OnInit, OnDestroy {
       case 'match:end':
         this.stopWatching();
         this.onMatchEnd(e.data);
+        break;
+      case 'room:chat':
+        if (!this.community.isBlocked(this.userIdOf(e.data.pid))) this.chatLines.update((l) => [...l, e.data].slice(-30));
+        break;
+      case 'room:chatlog':
+        this.chatLines.set(e.data.filter((l) => !this.community.isBlocked(this.userIdOf(l.pid))));
         break;
       case 'room:kicked':
         this.fail(translate('arena.kicked'));
@@ -778,17 +808,6 @@ export class ArenaComponent implements OnInit, OnDestroy {
     this.pop.set(this.pop() === p ? null : p);
   }
 
-  /** Mode switch in the room: online modes change the room, solo modes leave it for the local lobby. */
-  switchMode(mode: PlayMode): void {
-    this.pop.set(null);
-    if (isPartyMode(mode)) {
-      if (mode !== this.room()?.settings.party) this.updateSettings({ party: mode });
-      return;
-    }
-    this.arena.send('arena:leave', {});
-    this.router.navigate(['/oyun', 'jigsaw'], { queryParams: { tur: mode } });
-  }
-
   /** −/+ through the match sizes the mode allows (never below who is already in). */
   stepPlayers(dir: 1 | -1): void {
     const r = this.room();
@@ -846,6 +865,60 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
   kick(p: RoomParticipant): void {
     void this.arena.request('room:kick', { id: p.id }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+    });
+  }
+
+  async submitPassword(): Promise<void> {
+    const password = this.passDraft().trim();
+    if (!password || this.passBusy()) return;
+    this.passBusy.set(true);
+    const ack = await this.arena.request('room:join', { code: this.joinCodeAsked(), password });
+    this.passBusy.set(false);
+    if (ack.ok) {
+      this.passDraft.set('');
+      this.screen.set('lobby');
+    } else if (ack.code === 'password') this.passError.set(ack.error);
+    else this.fail(ack.error);
+  }
+
+  openSettings(): void {
+    this.passDraft.set('');
+    this.toggle('settings');
+  }
+
+  savePassword(): void {
+    const password = this.passDraft().trim();
+    if (!password) return;
+    void this.arena.request('room:password', { password }).then((ack) => {
+      if (!ack.ok) return this.showToast(ack.error);
+      this.passDraft.set('');
+      this.showToast(translate('arena.passwordSaved'));
+    });
+  }
+
+  clearPassword(): void {
+    void this.arena.request('room:password', { password: '' }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+    });
+  }
+
+  /** Post the room to the global chat as a card with a join button. */
+  shareRoom(): void {
+    if (this.sharing()) return;
+    this.sharing.set(true);
+    void this.arena.request('room:share', {}).then((ack) => {
+      this.sharing.set(false);
+      this.showToast(ack.ok ? translate('arena.shared') : ack.error);
+    });
+  }
+
+  pictureSrc(id: string): string {
+    return this.pictureThumbs().find((t) => t.id === id)?.src ?? '';
+  }
+
+  sendChat(text: string): void {
+    void this.arena.request('room:say', { text }).then((ack) => {
       if (!ack.ok) this.showToast(ack.error);
     });
   }
@@ -1085,7 +1158,6 @@ export class ArenaComponent implements OnInit, OnDestroy {
   }
 
   readonly goBeat = GO;
-  readonly medal = (place: number): string => ['🥇', '🥈', '🥉'][place - 1] ?? '🏅';
   readonly pictureName = (id: string): string => ART_THEMES.find((t) => t.id === id)?.name ?? translate('arena.random');
 }
 

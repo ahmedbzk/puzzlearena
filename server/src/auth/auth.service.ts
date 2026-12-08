@@ -6,58 +6,67 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { User } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { createHash, randomInt } from 'crypto';
+import { MailerService, maskEmail } from '../mail/mailer.service';
 import { isUniqueViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { FREE_AVATAR_VALUES, STARTER_FRAME_ID } from '../shop/catalog';
 import { applyCoins } from '../users/coin-ledger';
 import { UsersService } from '../users/users.service';
-import { LoginDto, PasswordDto, RecoverDto, RegisterDto } from './auth.dto';
-import { makeRecoveryCode, normalizeCode } from './recovery-code';
+import { EmailDto, ForgotDto, LoginDto, PasswordDto, RegisterDto, ResetDto } from './auth.dto';
+import { SocialProfile, usernameBase } from './social';
 import { markActive } from '../users/activity';
+
+type CodePurpose = 'verify' | 'reset';
+
+/** E-mail codes: 6 digits, 15 minutes, 5 tries, one per minute, a few per day. */
+const CODE_TTL_MS = 15 * 60_000;
+const CODE_GAP_MS = 60_000;
+const CODE_MAX_TRIES = 5;
+const CODE_MAX_PER_DAY = 8;
+
+const hashCode = (code: string) => createHash('sha256').update(code.trim()).digest('hex');
 
 @Injectable()
 export class AuthService {
+  private log = new Logger('Auth');
+
   constructor(
     private prisma: PrismaService,
     private jwt: JwtService,
     private users: UsersService,
+    private mailer: MailerService,
   ) {}
 
-  async register(dto: RegisterDto) {
+  // ------------------------------------------------------------ sign-up / sign-in
+
+  async register(dto: RegisterDto, lang = 'tr') {
     if (!LIVE.flags.registration) throw new ForbiddenException('Yeni kayıtlar şu an kapalı.');
     // Names in ADMIN_USERNAMES are reserved: whoever registered one would be made admin at the next restart.
-    const reserved = (process.env.ADMIN_USERNAMES ?? '').split(',').map((n) => n.trim().toLowerCase()).filter(Boolean);
-    if (reserved.includes(dto.username.trim().toLowerCase())) throw new BadRequestException('Bu kullanıcı adı alınamaz.');
-    const email = dto.email?.toLowerCase().trim() || null;
-    // Market avatars must be bought; only the free set can be picked at sign-up.
-    if (dto.avatar && !FREE_AVATAR_VALUES.includes(dto.avatar)) {
-      throw new BadRequestException('Bu avatar marketten satın alınmalı.');
-    }
-    const existing = await this.prisma.user.findFirst({
-      where: { OR: [{ username: dto.username }, ...(email ? [{ email }] : [])] },
-    });
+    if (reservedNames().includes(dto.username.trim().toLowerCase())) throw new BadRequestException('Bu kullanıcı adı alınamaz.');
+    const email = dto.email.toLowerCase().trim();
+    const existing = await this.prisma.user.findFirst({ where: { OR: [{ username: dto.username }, { email }] } });
     if (existing) {
       // Name matching is accent/case-insensitive in the DB, so decide by the e-mail instead.
-      throw new ConflictException(
-        email && existing.email === email ? 'Bu e-posta zaten kayıtlı.' : 'Bu kullanıcı adı alınmış.',
-      );
+      throw new ConflictException(existing.email === email ? 'Bu e-posta zaten kayıtlı.' : 'Bu kullanıcı adı alınmış.');
     }
     const passwordHash = await bcrypt.hash(dto.password, 10);
-    const recoveryCode = makeRecoveryCode();
-    const user = await this.createUser(dto, email, passwordHash, await bcrypt.hash(normalizeCode(recoveryCode), 10));
+    const user = await this.createUser({ username: dto.username, email, passwordHash, invite: dto.invite });
     void markActive(this.prisma, user.id);
-    // Shown once on the client: the only way back in without an e-mail.
-    return { ...(await this.session(user)), recoveryCode };
+    // The confirmation code is sent right away; confirming is never required, only reminded.
+    void this.sendCode(user.id, email, 'verify', lang).catch(() => undefined);
+    return this.session(user);
   }
 
-  private async createUser(dto: RegisterDto, email: string | null, passwordHash: string, recoveryHash: string) {
+  private async createUser(data: { username: string; email: string | null; passwordHash: string | null; invite?: string; googleId?: string; facebookId?: string; verified?: boolean }) {
     try {
-      return await this.insertUser(dto, email, passwordHash, recoveryHash);
+      return await this.insertUser(data);
     } catch (e) {
       // Two sign-ups with the same name at once: the unique index catches the second.
       if (isUniqueViolation(e)) throw new ConflictException('Bu kullanıcı adı veya e-posta alınmış.');
@@ -65,19 +74,23 @@ export class AuthService {
     }
   }
 
-  private async insertUser(dto: RegisterDto, email: string | null, passwordHash: string, recoveryHash: string) {
-    const code = dto.invite?.trim().toUpperCase();
+  private async insertUser(data: { username: string; email: string | null; passwordHash: string | null; invite?: string; googleId?: string; facebookId?: string; verified?: boolean }) {
+    const code = data.invite?.trim().toUpperCase();
     const inviter = code ? await this.prisma.user.findUnique({ where: { inviteCode: code }, select: { id: true, bannedAt: true } }) : null;
     const referredById = inviter && !inviter.bannedAt ? inviter.id : null;
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
-          username: dto.username,
-          email,
-          passwordHash,
-          recoveryHash,
+          username: data.username,
+          email: data.email,
+          passwordHash: data.passwordHash,
+          googleId: data.googleId ?? null,
+          facebookId: data.facebookId ?? null,
+          emailVerifiedAt: data.verified ? new Date() : null,
           referredById,
-          avatar: dto.avatar ?? FREE_AVATAR_VALUES[0],
+          // Picked on the welcome screen right after sign-up.
+          onboarded: false,
+          avatar: FREE_AVATAR_VALUES[0],
           frameItemId: STARTER_FRAME_ID,
           coins: 0,
           lastLoginAt: new Date(),
@@ -117,45 +130,139 @@ export class AuthService {
     return this.session(updated);
   }
 
-  async recover(dto: RecoverDto, ip = 'unknown') {
-    const login = dto.login.trim();
-    const user = await this.prisma.user.findFirst({ where: { OR: [{ username: login }, { email: login.toLowerCase() }] } });
-    const accountKey = `recover:${user ? user.id : login.toLowerCase()}`;
-    const ipKey = `recover-ip:${ip}`;
-    this.checkAttempts(accountKey, AuthService.MAX_FAILURES);
-    this.checkAttempts(ipKey, AuthService.MAX_IP_FAILURES);
-    this.recordFailure(accountKey);
-    this.recordFailure(ipKey);
-    if (!user?.recoveryHash || !(await bcrypt.compare(normalizeCode(dto.code), user.recoveryHash))) {
-      throw new UnauthorizedException('Kullanıcı adı veya kurtarma kodu hatalı.');
+  /** Google / Facebook: an existing link, else the same confirmed e-mail, else a new account. */
+  async socialLogin(p: SocialProfile, invite?: string) {
+    const idField = p.provider === 'google' ? 'googleId' : 'facebookId';
+    let user = await this.prisma.user.findFirst({ where: { [idField]: p.id } });
+    if (!user && p.email && p.emailVerified) {
+      const byEmail = await this.prisma.user.findUnique({ where: { email: p.email } });
+      if (byEmail) {
+        user = await this.prisma.user.update({
+          where: { id: byEmail.id },
+          data: { [idField]: p.id, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date() },
+        });
+      }
     }
-    this.failures.delete(accountKey);
-    this.forgiveOne(ipKey);
+    if (!user) {
+      if (!LIVE.flags.registration) throw new ForbiddenException('Yeni kayıtlar şu an kapalı.');
+      const email = p.email && p.emailVerified && !(await this.prisma.user.findUnique({ where: { email: p.email } })) ? p.email : null;
+      user = await this.createUser({
+        username: await this.freeUsername(p.name),
+        email,
+        passwordHash: null,
+        invite,
+        [idField]: p.id,
+        verified: !!email,
+      });
+    }
     if (user.bannedAt) throw new ForbiddenException('Hesabın askıya alındı.');
-    // The code is used up: a new one replaces it.
-    const recoveryCode = makeRecoveryCode();
-    const updated = await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        passwordHash: await bcrypt.hash(dto.password, 10),
-        recoveryHash: await bcrypt.hash(normalizeCode(recoveryCode), 10),
-        lastLoginAt: new Date(),
-      },
-    });
-    return { ...(await this.session(updated)), recoveryCode };
+    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    void markActive(this.prisma, user.id);
+    return this.session(updated);
   }
 
+  private async freeUsername(name: string): Promise<string> {
+    const base = usernameBase(name);
+    const reserved = reservedNames();
+    for (let i = 0; i < 12; i++) {
+      const candidate = i === 0 ? base : `${base.slice(0, 15)}${randomInt(100, 99999)}`;
+      if (reserved.includes(candidate.toLowerCase())) continue;
+      if (!(await this.prisma.user.findUnique({ where: { username: candidate }, select: { id: true } }))) return candidate;
+    }
+    return `oyuncu${randomInt(100000, 9999999)}`;
+  }
+
+  // ------------------------------------------------------------ forgot password (e-mail code)
+
+  /** Always answers the same way, so it can't be used to find out which accounts exist. */
+  async forgot(dto: ForgotDto, lang = 'tr') {
+    const login = dto.login.trim();
+    const user = await this.prisma.user.findFirst({
+      where: { OR: [{ username: login }, { email: login.toLowerCase() }] },
+      select: { id: true, email: true, bannedAt: true },
+    });
+    if (user?.email && !user.bannedAt) {
+      try {
+        await this.sendCode(user.id, user.email, 'reset', lang);
+      } catch (e) {
+        // Too soon / too many: say so (it reveals nothing the generic answer doesn't).
+        if (e instanceof HttpException && e.getStatus() === HttpStatus.TOO_MANY_REQUESTS) throw e;
+        this.log.warn(`Şifre kodu gönderilemedi #${user.id}`);
+      }
+    }
+    return { ok: true };
+  }
+
+  async reset(dto: ResetDto, ip = 'unknown') {
+    const login = dto.login.trim();
+    const ipKey = `reset-ip:${ip}`;
+    this.checkAttempts(ipKey, AuthService.MAX_IP_FAILURES);
+    this.recordFailure(ipKey);
+    const user = await this.prisma.user.findFirst({ where: { OR: [{ username: login }, { email: login.toLowerCase() }] } });
+    if (!user) throw new BadRequestException('Kod hatalı.');
+    await this.checkCode(user.id, 'reset', dto.code);
+    this.forgiveOne(ipKey);
+    if (user.bannedAt) throw new ForbiddenException('Hesabın askıya alındı.');
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      // The code came to this address, so it is confirmed too.
+      data: { passwordHash: await bcrypt.hash(dto.password, 10), emailVerifiedAt: user.emailVerifiedAt ?? new Date(), lastLoginAt: new Date() },
+    });
+    this.failures.delete(`user:${user.id}`);
+    return this.session(updated);
+  }
+
+  // ------------------------------------------------------------ account (signed in)
+
   async changePassword(userId: number, dto: PasswordDto) {
+    if (dto.current === dto.password) throw new BadRequestException('Yeni şifre eskisiyle aynı olamaz.');
     await this.checkPassword(userId, dto.current);
     await this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(dto.password, 10) } });
     return { ok: true };
   }
 
-  async newRecoveryCode(userId: number, password: string) {
-    await this.checkPassword(userId, password);
-    const recoveryCode = makeRecoveryCode();
-    await this.prisma.user.update({ where: { id: userId }, data: { recoveryHash: await bcrypt.hash(normalizeCode(recoveryCode), 10) } });
-    return { recoveryCode };
+  /** Add or change the e-mail (unconfirmed until the new code is typed). */
+  async setEmail(userId: number, dto: EmailDto, lang = 'tr') {
+    const email = dto.email.toLowerCase().trim();
+    const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, passwordHash: true } });
+    if (me.passwordHash) {
+      if (!dto.password) throw new BadRequestException('Mevcut şifreni yaz.');
+      await this.checkPassword(userId, dto.password);
+    }
+    if (me.email === email) throw new BadRequestException('Bu zaten senin e-postan.');
+    const taken = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (taken) throw new ConflictException('Bu e-posta zaten kayıtlı.');
+    try {
+      await this.prisma.user.update({ where: { id: userId }, data: { email, emailVerifiedAt: null } });
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException('Bu e-posta zaten kayıtlı.');
+      throw e;
+    }
+    await this.prisma.emailCode.deleteMany({ where: { userId, purpose: 'verify' } });
+    await this.sendCode(userId, email, 'verify', lang);
+    return this.users.publicProfile(userId);
+  }
+
+  async resendVerify(userId: number, lang = 'tr') {
+    const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } });
+    if (!me.email) throw new BadRequestException('Önce bir e-posta ekle.');
+    if (me.emailVerifiedAt) throw new BadRequestException('E-postan zaten onaylı.');
+    await this.sendCode(userId, me.email, 'verify', lang);
+    return { ok: true };
+  }
+
+  async verifyEmail(userId: number, code: string) {
+    const row = await this.checkCode(userId, 'verify', code);
+    const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
+    // The address changed after the code was sent: that code no longer counts.
+    if (row.email !== me.email) throw new BadRequestException('Kodun süresi doldu, yeni kod iste.');
+    await this.prisma.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } });
+    return this.users.publicProfile(userId);
+  }
+
+  async finishOnboarding(userId: number) {
+    await this.prisma.user.update({ where: { id: userId }, data: { onboarded: true } });
+    return this.users.publicProfile(userId);
   }
 
   /** Current password check for account changes, with the same attempt limit as login. */
@@ -172,6 +279,35 @@ export class AuthService {
 
   me(userId: number) {
     return this.users.publicProfile(userId);
+  }
+
+  // ------------------------------------------------------------ e-mail codes
+
+  private async sendCode(userId: number, email: string, purpose: CodePurpose, lang: string) {
+    const last = await this.prisma.emailCode.findFirst({ where: { userId, purpose }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+    if (last && Date.now() - last.createdAt.getTime() < CODE_GAP_MS) {
+      throw new HttpException('Yeni kod için bir dakika bekle.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    const today = await this.prisma.emailCode.count({ where: { userId, purpose, createdAt: { gt: new Date(Date.now() - 24 * 3600_000) } } });
+    if (today >= CODE_MAX_PER_DAY) throw new HttpException('Bugün çok fazla kod istedin. Yarın tekrar dene.', HttpStatus.TOO_MANY_REQUESTS);
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    // Older codes of the same kind stop working; their rows stay for the daily count.
+    await this.prisma.emailCode.updateMany({ where: { userId, purpose, expiresAt: { gt: new Date() } }, data: { expiresAt: new Date() } });
+    await this.prisma.emailCode.create({ data: { userId, purpose, email, codeHash: hashCode(code), expiresAt: new Date(Date.now() + CODE_TTL_MS) } });
+    await this.mailer.sendCode(email, code, purpose, lang);
+    this.log.log(`${purpose} kodu gönderildi #${userId} ${maskEmail(email)}`);
+  }
+
+  private async checkCode(userId: number, purpose: CodePurpose, code: string) {
+    const row = await this.prisma.emailCode.findFirst({ where: { userId, purpose }, orderBy: { createdAt: 'desc' } });
+    if (!row || row.expiresAt.getTime() < Date.now()) throw new BadRequestException('Kodun süresi doldu, yeni kod iste.');
+    if (row.attempts >= CODE_MAX_TRIES) throw new BadRequestException('Çok fazla hatalı deneme, yeni kod iste.');
+    // Count first (conditional), then compare: parallel guesses can't skip the limit.
+    const counted = await this.prisma.emailCode.updateMany({ where: { id: row.id, attempts: { lt: CODE_MAX_TRIES } }, data: { attempts: { increment: 1 } } });
+    if (!counted.count) throw new BadRequestException('Çok fazla hatalı deneme, yeni kod iste.');
+    if (hashCode(code.replace(/\s/g, '')) !== row.codeHash) throw new BadRequestException('Kod hatalı.');
+    await this.prisma.emailCode.update({ where: { id: row.id }, data: { expiresAt: new Date() } });
+    return row;
   }
 
   // ------------------------------------------------------------ brute-force protection
@@ -221,4 +357,9 @@ export class AuthService {
     const token = await this.jwt.signAsync({ sub: user.id, username: user.username });
     return { token, user: await this.users.toPublic(user) };
   }
+}
+
+/** ADMIN_USERNAMES (.env): the owner accounts; nobody else may take these names. */
+export function reservedNames(): string[] {
+  return (process.env.ADMIN_USERNAMES ?? '').split(',').map((n) => n.trim().toLowerCase()).filter(Boolean);
 }

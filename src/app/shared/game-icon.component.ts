@@ -10,17 +10,28 @@ export type GameIconName =
   | 'close' | 'disp-full' | 'disp-monitor' | 'disp-window'
   | 'flag-world' | 'flag-tr' | 'flag-en' | 'flag-de' | 'flag-es' | 'flag-it' | 'flag-ru'
   | 'snd-master' | 'snd-game' | 'snd-ui' | 'snd-music' | 'snd-mute'
-  | 'key' | 'bot' | 'swords';
+  | 'key' | 'bot' | 'swords'
+  | 'tornado' | 'freeze' | 'picture' | 'ghost' | 'dice' | 'report' | 'block' | 'bell'
+  | 'scale' | 'lock' | 'ruler' | 'toolbox' | 'puzzlemove'
+  | 'tier-bronze' | 'tier-silver' | 'tier-gold' | 'tier-platinum' | 'tier-diamond'
+  | 'login' | 'register' | 'forgot' | 'account' | 'announce' | 'chat' | 'copy' | 'invite';
 
 /** Every drawn icon, for the admin panel's icon list (keep in step with GameIconName). */
 /** Icons whose file is 256 px (with -64 and -128 copies); the rest are 128 px. */
-const BIG_ICONS = new Set(['bot', 'key', 'swords']);
+const BIG_ICONS = new Set([
+  'bot', 'key', 'swords', 'tornado', 'freeze', 'picture', 'ghost', 'dice', 'report', 'block', 'bell',
+  'scale', 'lock', 'ruler', 'toolbox', 'puzzlemove', 'tier-bronze', 'tier-silver', 'tier-gold', 'tier-platinum', 'tier-diamond',
+  'login', 'register', 'forgot', 'account', 'announce', 'chat', 'copy', 'invite',
+]);
 
 export const ICON_NAMES: GameIconName[] = [
   'coin', 'gem', 'energy', 'chest', 'gift', 'basket', 'trophy', 'crown', 'shieldlevel', 'calendar', 'hourglass', 'scroll',
   'friends', 'gear', 'bulb', 'key', 'bot', 'swords', 'jigsaw', 'sudoku', 'memory', 'close',
   'disp-full', 'disp-monitor', 'disp-window', 'snd-master', 'snd-game', 'snd-ui', 'snd-music', 'snd-mute',
   'flag-world', 'flag-tr', 'flag-en', 'flag-de', 'flag-es', 'flag-it', 'flag-ru',
+  'tornado', 'freeze', 'picture', 'ghost', 'dice', 'report', 'block', 'bell',
+  'scale', 'lock', 'ruler', 'toolbox', 'puzzlemove', 'tier-bronze', 'tier-silver', 'tier-gold', 'tier-platinum', 'tier-diamond',
+  'login', 'register', 'forgot', 'account', 'announce', 'chat', 'copy', 'invite',
 ];
 
 /**

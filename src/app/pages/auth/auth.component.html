@@ -1,30 +1,46 @@
 <div class="auth">
   <!-- Left: what this is -->
   <section class="intro">
-    <div class="brand"><app-icon name="jigsaw" /> Puzzle<span>Arena</span></div>
+    <img class="logo" src="assets/brand/logo-250.webp" alt="PuzzleArena" />
     <p class="slogan">{{ 'auth.slogan' | t }}</p>
     <ul class="games">
       <li><span><app-icon name="jigsaw" /></span> {{ 'game.jigsaw.name' | t }}</li>
       <li><span><app-icon name="sudoku" /></span> {{ 'game.sudoku.name' | t }}</li>
       <li><span><app-icon name="memory" /></span> {{ 'game.memory.name' | t }}</li>
     </ul>
-    <p class="footnote">
-      {{ 'auth.footnote' | t }}
-    </p>
+    <ul class="perks">
+      <li><app-icon name="swords" /> {{ 'auth.perk.online' | t }}</li>
+      <li><app-icon name="trophy" /> {{ 'auth.perk.leagues' | t }}</li>
+      <li><app-icon name="gift" /> {{ 'auth.perk.rewards' | t }}</li>
+    </ul>
   </section>
 
   <!-- Right: the form -->
   <div class="card">
-    <div class="tabs">
-      <button [class.active]="tab() === 'login'" (click)="switchTab('login')">{{ 'auth.login' | t }}</button>
-      <button [class.active]="tab() === 'register'" (click)="switchTab('register')">{{ 'auth.register' | t }}</button>
-      <span class="indicator" [class.right]="tab() === 'register'"></span>
-    </div>
+    @if (tab() !== 'forgot') {
+      <div class="tabs">
+        <button [class.active]="tab() === 'login'" (click)="switchTab('login')"><app-icon name="login" /> {{ 'auth.login' | t }}</button>
+        <button [class.active]="tab() === 'register'" (click)="switchTab('register')"><app-icon name="register" /> {{ 'auth.register' | t }}</button>
+        <span class="indicator" [class.right]="tab() === 'register'"></span>
+      </div>
+
+      @if (providers().google || providers().facebook) {
+        <div class="social">
+          @if (providers().google) {
+            <div class="google" #googleBox></div>
+          }
+          @if (providers().facebook) {
+            <button type="button" class="fb" (click)="facebookLogin()" [disabled]="busy()"><b>f</b> {{ 'auth.facebook' | t }}</button>
+          }
+          <div class="or"><span>{{ 'auth.or' | t }}</span></div>
+        </div>
+      }
+    }
 
     @if (tab() === 'login') {
       <form (ngSubmit)="submitLogin(loginInput.value, passwordInput.value)" #f="ngForm">
         @if (auth.bannedNotice()) {
-          <p class="error banned">⛔ {{ 'srv.banned' | t }}</p>
+          <p class="error banned"><app-icon name="block" /> {{ 'srv.banned' | t }}</p>
         }
         <label>
           <span>{{ 'auth.loginField' | t }}</span>
@@ -39,62 +55,86 @@
         }
         <!-- Not disabled by f.invalid: browser autofill fills the boxes without telling the form until the first click. -->
         <button class="primary" type="submit" [disabled]="busy()">
-          {{ (busy() ? 'auth.loggingIn' : 'auth.login') | t }}
+          <app-icon name="login" /> {{ (busy() ? 'auth.loggingIn' : 'auth.login') | t }}
         </button>
-        <button type="button" class="link" (click)="switchTab('forgot')">{{ 'comm.forgot' | t }}</button>
+        <button type="button" class="link" (click)="switchTab('forgot')"><app-icon name="forgot" /> {{ 'comm.forgot' | t }}</button>
       </form>
     } @else if (tab() === 'forgot') {
-      <form (ngSubmit)="submitRecover()">
-        <p class="note">{{ 'comm.forgotText' | t }}</p>
-        <label>
-          <span>{{ 'auth.loginField' | t }}</span>
-          <input name="rlogin" [(ngModel)]="recover.login" required autocomplete="username" />
-        </label>
-        <label>
-          <span>{{ 'comm.recoveryField' | t }}</span>
-          <input name="rcode" [(ngModel)]="recover.code" required autocomplete="off" placeholder="XXXX-XXXX-XXXX" class="mono" />
-        </label>
-        <label>
-          <span>{{ 'comm.newPassword' | t }} <em>{{ 'auth.passwordHint' | t }}</em></span>
-          <input name="rpassword" type="password" [(ngModel)]="recover.password" required minlength="6" autocomplete="new-password" />
-        </label>
-        @if (error(); as e) {
-          <p class="error">{{ e }}</p>
-        }
-        <button class="primary" type="submit" [disabled]="busy()">{{ 'comm.forgotSubmit' | t }}</button>
-        <p class="note small">{{ 'comm.forgotNoCode' | t }}</p>
-        <button type="button" class="link" (click)="switchTab('login')">‹ {{ 'comm.forgotBack' | t }}</button>
-      </form>
-    } @else {
-      <form (ngSubmit)="submitRegister()" #f="ngForm">
-        @if (invite) {
-          <p class="invite-note">🎁 {{ 'comm.inviteSignup' | t: { code: invite } }}</p>
-        }
-        <div class="avatar-picker">
-          <span>{{ 'auth.avatar' | t }}</span>
-          <div class="avatars">
-            @for (a of avatars; track a) {
-              <button type="button" [class.selected]="register.avatar === a" (click)="register.avatar = a"><app-face [value]="a" /></button>
+      <h2 class="f-title"><app-icon name="forgot" /> {{ 'comm.forgot' | t }}</h2>
+      @if (fStep() === 1) {
+        <form (ngSubmit)="sendResetCode()">
+          <p class="note">{{ 'auth.forgotText' | t }}</p>
+          <label>
+            <span>{{ 'auth.loginField' | t }}</span>
+            <input name="flogin" [ngModel]="fLogin()" (ngModelChange)="fLogin.set($event)" required autocomplete="username" autofocus />
+          </label>
+          @if (error(); as e) {
+            <p class="error">{{ e }}</p>
+          }
+          <button class="primary" type="submit" [disabled]="busy()">{{ 'auth.forgotSend' | t }}</button>
+          <p class="note small">{{ 'auth.forgotNoEmail' | t }}</p>
+          <button type="button" class="link" (click)="switchTab('login')">‹ {{ 'comm.forgotBack' | t }}</button>
+        </form>
+      } @else {
+        <form (ngSubmit)="submitReset()">
+          @if (info(); as i) {
+            <p class="ok">{{ i | t }}</p>
+          }
+          <label>
+            <span>{{ 'auth.code' | t }}</span>
+            <input name="fcode" class="code" inputmode="numeric" maxlength="6" placeholder="••••••" [ngModel]="fCode()" (ngModelChange)="fCode.set($event)" autocomplete="one-time-code" autofocus />
+          </label>
+          <label>
+            <span>{{ 'comm.newPassword' | t }} <em>{{ 'auth.passwordHint' | t }}</em></span>
+            <input name="fpass" type="password" [ngModel]="fPass()" (ngModelChange)="fPass.set($event)" autocomplete="new-password" />
+          </label>
+          <label>
+            <span>{{ 'auth.password2' | t }}</span>
+            <input name="fpass2" type="password" [ngModel]="fPass2()" (ngModelChange)="fPass2.set($event)" autocomplete="new-password" />
+            @if (fPass2() && fPass2() !== fPass()) {
+              <small class="bad">{{ 'auth.v.passMatch' | t }}</small>
             }
+          </label>
+          @if (error(); as e) {
+            <p class="error">{{ e }}</p>
+          }
+          <button class="primary" type="submit" [disabled]="busy() || !!fError()">{{ 'auth.resetSubmit' | t }}</button>
+          <div class="row-links">
+            <button type="button" class="link" (click)="sendResetCode()" [disabled]="busy()">{{ 'auth.resend' | t }}</button>
+            <button type="button" class="link" (click)="switchTab('login')">‹ {{ 'comm.forgotBack' | t }}</button>
           </div>
-        </div>
-        <label>
+        </form>
+      }
+    } @else {
+      <form (ngSubmit)="submitRegister()" novalidate>
+        @if (invite) {
+          <p class="invite-note"><app-icon name="gift" /> {{ 'comm.inviteSignup' | t: { code: invite } }}</p>
+        }
+        <label [class.invalid]="show('user', userError())">
           <span>{{ 'auth.username' | t }} <em>{{ 'auth.usernameHint' | t }}</em></span>
-          <input name="username" [(ngModel)]="register.username" required minlength="3" maxlength="20" autocomplete="username" />
+          <input name="username" [ngModel]="rUser()" (ngModelChange)="rUser.set($event)" (blur)="touch('user')" maxlength="20" autocomplete="username" />
+          @if (show('user', userError()); as e) {<small class="bad">{{ e | t }}</small>}
         </label>
-        <label>
-          <span>{{ 'auth.email' | t }} <em>{{ 'auth.optional' | t }}</em></span>
-          <input name="email" type="email" [(ngModel)]="register.email" autocomplete="email" />
+        <label [class.invalid]="show('email', emailError())">
+          <span>{{ 'auth.email' | t }}</span>
+          <input name="email" type="email" [ngModel]="rEmail()" (ngModelChange)="rEmail.set($event)" (blur)="touch('email')" autocomplete="email" />
+          @if (show('email', emailError()); as e) {<small class="bad">{{ e | t }}</small>} @else {<small>{{ 'auth.emailWhy' | t }}</small>}
         </label>
-        <label>
+        <label [class.invalid]="show('pass', passError())">
           <span>{{ 'auth.password' | t }} <em>{{ 'auth.passwordHint' | t }}</em></span>
-          <input name="password" type="password" [(ngModel)]="register.password" required minlength="6" autocomplete="new-password" />
+          <input name="password" type="password" [ngModel]="rPass()" (ngModelChange)="rPass.set($event)" (blur)="touch('pass')" autocomplete="new-password" />
+          @if (show('pass', passError()); as e) {<small class="bad">{{ e | t }}</small>}
+        </label>
+        <label [class.invalid]="show('pass2', pass2Error())">
+          <span>{{ 'auth.passwordAgain' | t }}</span>
+          <input name="password2" type="password" [ngModel]="rPass2()" (ngModelChange)="rPass2.set($event)" (blur)="touch('pass2')" autocomplete="new-password" />
+          @if (show('pass2', pass2Error()); as e) {<small class="bad">{{ e | t }}</small>}
         </label>
         @if (error(); as e) {
           <p class="error">{{ e }}</p>
         }
-        <button class="primary" type="submit" [disabled]="busy() || f.invalid">
-          {{ (busy() ? 'auth.creating' : 'auth.create') | t }}
+        <button class="primary" type="submit" [disabled]="busy()">
+          <app-icon name="register" /> {{ (busy() ? 'auth.creating' : 'auth.create') | t }}
         </button>
       </form>
     }

@@ -20,6 +20,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { applyCoins } from '../users/coin-ledger';
 import { applyGems } from '../users/gem-ledger';
 import { UsersService } from '../users/users.service';
+import { blockedBetween } from '../community/social-rules';
 import { SEASON_ONLY_IDS, isFreeItem } from './catalog';
 import { LIVE, PackageDef, discounted, itemDiscountPct, packageBonusPct } from '../live/live-config';
 
@@ -272,6 +273,63 @@ export class ShopService {
     return this.users.publicProfile(userId);
   }
 
+  /**
+   * Buy an item for a friend: paid from the sender's balance, delivered to the friend's
+   * Posta kutusu (taken with "Al"). Market items only, never currency (multi-account abuse).
+   */
+  async gift(userId: number, itemId: string, rawFriend: unknown, rawCurrency?: string, expectedCost?: number) {
+    const friendId = Number(rawFriend);
+    if (!Number.isInteger(friendId) || friendId === userId) throw new BadRequestException('Geçersiz oyuncu.');
+    const item = await this.prisma.item.findUnique({ where: { id: itemId } });
+    if (!item || !item.active) throw new NotFoundException('Ürün bulunamadı.');
+    if (isFreeItem(item)) throw new BadRequestException('Bu ürün zaten ücretsiz.');
+    if (SEASON_ONLY_IDS.has(item.id)) throw new BadRequestException('Bu ürün satılmaz; sadece sezon biletinden kazanılır.');
+    const currency = rawCurrency === 'gems' ? 'gems' : 'coins';
+    if (currency === 'coins' && item.price === 0) throw new BadRequestException('Bu ürün sadece elmasla alınır.');
+    if (currency === 'gems' && item.gemPrice === null) throw new BadRequestException('Bu ürün elmasla alınamaz.');
+    marketOpen();
+    const cost = discounted(currency === 'gems' ? item.gemPrice! : item.price, itemDiscountPct(item.id, item.type));
+    if (typeof expectedCost === 'number' && expectedCost !== cost) throw new ConflictException('Fiyat değişti. Marketi yenileyip tekrar dene.');
+
+    const friendship = await this.prisma.friendship.findFirst({
+      where: { status: 'accepted', OR: [{ userId, friendId }, { userId: friendId, friendId: userId }] },
+      select: { id: true },
+    });
+    if (!friendship) throw new BadRequestException('Sadece arkadaşlarına hediye gönderebilirsin.');
+    if (await blockedBetween(this.prisma, userId, friendId)) throw new BadRequestException('Bu oyuncuya hediye gönderemezsin.');
+    if (await this.prisma.userItem.findUnique({ where: { userId_itemId: { userId: friendId, itemId } } })) {
+      throw new BadRequestException('Arkadaşında bu ürün zaten var.');
+    }
+    // A gift of the same item still waiting in their mail.
+    const waiting = await this.prisma.inboxMessage.findFirst({
+      where: { userId: friendId, itemId, kind: 'gift', states: { none: { userId: friendId, claimedAt: { not: null } } } },
+      select: { id: true },
+    });
+    if (waiting) throw new BadRequestException('Bu ürün ona zaten hediye edildi, posta kutusunda bekliyor.');
+    const since = new Date(Date.now() - 24 * 3600_000);
+    const sentToday = await this.prisma.inboxMessage.count({ where: { kind: 'gift', sentBy: String(userId), createdAt: { gt: since } } });
+    if (sentToday >= 10) throw new BadRequestException('Bugün en fazla 10 hediye gönderebilirsin.');
+
+    const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { username: true } });
+    await this.prisma.$transaction(async (tx) => {
+      const note = `${item.name} hediye edildi (#${friendId})`;
+      if (currency === 'gems') await applyGems(tx, userId, -cost, 'gift', item.id, note);
+      else await applyCoins(tx, userId, -cost, 'gift', item.id, note);
+      await tx.inboxMessage.create({
+        data: {
+          userId: friendId,
+          kind: 'gift',
+          title: JSON.stringify({ tr: `${me.username} sana hediye gönderdi!`, en: `${me.username} sent you a gift!` }),
+          body: JSON.stringify({ tr: `${me.username} sana marketten bir hediye aldı. "Al" ile hemen eşyalarına ekle.`, en: `${me.username} bought you a gift from the shop. Tap "Take" to add it to your items.` }),
+          itemId: item.id,
+          // sender id (daily limit); the name is in the title
+          sentBy: String(userId),
+        },
+      });
+    });
+    return this.users.publicProfile(userId);
+  }
+
   async equip(userId: number, itemId: string) {
     const item = await this.prisma.item.findUnique({ where: { id: itemId } });
     if (!item) throw new NotFoundException('Ürün bulunamadı.');
@@ -335,6 +393,13 @@ export class ShopController {
   @UseGuards(OptionalAuthGuard)
   list(@CurrentUser() user?: AuthUser) {
     return this.shop.list(user?.id);
+  }
+
+  @Throttle(LIMIT.spend)
+  @Post(':id/gift')
+  @UseGuards(AuthGuard)
+  gift(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body?: { friendId?: number; currency?: string; expectedCost?: number }) {
+    return this.shop.gift(user.id, id, body?.friendId, body?.currency, body?.expectedCost);
   }
 
   @Throttle(LIMIT.spend)

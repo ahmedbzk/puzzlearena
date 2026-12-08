@@ -4,6 +4,7 @@ import { DailyRunner } from '../core/services/daily-challenge.service';
 import { TranslatePipe } from '../core/i18n/i18n.service';
 import { IconsPipe } from './icons.pipe';
 import { GameIconComponent } from './game-icon.component';
+import { MedalComponent } from './medal.component';
 
 /**
  * End of a "Günün Oyunu" attempt (or the refusal when today's attempt is used up):
@@ -12,7 +13,7 @@ import { GameIconComponent } from './game-icon.component';
 @Component({
   selector: 'app-daily-result',
   standalone: true,
-  imports: [GameIconComponent, TranslatePipe, IconsPipe],
+  imports: [GameIconComponent, TranslatePipe, IconsPipe, MedalComponent],
   template: `
     <div class="overlay result">
       <div class="result-card daily-card">
@@ -23,7 +24,7 @@ import { GameIconComponent } from './game-icon.component';
             <p class="time">{{ errorText() }}</p>
           }
           @case ('saved') {
-            <div class="medal">{{ medal() }}</div>
+            <div class="medal"><app-medal [place]="saved()?.run?.rank ?? 99" /></div>
             <h2>{{ 'dailyGame.complete' | t }}</h2>
             <p class="time">{{ 'dailyGame.yourTime' | t }} <strong>{{ format(saved()!.run.timeMs ?? clientTimeMs) }}</strong>
               @if (saved()!.run.mistakes) { · ❌ {{ 'dailyGame.mistakes' | t: { n: saved()!.run.mistakes } }} }
@@ -92,5 +93,4 @@ export class DailyResultComponent {
     const s = this.state();
     return s.kind === 'error' ? s.message : '';
   });
-  readonly medal = computed(() => ['🥇', '🥈', '🥉'][(this.saved()?.run.rank ?? 99) - 1] ?? '🏅');
 }

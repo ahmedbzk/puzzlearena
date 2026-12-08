@@ -6,16 +6,17 @@ import { ART_THEMES, ArtThemeId, createArtCanvas } from '../../core/art/procedur
 import { formatTime } from '../../core/format';
 import { gameInfo, sizeLabel } from '../../core/games';
 import { TranslatePipe, currentLocale } from '../../core/i18n/i18n.service';
-import { KIND_LABELS, PICTURE_NAMES, formatDateTime, medal } from '../../core/tiers';
+import { KIND_LABELS, PICTURE_NAMES, formatDateTime } from '../../core/tiers';
 import { FaceComponent } from '../../shared/faces/face.component';
 import { useBackgroundGame } from '../../core/background-game.service';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
+import { MedalComponent } from '../../shared/medal.component';
 
 @Component({
   selector: 'app-match-detail',
   standalone: true,
-  imports: [GameIconComponent, TranslatePipe, FaceComponent, IconsPipe],
+  imports: [GameIconComponent, TranslatePipe, FaceComponent, IconsPipe, MedalComponent],
   templateUrl: './match-detail.component.html',
   styleUrl: './match-detail.component.scss',
 })
@@ -45,7 +46,6 @@ export class MatchDetailComponent implements OnInit {
   readonly dateTime = (iso: string) =>
     new Date(iso).toLocaleString(currentLocale(), { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   readonly short = formatDateTime;
-  readonly medal = medal;
   readonly gameOf = gameInfo;
   readonly sizeLabel = sizeLabel;
   readonly pictureName = (id: string) => PICTURE_NAMES[id] ?? id;

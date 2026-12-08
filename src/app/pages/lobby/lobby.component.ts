@@ -1,3 +1,4 @@
+import { ChatService } from '../../core/chat/chat.service';
 import { CampaignsComponent } from '../../shared/campaigns.component';
 import { LiveService } from '../../core/live/live.service';
 import { EnergyPillComponent } from '../../shared/energy/energy-pill.component';
@@ -22,6 +23,7 @@ import { CurrencyFxService } from '../../core/services/currency-fx.service';
 import { LevelBarComponent } from '../../shared/level-bar.component';
 import { AchievementsModalComponent } from '../../shared/community/achievements-modal.component';
 import { CommunityService } from '../../core/services/community.service';
+import { NotificationsService } from '../../core/services/notifications.service';
 
 /**
  * Game-style lobby HUD: profile top-left, coins + menu top-right, side buttons,
@@ -37,6 +39,8 @@ import { CommunityService } from '../../core/services/community.service';
 export class LobbyComponent implements OnInit {
   readonly friends = inject(FriendsService);
   readonly community = inject(CommunityService);
+  readonly chat = inject(ChatService);
+  readonly notifications = inject(NotificationsService);
   private router = inject(Router);
   readonly auth = inject(AuthService);
   readonly fx = inject(CurrencyFxService);
@@ -77,6 +81,7 @@ export class LobbyComponent implements OnInit {
       },
     });
   }
+
 
   open(modal: 'daily' | 'quests' | 'season' | 'settings' | 'achievements'): void {
     this.menuOpen.set(false);

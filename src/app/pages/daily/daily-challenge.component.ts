@@ -11,6 +11,7 @@ import { useBackgroundGame } from '../../core/background-game.service';
 import { TranslateOrPipe, TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
+import { MedalComponent } from '../../shared/medal.component';
 
 /**
  * "Günün Oyunu": today's randomly chosen game (same board for everyone), one attempt,
@@ -19,7 +20,7 @@ import { GameIconComponent } from '../../shared/game-icon.component';
 @Component({
   selector: 'app-daily-challenge',
   standalone: true,
-  imports: [FaceComponent, TranslatePipe, TranslateOrPipe, GameIconComponent, IconsPipe],
+  imports: [FaceComponent, TranslatePipe, TranslateOrPipe, GameIconComponent, IconsPipe, MedalComponent],
   templateUrl: './daily-challenge.component.html',
   styleUrls: ['../game/setup.styles.scss', './daily-challenge.component.scss'],
 })
@@ -69,7 +70,6 @@ export class DailyChallengeComponent implements OnInit, OnDestroy {
     return !s.rows.some((r) => r.userId === this.auth.user()?.id);
   });
 
-  readonly medal = (place: number): string => ['🥇', '🥈', '🥉'][place - 1] ?? `${place}`;
 
   ngOnInit(): void {
     this.timer = setInterval(() => {

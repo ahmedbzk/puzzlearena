@@ -7,6 +7,7 @@ import { TIER_TABLE, tierStyle } from '../../core/tiers';
 import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
+import { MedalComponent } from '../../shared/medal.component';
 
 interface Section {
   id: string;
@@ -19,32 +20,32 @@ const COMMON_TAIL: Section[] = [
   { id: 'dereceli', key: 'guide.sec.dereceli', icon: 'trophy' },
   { id: 'lig', key: 'guide.sec.lig', icon: 'gem' },
   { id: 'odul', key: 'guide.sec.odul', icon: 'coin' },
-  { id: 'adil', key: 'guide.sec.adil', icon: '⚖️' },
+  { id: 'adil', key: 'guide.sec.adil', icon: 'scale' },
 ];
 
 const SECTIONS: Record<string, Section[]> = {
   jigsaw: [
     { id: 'amac', key: 'guide.sec.amac', icon: 'trophy' },
     { id: 'nasil', key: 'guide.sec.nasil', icon: 'jigsaw' },
-    { id: 'kontroller', key: 'guide.sec.kontroller', icon: '🖱️' },
-    { id: 'yardimcilar', key: 'guide.sec.yardimcilar', icon: '🧰' },
-    { id: 'modlar', key: 'guide.sec.modlar', icon: '📏' },
+    { id: 'kontroller', key: 'guide.sec.kontroller', icon: 'puzzlemove' },
+    { id: 'yardimcilar', key: 'guide.sec.yardimcilar', icon: 'toolbox' },
+    { id: 'modlar', key: 'guide.sec.modlar', icon: 'ruler' },
     { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: 'bulb' },
     ...COMMON_TAIL,
   ],
   sudoku: [
     { id: 'amac', key: 'guide.sec.amac', icon: 'trophy' },
-    { id: 'kurallar', key: 'guide.sec.sudokuRules', icon: '📐' },
+    { id: 'kurallar', key: 'guide.sec.sudokuRules', icon: 'ruler' },
     { id: 'duello', key: 'guide.sec.sudokuDuel', icon: 'swords' },
-    { id: 'zorluk', key: 'guide.sec.levels', icon: '📏' },
+    { id: 'zorluk', key: 'guide.sec.levels', icon: 'ruler' },
     { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: 'bulb' },
     ...COMMON_TAIL,
   ],
   memory: [
     { id: 'amac', key: 'guide.sec.amac', icon: 'trophy' },
-    { id: 'kurallar', key: 'guide.sec.rules', icon: '🃏' },
+    { id: 'kurallar', key: 'guide.sec.rules', icon: 'memory' },
     { id: 'duello', key: 'guide.sec.memoryRace', icon: 'swords' },
-    { id: 'zorluk', key: 'guide.sec.deckSizes', icon: '📏' },
+    { id: 'zorluk', key: 'guide.sec.deckSizes', icon: 'ruler' },
     { id: 'ipuclari', key: 'guide.sec.ipuclari', icon: 'bulb' },
     ...COMMON_TAIL,
   ],
@@ -54,7 +55,7 @@ const SECTIONS: Record<string, Section[]> = {
 @Component({
   selector: 'app-game-guide',
   standalone: true,
-  imports: [GameIconComponent, RouterLink, TranslatePipe, NoEmojiPipe, IconsPipe],
+  imports: [GameIconComponent, RouterLink, TranslatePipe, NoEmojiPipe, IconsPipe, MedalComponent],
   templateUrl: './game-guide.component.html',
   styleUrl: './game-guide.component.scss',
 })
@@ -71,10 +72,10 @@ export class GameGuideComponent implements OnChanges {
   readonly tier = tierStyle;
 
   readonly rewards = [
-    { place: '🥇 1.', share: '100%', rating: '+30' },
-    { place: '🥈 2.', share: '70%', rating: '+13' },
-    { place: '🥉 3.', share: '50%', rating: '-3' },
-    { place: '4.', share: '35%', rating: '-20' },
+    { place: 1, share: '100%', rating: '+30' },
+    { place: 2, share: '70%', rating: '+13' },
+    { place: 3, share: '50%', rating: '-3' },
+    { place: 4, share: '35%', rating: '-20' },
   ];
 
   /** Another game's league, for the "every game has its own league" example. */

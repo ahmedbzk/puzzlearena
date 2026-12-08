@@ -43,8 +43,8 @@ const empty = () => ({
   imports: [FormsModule, LocalTextComponent, AdminHelpComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h1>Posta & Hediye</h1>
-    <p class="lead">Oyuncuların Posta kutusuna mesaj gönder; istersen altın, elmas, enerji ya da bir eşya ekle. "Tüm oyuncular" seçilirse şu an kayıtlı herkes alır (sonradan kayıt olanlar görmez).</p>
+    <h1>Duyurular & Hediye</h1>
+    <p class="lead">Oyuncuların Duyurular kutusuna mesaj gönder; istersen altın, elmas, enerji ya da bir eşya ekle. "Tüm oyuncular" seçilirse şu an kayıtlı herkes alır (sonradan kayıt olanlar görmez).</p>
     <app-admin-help page="mail" />
 
     <div class="card">

@@ -34,7 +34,7 @@
       </section>
 
       <section id="g-kontroller">
-        <h2>🖱️ {{ 'guide.sec.kontroller' | t }}</h2>
+        <h2><app-icon name="puzzlemove" /> {{ 'guide.sec.kontroller' | t }}</h2>
         <table class="keys">
           <tbody>
             <tr><td><kbd>{{ 'guide.key.leftClick' | t }}</kbd> {{ 'guide.key.drag' | t }}</td><td>{{ 'guide.jigsaw.ctl.move' | t }}</td></tr>
@@ -49,17 +49,17 @@
       </section>
 
       <section id="g-yardimcilar">
-        <h2>🧰 {{ 'guide.sec.yardimcilar' | t }}</h2>
+        <h2><app-icon name="toolbox" /> {{ 'guide.sec.yardimcilar' | t }}</h2>
         <div class="cards three">
-          <div class="card"><span>🖼️</span><strong>{{ 'guide.jigsaw.help1.title' | t }}</strong><small>{{ 'guide.jigsaw.help1.text' | t }}</small></div>
-          <div class="card"><span>👻</span><strong>{{ 'guide.jigsaw.help2.title' | t }}</strong><small>{{ 'guide.jigsaw.help2.text' | t }}</small></div>
+          <div class="card"><span><app-icon name="picture" /></span><strong>{{ 'guide.jigsaw.help1.title' | t }}</strong><small>{{ 'guide.jigsaw.help1.text' | t }}</small></div>
+          <div class="card"><span><app-icon name="ghost" /></span><strong>{{ 'guide.jigsaw.help2.title' | t }}</strong><small>{{ 'guide.jigsaw.help2.text' | t }}</small></div>
           <div class="card"><span>🧱</span><strong>{{ 'guide.jigsaw.help3.title' | t }}</strong><small>{{ 'guide.jigsaw.help3.text' | t }}</small></div>
         </div>
         <p class="note">{{ 'guide.jigsaw.helpNote' | t }}</p>
       </section>
 
       <section id="g-modlar">
-        <h2>📏 {{ 'guide.sec.modlar' | t }}</h2>
+        <h2><app-icon name="ruler" /> {{ 'guide.sec.modlar' | t }}</h2>
         <table class="data">
           <thead><tr><th>{{ 'guide.jigsaw.th.pieces' | t }}</th><th>{{ 'guide.jigsaw.th.mode' | t }}</th><th>{{ 'guide.th.time' | t }}</th><th>{{ 'guide.th.ranked' | t }}</th></tr></thead>
           <tbody>
@@ -91,7 +91,7 @@
       </section>
 
       <section id="g-kurallar">
-        <h2>📐 {{ 'guide.sec.sudokuRules' | t }}</h2>
+        <h2><app-icon name="ruler" /> {{ 'guide.sec.sudokuRules' | t }}</h2>
         <div class="sudoku-demo">
           @for (row of [[5,3,0,0,7,0,0,0,0],[6,0,0,1,9,5,0,0,0],[0,9,8,0,0,0,0,6,0]]; track $index) {
             @for (n of row; track $index) {
@@ -124,7 +124,7 @@
       </section>
 
       <section id="g-zorluk">
-        <h2>📏 {{ 'guide.sec.levels' | t }}</h2>
+        <h2><app-icon name="ruler" /> {{ 'guide.sec.levels' | t }}</h2>
         <table class="data">
           <thead><tr><th>{{ 'guide.sudoku.th.level' | t }}</th><th>{{ 'guide.sudoku.th.given' | t }}</th><th>{{ 'guide.th.time' | t }}</th><th>{{ 'guide.th.ranked' | t }}</th></tr></thead>
           <tbody>
@@ -177,7 +177,7 @@
       </section>
 
       <section id="g-zorluk">
-        <h2>📏 {{ 'guide.sec.deckSizes' | t }}</h2>
+        <h2><app-icon name="ruler" /> {{ 'guide.sec.deckSizes' | t }}</h2>
         <table class="data">
           <thead><tr><th>{{ 'guide.memory.th.cards' | t }}</th><th>{{ 'guide.memory.th.pairs' | t }}</th><th>{{ 'guide.th.time' | t }}</th><th>{{ 'guide.th.ranked' | t }}</th></tr></thead>
           <tbody>
@@ -228,7 +228,7 @@
         <thead><tr><th>{{ 'guide.ranked.th.place' | t }}</th><th>{{ 'guide.ranked.th.share' | t }}</th><th>{{ 'guide.ranked.th.rating' | t }}</th></tr></thead>
         <tbody>
           @for (r of rewards; track r.place) {
-            <tr><td>{{ r.place }}</td><td>{{ r.share }}</td><td [class.up]="r.rating.startsWith('+')" [class.down]="r.rating.startsWith('-')">{{ r.rating }}</td></tr>
+            <tr><td>@if (r.place <= 3) {<app-medal [place]="r.place" /> }{{ r.place }}.</td><td>{{ r.share }}</td><td [class.up]="r.rating.startsWith('+')" [class.down]="r.rating.startsWith('-')">{{ r.rating }}</td></tr>
           }
         </tbody>
       </table>
@@ -241,7 +241,7 @@
       <div class="tier-row">
         @for (t of tiers; track t.name) {
           <div class="tier" [style.--c]="tier(t.name).color">
-            <span>{{ tier(t.name).icon }}</span>
+            <span><app-icon [name]="tier(t.name).art" /></span>
             <strong>{{ tier(t.name).name }}</strong>
             <small>{{ t.range }}</small>
           </div>
@@ -260,7 +260,7 @@
     </section>
 
     <section id="g-adil">
-      <h2>⚖️ {{ 'guide.sec.adil' | t }}</h2>
+      <h2><app-icon name="scale" /> {{ 'guide.sec.adil' | t }}</h2>
       <p [innerHTML]="'guide.fair' | t"></p>
     </section>
   </article>

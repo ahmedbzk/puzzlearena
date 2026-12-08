@@ -122,3 +122,128 @@
 @media (max-width: 1100px) {
   .board-card { grid-template-columns: 1fr; }
 }
+
+// ============================================================ private room: settings + password before it is made
+.pr-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.pr-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  border-radius: 24px;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-bottom-width: 6px;
+  background:
+    radial-gradient(360px 180px at 8% 10%, rgba(236, 72, 153, 0.5), transparent 70%),
+    radial-gradient(320px 160px at 96% 120%, rgba(34, 211, 238, 0.22), transparent 70%),
+    linear-gradient(135deg, #2b2476, #18184a 60%, #101536);
+  h3 {
+    margin: 0;
+    font-size: clamp(22px, 2.6vw, 30px);
+    font-weight: 900;
+    color: #fff7d1;
+    -webkit-text-stroke: 5px #2a1660;
+    paint-order: stroke fill;
+    text-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+  }
+  p { margin: 2px 0 0; font-size: 14px; font-weight: 700; color: rgba(255, 255, 255, 0.75); }
+}
+.pr-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  font-size: 48px;
+  background: linear-gradient(160deg, #f472b6, #a21caf);
+  box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.22), 0 8px 18px rgba(0, 0, 0, 0.35);
+  transform: rotate(-4deg);
+}
+.pr-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.pr-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 22px;
+  background: rgba(0, 0, 0, 0.22);
+  h4 {
+    margin: 0 2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.75);
+    app-icon { font-size: 22px; }
+  }
+}
+.pr-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 14px 10px;
+    border-radius: 20px;
+    border: 2px solid rgba(255, 255, 255, 0.12);
+    border-bottom-width: 5px;
+    font: inherit;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.05);
+    cursor: pointer;
+    transition: transform 0.12s, background 0.15s;
+    app-icon { font-size: 44px; }
+    b { font-size: 16px; font-weight: 900; }
+    small { font-size: 11.5px; font-weight: 700; color: rgba(255, 255, 255, 0.6); text-align: center; }
+    &:hover { transform: translateY(-2px); }
+    &.on { border-color: #fde047; background: linear-gradient(180deg, rgba(253, 224, 71, 0.22), rgba(253, 224, 71, 0.06)); box-shadow: 0 8px 20px rgba(253, 224, 71, 0.18); }
+  }
+}
+.pr-input {
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  border: 2px solid rgba(253, 224, 71, 0.5);
+  outline: none;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #fde047;
+  background: rgba(0, 0, 0, 0.35);
+  animation: prIn 0.2s ease-out;
+  &::placeholder { letter-spacing: 0; font-size: 14px; color: rgba(255, 255, 255, 0.4); }
+}
+.pr-hint { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: rgba(255, 255, 255, 0.65); app-icon { font-size: 26px; flex: none; } }
+.pr-foot { display: flex; justify-content: center; }
+.pr-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: clamp(240px, 22vw, 320px);
+  padding: 12px 34px;
+  border: 3px solid rgba(255, 255, 255, 0.5);
+  border-bottom: 7px solid #2f7a12;
+  border-radius: 999px;
+  font: inherit;
+  font-size: clamp(20px, 3vh, 26px);
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, #c6f27f 0%, #9be15d 35%, #4caf24 100%);
+  box-shadow: 0 12px 30px rgba(76, 175, 36, 0.4), inset 0 2px 0 rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  app-icon { font-size: 34px; }
+  &:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.07); }
+  &:disabled { filter: grayscale(0.85) brightness(0.8); cursor: not-allowed; }
+}
+@keyframes prIn { from { opacity: 0; transform: translateY(-4px); } }
+@media (max-width: 900px) { .pr-grid { grid-template-columns: 1fr; } }

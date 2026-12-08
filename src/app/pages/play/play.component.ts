@@ -31,6 +31,7 @@ import { DailyChallengeService, DailyRunner } from '../../core/services/daily-ch
 import { DailyResultComponent } from '../../shared/daily-result.component';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
+import { MedalComponent } from '../../shared/medal.component';
 
 type Phase = 'loading' | 'countdown' | 'playing' | 'finished';
 
@@ -50,7 +51,7 @@ type SaveState =
 @Component({
   selector: 'app-play',
   standalone: true,
-  imports: [MatchTutorialComponent, MatchPauseComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, GameIconComponent, IconsPipe],
+  imports: [MatchTutorialComponent, MatchPauseComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, GameIconComponent, IconsPipe, MedalComponent],
   templateUrl: './play.component.html',
   styleUrl: './play.component.scss',
 })
@@ -562,7 +563,6 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     this.timeouts.push(setTimeout(() => this.toast.set(null), 2600));
   }
 
-  readonly medal = (place: number): string => ['🥇', '🥈', '🥉'][place - 1] ?? '🏅';
   readonly format = formatTime;
 
   // ------------------------------------------------------------ first-match tutorial

@@ -501,3 +501,12 @@
   background: #e11d48;
 }
 .pack-img { width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.4)); }
+
+// Gift to a friend
+.gift-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 8px 14px; border: 2px dashed rgba(251, 191, 36, 0.5); border-radius: 14px; font: inherit; font-weight: 900; color: #fde68a; background: rgba(251, 191, 36, 0.08); cursor: pointer; app-icon { font-size: 24px; } &:hover { background: rgba(251, 191, 36, 0.16); } }
+.modal.gift { width: min(420px, calc(100vw - 32px)); }
+.g-friends { list-style: none; margin: 8px 0; padding: 0; max-height: 240px; overflow-y: auto; display: grid; gap: 6px; text-align: left; }
+.g-friends li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; border: 2px solid transparent; background: rgba(255, 255, 255, 0.06); cursor: pointer; b { flex: 1; } &.on { border-color: #fbbf24; background: rgba(251, 191, 36, 0.14); } }
+.g-friends li.empty { justify-content: center; cursor: default; color: var(--text-dim); font-size: 13px; }
+.tick { font-weight: 900; color: #fbbf24; }
+.g-pay { display: flex; justify-content: center; gap: 8px; margin: 6px 0; button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.14); font: inherit; font-weight: 900; color: #fff; background: rgba(255, 255, 255, 0.06); cursor: pointer; app-icon { font-size: 20px; } &.on { border-color: #fbbf24; background: rgba(251, 191, 36, 0.16); } &:disabled { opacity: 0.4; cursor: not-allowed; } } }

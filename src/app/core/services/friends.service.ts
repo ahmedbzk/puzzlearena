@@ -1,3 +1,4 @@
+import { ChatService } from '../chat/chat.service';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService, FriendsList, LobbyInvite, errorMessage } from '../api/api.service';
@@ -16,6 +17,7 @@ export class FriendsService {
   private auth = inject(AuthService);
   private router = inject(Router);
   private community = inject(CommunityService);
+  private chat = inject(ChatService);
 
   readonly list = signal<FriendsList | null>(null);
   readonly incoming = signal(0);
@@ -72,6 +74,7 @@ export class FriendsService {
         this.incoming.set(r.incoming);
         this.invites.set(r.invites);
         if (r.mail !== undefined) this.community.mailUnread.set(r.mail);
+        if (r.dm !== undefined && !this.chat.connected()) this.chat.pingUnread.set(r.dm);
       },
       error: () => undefined,
     });

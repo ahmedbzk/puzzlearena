@@ -18,7 +18,7 @@ import { MODAL_STYLES } from '../modals/modal.styles';
       <div class="backdrop" (click)="close()">
         <div class="panel-box" style="--w: 560px" (click)="$event.stopPropagation()">
           <button class="close" (click)="close()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
-          <h2 class="title"><app-icon name="scroll" /> {{ 'comm.mailTitle' | t }}</h2>
+          <h2 class="title"><app-icon name="announce" /> {{ 'comm.mailTitle' | t }}</h2>
           <p class="subtitle">{{ 'comm.mailSubtitle' | t }}</p>
 
           @if (selected(); as m) {
@@ -56,7 +56,7 @@ import { MODAL_STYLES } from '../modals/modal.styles';
             <ul class="list">
               @for (m of messages(); track m.id) {
                 <li [class.unread]="!m.read" (click)="open(m)">
-                  <span class="ico"><app-icon [name]="m.hasGift && !m.claimed ? 'gift' : 'scroll'" /></span>
+                  <span class="ico"><app-icon [name]="m.hasGift && !m.claimed ? 'gift' : 'announce'" /></span>
                   <span class="txt"><b>{{ text(m.title) }}</b><small>{{ when(m.createdAt) }}</small></span>
                   @if (m.hasGift && !m.claimed) {
                     <span class="pill">{{ 'comm.mailGift' | t }}</span>

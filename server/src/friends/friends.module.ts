@@ -15,6 +15,8 @@ import {
 import { IsString, Length, Matches } from 'class-validator';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { ArenaModule } from '../arena/arena.module';
+import { ArenaService } from '../arena/arena.service';
 import { levelInfo } from '../users/progression';
 import { markActive } from '../users/activity';
 import { blockedBetween, unreadMailCount } from '../community/social-rules';
@@ -49,7 +51,10 @@ export class FriendsService {
   /** userId → invites waiting for them. */
   private invites = new Map<number, LobbyInvite[]>();
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private arena: ArenaService,
+  ) {}
 
   async list(userId: number) {
     const rows = await this.prisma.friendship.findMany({
@@ -85,11 +90,12 @@ export class FriendsService {
   async ping(userId: number) {
     await this.prisma.user.update({ where: { id: userId }, data: { lastSeenAt: new Date() } });
     void markActive(this.prisma, userId);
-    const [incoming, mail] = await Promise.all([
+    const [incoming, mail, dm] = await Promise.all([
       this.prisma.friendship.count({ where: { friendId: userId, status: 'pending' } }),
       unreadMailCount(this.prisma, userId),
+      this.prisma.chatMessage.count({ where: { toId: userId, readAt: null } }),
     ]);
-    return { incoming, mail, invites: this.pending(userId) };
+    return { incoming, mail, dm, invites: this.pending(userId) };
   }
 
   async request(userId: number, rawName: string) {
@@ -142,6 +148,8 @@ export class FriendsService {
     const list = this.pending(friendId).filter((i) => i.fromId !== userId);
     list.push({ fromId: userId, fromName: me.username, fromAvatar: me.avatar, code, at: Date.now() });
     this.invites.set(friendId, list.slice(-5));
+    // An invited friend skips the room password.
+    this.arena.allowInvite(code, userId, friendId);
     return { ok: true };
   }
 
@@ -199,5 +207,5 @@ export class FriendsController {
   }
 }
 
-@Module({ controllers: [FriendsController], providers: [FriendsService] })
+@Module({ imports: [ArenaModule], controllers: [FriendsController], providers: [FriendsService] })
 export class FriendsModule {}

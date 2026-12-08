@@ -11,9 +11,21 @@
         }
       </button>
       <button class="chip mail" (click)="community.inboxOpen.set(true)" [title]="'comm.mailTitle' | t">
-        <span class="c-icon"><app-icon name="scroll" /></span> {{ 'comm.mail' | t }}
+        <span class="c-icon"><app-icon name="announce" /></span> {{ 'comm.mail' | t }}
         @if (community.mailUnread()) {
           <span class="badge">{{ community.mailUnread() }}</span>
+        }
+      </button>
+      <button class="chip chat" (click)="chat.toggle()" [title]="'chat.title' | t">
+        <span class="c-icon"><app-icon name="chat" /></span> {{ 'chat.title' | t }}
+        @if (chat.badge()) {
+          <span class="badge">{{ chat.badge() }}</span>
+        }
+      </button>
+      <button class="chip remind" (click)="notifications.show()" [title]="'notif.title' | t">
+        <span class="c-icon"><app-icon name="bell" /></span>
+        @if (notifications.unread()) {
+          <span class="dot"></span>
         }
       </button>
     </div>
@@ -99,11 +111,11 @@
           <span class="l-game"><app-icon [name]="g.id" /></span>
           <span class="l-body">
             <small class="l-name">{{ 'game.' + g.id + '.short' | t }}</small>
-            <strong>{{ tier(r.tier).icon }} {{ tier(r.tier).name }} · {{ r.rating }}</strong>
+            <strong><app-icon [name]="tier(r.tier).art" /> {{ tier(r.tier).name }} · {{ r.rating }}</strong>
             @if (r.rankedUnlocked) {
               <small class="l-rank">{{ 'lobby.rank' | t }} <b>#{{ r.rank }}</b></small>
             } @else if (g.onlineRanked) {
-              <small>🔒 {{ 'lobby.rankedLocked' | t }} {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
+              <small><app-icon name="lock" /> {{ 'lobby.rankedLocked' | t }} {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
             } @else {
               <small>{{ 'game.' + g.id + '.fact3' | t }}</small>
             }

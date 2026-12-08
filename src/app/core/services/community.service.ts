@@ -208,9 +208,6 @@ export class CommunityService {
   changePassword(current: string, password: string): Observable<{ ok: boolean }> {
     return this.http.post<{ ok: boolean }>(`${API_URL}/auth/password`, { current, password });
   }
-  newRecoveryCode(password: string): Observable<{ recoveryCode: string }> {
-    return this.http.post<{ recoveryCode: string }>(`${API_URL}/auth/recovery-code`, { password });
-  }
 
   readonly errorText = errorMessage;
 }

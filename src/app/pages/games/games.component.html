@@ -23,9 +23,9 @@
         <p>{{ 'game.' + g.id + '.tagline' | t }}</p>
         @if (auth.user()?.games?.[g.id]; as r) {
           <div class="league" [style.--c]="tier(r.tier).color">
-            {{ tier(r.tier).icon }} {{ tier(r.tier).name }} · {{ r.rating }}
+            <app-icon [name]="tier(r.tier).art" /> {{ tier(r.tier).name }} · {{ r.rating }}
             @if (!r.rankedUnlocked && g.onlineRanked) {
-              <small>🔒 {{ 'lobby.rankedLocked' | t }} {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
+              <small><app-icon name="lock" /> {{ 'lobby.rankedLocked' | t }} {{ r.unrankedPlayed }}/{{ r.unrankedRequired }}</small>
             }
           </div>
         }

@@ -111,7 +111,7 @@
   @if (result(); as res) {
     <div class="overlay result">
       <div class="result-card">
-        <div class="medal">{{ medal(res.placement) }}</div>
+        <div class="medal"><app-medal [place]="res.placement" /></div>
         <h2>{{ res.placement === 1 ? ('play.champion' | t) : ('play.placed' | t: { n: res.placement }) }}</h2>
         <p class="time">{{ 'play.time' | t }} <strong>{{ format(res.timeMs) }}</strong> · ❌ {{ 'play.sudokuMistakes' | t: { n: mistakes() } }}</p>
         <div class="save">
@@ -126,7 +126,7 @@
               <span class="pb"><span class="itx" [innerHTML]="'play.personalBest' | t  | icons"></span></span>
             }
             @if (r.tierChanged; as t) {
-              <span class="tier-change" [style.--c]="tier(t.to).color">{{ tier(t.to).icon }} {{ tier(t.from).name }} → {{ tier(t.to).name }}</span>
+              <span class="tier-change" [style.--c]="tier(t.to).color"><app-icon [name]="tier(t.to).art" /> {{ tier(t.from).name }} → {{ tier(t.to).name }}</span>
             }
           } @else if (saveError()) {
             <span class="err">{{ 'play.saveFailed' | t: { error: saveError() ?? '' } }}</span>
@@ -137,7 +137,7 @@
         <ol class="standings">
           @for (r of res.standings; track r.id; let i = $index) {
             <li [class.me]="r.isPlayer">
-              <span>{{ medal(i + 1) }}</span>
+              <span><app-medal [place]="i + 1" /></span>
               <span class="avatar"><app-face [value]="r.avatar" /></span>
               <span class="name">{{ r.name }}</span>
               <span class="val">{{ r.finishedAt !== null ? format(r.finishedAt) : ('hub.percent' | t: { n: (r.progress * 100).toFixed(0) }) }}</span>

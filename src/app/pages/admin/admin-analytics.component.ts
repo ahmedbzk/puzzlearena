@@ -52,6 +52,7 @@ const REASON: Record<string, string> = {
   referral: 'Davet ödülü',
   achievement: 'Başarım ödülü',
   mail: 'Posta hediyesi',
+  gift: 'Arkadaşa hediye',
 };
 
 /** One chart column: bar heights in % of the chart and the tooltip lines. */

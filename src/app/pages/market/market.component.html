@@ -291,6 +291,9 @@
             }
           }
         </div>
+        @if (item.price > 0 || item.gemPrice !== null) {
+          <button class="gift-link" (click)="startGift(item)"><app-icon name="gift" /> {{ 'gift.send' | t }}</button>
+        }
         @if (!item.owned && ((item.price > 0 && !canAfford(item)) && (item.gemPrice === null || !canAffordGems(item.gemPrice)))) {
           <p class="d-hint">{{ 'market.noBalance' | t }} <a (click)="detail.set(null); tab.set(item.gemPrice !== null ? 'gems' : 'coins')"><span class="itx" [innerHTML]="(item.gemPrice !== null ? 'market.getGems' : 'market.getCoins') | t  | icons"></span></a></p>
         }
@@ -371,6 +374,44 @@
         <button class="ghost" (click)="confirmingItem.set(null)">{{ 'market.cancel' | t }}</button>
         <button class="buy" [class.gem-btn]="c.currency === 'gems'" (click)="confirmItem()" [disabled]="busy() !== null">
           {{ (busy() ? 'market.processing' : 'market.buy') | t }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (gifting(); as g) {
+  <div class="modal-backdrop" (click)="gifting.set(null)">
+    <div class="modal gift" (click)="$event.stopPropagation()">
+      <span class="m-icon"><app-icon name="gift" /></span>
+      <h3>{{ 'gift.title' | t: { item: itemName(g.item) } }}</h3>
+      <p class="m-note">{{ 'gift.pick' | t }}</p>
+      <ul class="g-friends">
+        @for (f of friends.list()?.friends ?? []; track f.id) {
+          <li [class.on]="g.friendId === f.id" (click)="gifting.set({ item: g.item, friendId: f.id, currency: g.currency })">
+            <app-avatar [emoji]="f.avatar" [frame]="f.frame" [size]="36" />
+            <b>{{ f.username }}</b>
+            @if (g.friendId === f.id) {<span class="tick">✓</span>}
+          </li>
+        } @empty {
+          <li class="empty">{{ 'chat.noFriends' | t }}</li>
+        }
+      </ul>
+      <div class="g-pay">
+        @if (g.item.price > 0) {
+          <button [class.on]="g.currency === 'coins'" (click)="gifting.set({ item: g.item, friendId: g.friendId, currency: 'coins' })" [disabled]="!canAfford(g.item)"><app-icon name="coin" /> {{ g.item.price }}</button>
+        }
+        @if (g.item.gemPrice !== null) {
+          <button [class.on]="g.currency === 'gems'" (click)="gifting.set({ item: g.item, friendId: g.friendId, currency: 'gems' })" [disabled]="!canAffordGems(g.item.gemPrice)"><app-icon name="gem" /> {{ g.item.gemPrice }}</button>
+        }
+      </div>
+      @if (g.friendId !== null) {
+        <p class="m-note">{{ 'gift.note' | t: { name: friendName(g.friendId), n: costOf(g).left } }}</p>
+      }
+      <div class="m-actions">
+        <button class="ghost" (click)="gifting.set(null)">{{ 'market.cancel' | t }}</button>
+        <button class="buy" [class.gem-btn]="g.currency === 'gems'" (click)="sendGift()" [disabled]="busy() !== null || g.friendId === null || costOf(g).left < 0">
+          {{ (busy() ? 'market.processing' : 'gift.confirm') | t }}
         </button>
       </div>
     </div>

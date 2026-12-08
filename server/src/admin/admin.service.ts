@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { unlinkSync, writeFileSync } from 'fs';
@@ -11,6 +11,7 @@ import { settleEnergy } from '../users/energy';
 import { applyGems } from '../users/gem-ledger';
 import { levelInfo } from '../users/progression';
 import { AdminUser } from './admin.guard';
+import { assertCanManage, isOwnerName } from './owner';
 
 const ITEM_TYPES = ['avatar', 'frame', 'table', 'emote'];
 const RARITIES = ['common', 'rare', 'epic', 'legendary'];
@@ -174,10 +175,11 @@ export class AdminService {
     ]);
     const energy = settleEnergy({ energy: u.energy, at: u.energyAt, day: u.energyDay }, new Date());
     const { passwordHash: _hidden, ...safe } = u;
-    return { ...safe, hasPassword: !!_hidden, energyNow: energy.energy, level: levelInfo(u.xp).level, purchases, coinTxns, gemTxns, matches };
+    return { ...safe, hasPassword: !!_hidden, owner: isOwnerName(u.username), energyNow: energy.energy, level: levelInfo(u.xp).level, purchases, coinTxns, gemTxns, matches };
   }
 
   async adjustCurrency(admin: AdminUser, id: number, currency: 'coins' | 'gems', rawAmount: unknown, rawNote: unknown) {
+    await assertCanManage(this.prisma, admin, id);
     const amount = int(rawAmount, 'Miktar', -10_000_000, 10_000_000);
     if (!amount) throw new BadRequestException('Miktar 0 olamaz.');
     const note = str(rawNote, 'Açıklama', 120, false) || 'Yönetici düzeltmesi';
@@ -190,6 +192,7 @@ export class AdminService {
   }
 
   async setEnergy(admin: AdminUser, id: number, raw: unknown) {
+    await assertCanManage(this.prisma, admin, id);
     const energy = int(raw, 'Enerji', 0, 999);
     await this.prisma.user.update({ where: { id }, data: { energy, energyAt: new Date() } });
     await this.log(admin, 'user.energy', `#${id}`, { energy });
@@ -198,6 +201,7 @@ export class AdminService {
 
   async ban(admin: AdminUser, id: number, rawReason: unknown) {
     if (id === admin.id) throw new BadRequestException('Kendini yasaklayamazsın.');
+    await assertCanManage(this.prisma, admin, id);
     const reason = str(rawReason, 'Sebep', 160, false) || null;
     await this.prisma.user.update({ where: { id }, data: { bannedAt: new Date(), banReason: reason } });
     await this.live.reloadBans();
@@ -206,6 +210,7 @@ export class AdminService {
   }
 
   async unban(admin: AdminUser, id: number) {
+    await assertCanManage(this.prisma, admin, id);
     await this.prisma.user.update({ where: { id }, data: { bannedAt: null, banReason: null } });
     await this.live.reloadBans();
     await this.log(admin, 'user.unban', `#${id}`);
@@ -214,6 +219,7 @@ export class AdminService {
 
   async setRole(admin: AdminUser, id: number, role: unknown) {
     if (typeof role !== 'string' || !ROLES.includes(role)) throw new BadRequestException('Rol geçersiz.');
+    if (!admin.owner) throw new ForbiddenException('Yönetici yetkisini sadece ana yönetici verip alabilir.');
     if (id === admin.id && role !== 'admin') throw new BadRequestException('Kendi yöneticiliğini kaldıramazsın.');
     await this.prisma.user.update({ where: { id }, data: { role } });
     await this.log(admin, 'user.role', `#${id}`, { role });
@@ -221,6 +227,7 @@ export class AdminService {
   }
 
   async grantItem(admin: AdminUser, id: number, rawItem: unknown) {
+    await assertCanManage(this.prisma, admin, id);
     const itemId = str(rawItem, 'Ürün', 32);
     const item = await this.prisma.item.findUnique({ where: { id: itemId } });
     if (!item) throw new NotFoundException('Ürün bulunamadı.');
@@ -230,6 +237,7 @@ export class AdminService {
   }
 
   async revokeItem(admin: AdminUser, id: number, itemId: string) {
+    await assertCanManage(this.prisma, admin, id);
     await this.prisma.userItem.deleteMany({ where: { userId: id, itemId } });
     // Unequip it if it was worn.
     const u = await this.prisma.user.findUnique({ where: { id }, select: { frameItemId: true, tableItemId: true } });

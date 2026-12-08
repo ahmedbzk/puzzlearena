@@ -48,8 +48,15 @@ model User {
   /// Set = the account is banned (cannot sign in or play).
   bannedAt           DateTime? @map("banned_at")
   banReason          String?   @map("ban_reason") @db.VarChar(160)
-  /// bcrypt hash of the one-time recovery code ("şifremi unuttum" without e-mail).
-  recoveryHash       String?   @map("recovery_hash") @db.VarChar(100)
+  /// Set once the player typed the code we e-mailed (never required, only reminded).
+  emailVerifiedAt    DateTime? @map("email_verified_at")
+  /// Social sign-in accounts (Google "sub", Facebook user id).
+  googleId           String?   @unique @map("google_id") @db.VarChar(64)
+  facebookId         String?   @unique @map("facebook_id") @db.VarChar(64)
+  /// False until a new player picked an avatar and frame on the welcome screen.
+  onboarded          Boolean   @default(true)
+  /// Global chat: an admin can silence a player until this time.
+  chatMutedUntil     DateTime? @map("chat_muted_until")
   /// Personal invite code (made on first use) and who invited this player.
   inviteCode         String?   @unique @map("invite_code") @db.VarChar(12)
   referredById       Int?      @map("referred_by_id")
@@ -83,6 +90,11 @@ model User {
   inboxStates    InboxState[]
   achievements   AchievementClaim[]
   activity       UserActivity[]
+  emailCodes     EmailCode[]
+  chatSent       ChatMessage[]       @relation("ChatFrom")
+  chatReceived   ChatMessage[]       @relation("ChatTo")
+  notifications  Notification[]
+  notifReads     NotificationRead[]
 
   @@map("users")
 }
@@ -534,33 +546,34 @@ model Translation {
 
 /// Campaign: lobby banner, one-time popup, sale (discount / bonus) or reward boost, in a time window.
 model Campaign {
-  id          Int      @id @default(autoincrement())
+  id           Int           @id @default(autoincrement())
   /// Internal name (only shown in the panel).
-  name        String   @db.VarChar(80)
+  name         String        @db.VarChar(80)
   /// banner | popup | sale | boost
-  kind        String   @db.VarChar(12)
+  kind         String        @db.VarChar(12)
   /// JSON {"tr": "...", "en": "..."}
-  title       String   @db.Text
-  body        String   @db.Text
-  imageUrl    String?  @map("image_url") @db.VarChar(255)
+  title        String        @db.Text
+  body         String        @db.Text
+  imageUrl     String?       @map("image_url") @db.VarChar(255)
   /// In-app route the button opens (e.g. /market).
-  ctaRoute    String?  @map("cta_route") @db.VarChar(80)
+  ctaRoute     String?       @map("cta_route") @db.VarChar(80)
   /// JSON {"tr": "...", "en": "..."}
-  ctaLabel    String?  @map("cta_label") @db.Text
-  startsAt    DateTime @map("starts_at")
-  endsAt      DateTime @map("ends_at")
-  active      Boolean  @default(true)
-  priority    Int      @default(0)
+  ctaLabel     String?       @map("cta_label") @db.Text
+  startsAt     DateTime      @map("starts_at")
+  endsAt       DateTime      @map("ends_at")
+  active       Boolean       @default(true)
+  priority     Int           @default(0)
   /// sale: % off gold/gem item prices.
-  discountPct Int      @default(0) @map("discount_pct")
+  discountPct  Int           @default(0) @map("discount_pct")
   /// sale: % extra currency on real-money packages.
-  bonusPct    Int      @default(0) @map("bonus_pct")
+  bonusPct     Int           @default(0) @map("bonus_pct")
   /// boost: match gold/XP multiplier in percent (200 = double).
-  boostPct    Int      @default(100) @map("boost_pct")
+  boostPct     Int           @default(100) @map("boost_pct")
   /// Comma separated targets: item ids, package ids, "items:*", "items:avatar", "packages:*" …
-  targets     String   @default("") @db.VarChar(500)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  targets      String        @default("") @db.VarChar(500)
+  notification Notification?
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
 
   @@index([active, startsAt, endsAt])
   @@map("campaigns")
@@ -698,4 +711,81 @@ model UserActivity {
   @@id([userId, day])
   @@index([day])
   @@map("user_activity")
+}
+
+/// One-time codes sent by e-mail: confirm the address or reset the password.
+model EmailCode {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  /// verify | reset
+  purpose   String   @db.VarChar(8)
+  /// The address the code went to (verify: the one being confirmed).
+  email     String   @db.VarChar(191)
+  /// sha256 of the 6-digit code.
+  codeHash  String   @map("code_hash") @db.VarChar(64)
+  attempts  Int      @default(0)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+  @@map("email_codes")
+}
+
+/// Private messages between friends (the global chat lives only in memory).
+model ChatMessage {
+  id        Int       @id @default(autoincrement())
+  fromId    Int       @map("from_id")
+  toId      Int       @map("to_id")
+  text      String    @db.VarChar(300)
+  createdAt DateTime  @default(now()) @map("created_at")
+  readAt    DateTime? @map("read_at")
+
+  from User @relation("ChatFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to   User @relation("ChatTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@index([toId, readAt])
+  @@index([fromId, toId, createdAt])
+  @@map("chat_messages")
+}
+
+/// Bell notifications ("Bildirimler"): personal (userId) or for everyone (userId null).
+/// Active campaigns get one automatically (campaignId), so they show up under the bell too.
+model Notification {
+  id         Int       @id @default(autoincrement())
+  userId     Int?      @map("user_id")
+  /// admin | campaign | system
+  kind       String    @default("admin") @db.VarChar(16)
+  /// LocalText JSON ({"tr": "...", "en": "..."}).
+  title      String    @db.Text
+  body       String    @db.Text
+  /// In-app route the notification opens (e.g. /market).
+  route      String?   @db.VarChar(120)
+  campaignId Int?      @unique @map("campaign_id")
+  sentBy     String?   @map("sent_by") @db.VarChar(32)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  expiresAt  DateTime? @map("expires_at")
+
+  user     User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaign Campaign?          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  reads    NotificationRead[]
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+/// A notification this player has seen (the bell's red dot counts the rest).
+model NotificationRead {
+  notificationId Int      @map("notification_id")
+  userId         Int      @map("user_id")
+  readAt         DateTime @default(now()) @map("read_at")
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([notificationId, userId])
+  @@index([userId])
+  @@map("notification_reads")
 }

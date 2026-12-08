@@ -79,7 +79,10 @@ export class UsersService {
       ...levelInfo(user.xp),
       games,
       steamLinked: !!user.steamId,
-      hasRecovery: !!user.recoveryHash,
+      email: user.email,
+      emailVerified: !!user.emailVerifiedAt,
+      hasPassword: !!user.passwordHash,
+      onboarded: user.onboarded,
       role: user.role,
       createdAt: user.createdAt,
     };

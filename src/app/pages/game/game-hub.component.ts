@@ -9,13 +9,14 @@ import { GameInfo, gameInfo } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
 import { CommunityService } from '../../core/services/community.service';
 import { GAME_MODES } from '../../core/services/game-setup.service';
-import { formatDuration, medal, tierStyle } from '../../core/tiers';
+import { formatDuration, tierStyle } from '../../core/tiers';
 import { TranslatePipe } from '../../core/i18n/i18n.service';
 import { GameGuideComponent } from './game-guide.component';
 import { JigsawSetupComponent } from './jigsaw-setup.component';
 import { MemorySetupComponent } from './memory-setup.component';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
+import { MedalComponent } from '../../shared/medal.component';
 
 /** play: the game's lobby (OYNA → game → modes) · ranking / guide: opened from the lobby. */
 export type HubView = 'play' | 'ranking' | 'guide';
@@ -24,7 +25,7 @@ export type HubView = 'play' | 'ranking' | 'guide';
 @Component({
   selector: 'app-game-hub',
   standalone: true,
-  imports: [GameIconComponent, FaceComponent, JigsawSetupComponent, MemorySetupComponent, SudokuSetupComponent, GameGuideComponent, TranslatePipe, IconsPipe],
+  imports: [GameIconComponent, FaceComponent, JigsawSetupComponent, MemorySetupComponent, SudokuSetupComponent, GameGuideComponent, TranslatePipe, IconsPipe, MedalComponent],
   templateUrl: './game-hub.component.html',
   styleUrl: './game-hub.component.scss',
 })
@@ -52,7 +53,6 @@ export class GameHubComponent implements OnInit, OnDestroy {
 
   readonly modes = GAME_MODES;
   readonly tier = tierStyle;
-  readonly medal = medal;
   readonly format = formatTime;
   readonly duration = formatDuration;
 

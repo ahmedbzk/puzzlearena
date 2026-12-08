@@ -27,7 +27,8 @@ import {
   BOT_LEVELS,
   BotLevel,
 } from './arena.config';
-import { Participant, PlayStats, Room, RoomHost, RoomSettings, progressOf } from './room';
+import { CHAT_MAX, Participant, PlayStats, Room, RoomHost, RoomSettings, progressOf } from './room';
+import { cleanChat } from '../chat/profanity';
 import { ONLINE_ASPECT, PLAYER_COLORS, chooseGrid, subSeed } from './shared';
 
 export interface ArenaUser {
@@ -43,7 +44,29 @@ interface Waiting {
 }
 
 /** Thrown to the gateway as a readable message. */
-export class ArenaError extends Error {}
+export class ArenaError extends Error {
+  constructor(
+    message: string,
+    /** Machine-readable reason for the client (e.g. 'password'). */
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
+/** A private room shared to the global chat. */
+export interface RoomShare {
+  code: string;
+  game: string;
+  party: string;
+  locked: boolean;
+  players: number;
+  maxPlayers: number;
+}
+
+const ROOM_PASSWORD_MAX = 20;
+const SHARE_EVERY_MS = 60_000;
+const RANKED_NO_ROOM = 'Dereceli maçlar odayla oynanmaz; tek başına eşleşmeye gir.';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const RANKED_SOLO = 'Dereceli tek başına oynanır; partiyle oynanamaz.';
@@ -231,7 +254,15 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
 
   // ------------------------------------------------------------ private rooms
 
-  async createRoom(user: ArenaUser, socketId: string, game: string, raw: Partial<RoomSettings>) {
+  private static cleanPassword(raw: unknown): string | null {
+    const p = String(raw ?? '').trim();
+    if (!p) return null;
+    if (p.length > ROOM_PASSWORD_MAX) throw new ArenaError(`Şifre en fazla ${ROOM_PASSWORD_MAX} karakter olabilir.`);
+    return p;
+  }
+
+  async createRoom(user: ArenaUser, socketId: string, game: string, raw: Partial<RoomSettings>, rawPassword?: unknown) {
+    const password = ArenaService.cleanPassword(rawPassword);
     this.checkGame(game);
     this.checkOpen(game, 'private');
     const settings = this.cleanSettings(raw, { party: 'private', mode: 48, variant: 'classic', picture: 'random', sabotage: false, maxPlayers: 4 });
@@ -240,24 +271,49 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     do code = Array.from(randomBytes(5), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
     while (this.byCode.has(code));
     const room = this.newRoom('private', game, settings, false, code);
+    room.password = password;
     await this.addToRoom(room, user, socketId);
     return { code };
   }
 
-  async joinRoom(user: ArenaUser, socketId: string, rawCode: string) {
+  /** Host: set or clear the room password. */
+  setPassword(userId: number, raw: unknown) {
+    const room = this.hostRoom(userId);
+    room.password = ArenaService.cleanPassword(raw);
+    room.emitRoom();
+  }
+
+  /** A friend invited by someone in the room gets in without the password. */
+  allowInvite(code: string, fromUserId: number, friendId: number): void {
+    const room = this.byCode.get(String(code ?? '').trim().toUpperCase());
+    if (room && room.find(fromUserId)) room.allowed.add(friendId);
+  }
+
+  /** What the global chat shows for a shared room (the caller must be in it, lobby only). */
+  shareInfo(userId: number): RoomShare {
+    const room = this.ownRoom(userId);
+    if (room.kind !== 'private' || room.phase !== 'lobby' || !room.code) throw new ArenaError('Bu oda paylaşılamaz.');
+    if (room.participants.length >= room.settings.maxPlayers) throw new ArenaError('Oda dolu.');
+    const now = Date.now();
+    if (now - room.sharedAt < SHARE_EVERY_MS) throw new ArenaError(`Bu oda az önce paylaşıldı; ${Math.ceil((SHARE_EVERY_MS - (now - room.sharedAt)) / 1000)} sn sonra tekrar dene.`);
+    room.sharedAt = now;
+    return { code: room.code, game: room.game, party: room.settings.party, locked: !!room.password, players: room.participants.length, maxPlayers: room.settings.maxPlayers };
+  }
+
+  async joinRoom(user: ArenaUser, socketId: string, rawCode: string, rawPassword?: unknown) {
     const code = String(rawCode ?? '').trim().toUpperCase();
     const room = this.byCode.get(code);
     if (!room) throw new ArenaError('Bu kodla bir oda yok.');
     if (room.phase !== 'lobby' && !room.find(user.id)) throw new ArenaError('Bu odada maç başladı.');
     if (room.phase === 'lobby') this.checkOpen(room.game, 'private');
     if (!room.find(user.id) && room.participants.length >= room.settings.maxPlayers) throw new ArenaError('Oda dolu.');
+    if (room.password && !room.find(user.id) && !room.allowed.has(user.id)) {
+      const given = String(rawPassword ?? '').trim();
+      if (!given) throw new ArenaError('Bu oda şifreli.', 'password');
+      if (given !== room.password) throw new ArenaError('Şifre yanlış.', 'password');
+    }
     if (this.userRoom.get(user.id) !== room) this.leave(user.id);
     await this.addToRoom(room, user, socketId);
-    // Ranked is played alone: a lobby that gets a second player switches to a quick match.
-    if (room.phase === 'lobby' && room.settings.party === 'ranked' && room.activeHumans.length > 1) {
-      room.settings = this.cleanSettings({ party: 'quick' }, room.settings);
-      room.emitRoom();
-    }
     return { code };
   }
 
@@ -267,10 +323,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     if (room.hostId !== room.find(userId)?.id) throw new ArenaError('Ayarları sadece oda sahibi değiştirebilir.');
     const settings = this.cleanSettings(raw, room.settings);
     if (settings.party !== room.settings.party) this.checkOpen(room.game, settings.party);
-    if (settings.party === 'ranked' && room.activeHumans.length > 1) throw new ArenaError(RANKED_SOLO);
     if (settings.maxPlayers < room.participants.length) throw new ArenaError('Odada bundan fazla oyuncu var; önce birini çıkar.');
-    // Ranked is humans only.
-    if (settings.party === 'ranked') room.removeBots();
     room.settings = settings;
     room.emitRoom();
   }
@@ -364,6 +417,8 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   private cleanSettings(raw: Partial<RoomSettings>, base: RoomSettings): RoomSettings {
     const party = (raw.party ?? base.party ?? 'private') as PartyKind;
     if (!PARTY_KINDS.includes(party)) throw new ArenaError('Bilinmeyen mod.');
+    // Ranked is always a solo queue, never a room friends can join.
+    if (party === 'ranked') throw new ArenaError(RANKED_NO_ROOM);
     // Switching what the lobby plays keeps the other choices when they still fit, else picks a sensible one.
     const sizes = ArenaService.partyPlayers(party);
     let maxPlayers = Number(raw.maxPlayers ?? base.maxPlayers);
@@ -377,8 +432,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
       if (raw.mode !== undefined && raw.party === undefined) throw new ArenaError('Bu parça sayısı seçilemez.');
       mode = party === 'royale' ? 80 : modes.includes(48) ? 48 : modes[0];
     }
-    let variant = raw.variant ?? base.variant;
-    if (party === 'ranked') variant = 'classic';
+    const variant = raw.variant ?? base.variant;
     if (!VARIANTS.includes(variant)) throw new ArenaError('Bilinmeyen kural.');
     const picture = raw.picture ?? base.picture;
     if (picture !== 'random' && !(PICTURES as readonly string[]).includes(picture)) throw new ArenaError('Bilinmeyen resim.');
@@ -439,6 +493,27 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
 
   unwatch(userId: number, socketId: string) {
     this.userRoom.get(userId)?.unwatch(socketId);
+  }
+
+  private chatMutes = new Map<number, { until: number; checked: number }>();
+
+  /** Room lobby chat: only rooms with at least two humans (never bot games). */
+  async say(userId: number, raw: string) {
+    const room = this.userRoom.get(userId);
+    if (!room) throw new ArenaError('Bir odada değilsin.');
+    if (room.humans.length < 2) throw new ArenaError('Bu odada sohbet yok.');
+    const text = cleanChat(String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX));
+    if (!text) throw new ArenaError('Mesaj boş.');
+    const now = Date.now();
+    let m = this.chatMutes.get(userId);
+    if (!m || now - m.checked > 30_000) {
+      const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { chatMutedUntil: true } });
+      m = { until: u?.chatMutedUntil?.getTime() ?? 0, checked: now };
+      this.chatMutes.set(userId, m);
+    }
+    if (m.until > now) throw new ArenaError(`Sohbette ${Math.ceil((m.until - now) / 60_000)} dakika susturuldun.`);
+    if (!room.say(userId, text)) throw new ArenaError('Biraz yavaş yaz.');
+    return {};
   }
 
   emote(userId: number, emoji: string) {

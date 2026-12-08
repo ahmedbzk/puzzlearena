@@ -67,6 +67,56 @@
       <button class="go-btn" (click)="next()">{{ 'hub.continue' | t }}</button>
     </footer>
   </div>
+} @else if (step() === 'private') {
+  <!-- ============================================================ step 2b: make a private room (settings + password first) -->
+  <div class="screen pr-screen">
+    <header class="titlebar">
+      <button class="tb-back" (click)="backToModes()" [title]="'hub.backToGames' | t">‹</button>
+      <h2>{{ 'arena.createRoomTitle' | t }}</h2>
+      <span class="tb-side"></span>
+    </header>
+
+    <div class="pr-body">
+      <div class="pr-hero">
+        <span class="pr-badge"><app-icon name="key" /></span>
+        <div>
+          <h3>{{ 'arena.createRoomTitle' | t }}</h3>
+          <p>{{ 'arena.createRoomSub' | t }}</p>
+        </div>
+      </div>
+
+      <div class="pr-grid">
+        <section class="pr-panel">
+          <h4><app-icon name="gear" /> {{ 'arena.matchSettings' | t | noEmoji }}</h4>
+          <app-room-settings-form [value]="roomDraft()" (change)="patchDraft($event)" />
+        </section>
+
+        <section class="pr-panel pr-pass">
+          <h4><app-icon name="lock" /> {{ 'arena.password' | t }}</h4>
+          <div class="pr-toggle">
+            <button [class.on]="!passOn()" (click)="passOn.set(false)">
+              <app-icon name="friends" />
+              <b>{{ 'arena.passwordNone' | t }}</b>
+              <small>{{ 'arena.passwordNoneSub' | t }}</small>
+            </button>
+            <button [class.on]="passOn()" (click)="passOn.set(true)">
+              <app-icon name="lock" />
+              <b>{{ 'arena.passwordOn' | t }}</b>
+              <small>{{ 'arena.passwordOnSub' | t }}</small>
+            </button>
+          </div>
+          @if (passOn()) {
+            <input class="pr-input" type="text" maxlength="20" autocomplete="off" [placeholder]="'arena.passwordPh' | t" [value]="roomPass()" (input)="roomPass.set($any($event.target).value)" (keydown.enter)="createPrivate()" />
+          }
+          <p class="pr-hint"><app-icon name="invite" /> {{ 'arena.passwordHint' | t }}</p>
+        </section>
+      </div>
+    </div>
+
+    <footer class="pr-foot">
+      <button class="pr-go" [disabled]="passOn() && !roomPass().trim()" (click)="createPrivate()"><app-icon name="key" /> {{ 'arena.createRoomBtn' | t }}</button>
+    </footer>
+  </div>
 } @else {
   <!-- ============================================================ step 2: local lobby (bots, daily, rush) -->
   <div class="party-screen">
@@ -194,7 +244,7 @@
           }
           @if (showPictures()) {
             <div class="st-row tall" style="--oc: #ec4899">
-              <span class="st-ico">🖼️</span>
+              <span class="st-ico"><app-icon name="picture" /></span>
               <span class="st-label">{{ 'hub.picture' | t }} <small>{{ pictureLabel() }}</small> <button class="mini-link" (click)="shufflePreviews()"><span class="itx" [innerHTML]="'hub.shuffle' | t  | icons"></span></button></span>
               <div class="choices">
                 @for (t of themes(); track t.id) {

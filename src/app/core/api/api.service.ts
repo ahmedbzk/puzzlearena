@@ -61,8 +61,13 @@ export interface UserProfile {
   nextLevelXp: number;
   games: Record<GameId, GameRating>;
   steamLinked: boolean;
-  /** A recovery code is set ("şifremi unuttum" works). */
-  hasRecovery?: boolean;
+  email?: string | null;
+  /** The e-mail code was typed (never required, only reminded). */
+  emailVerified?: boolean;
+  /** False for Google/Facebook-only accounts. */
+  hasPassword?: boolean;
+  /** False until a new player picked an avatar on the welcome screen. */
+  onboarded?: boolean;
   /** player | admin (admin sees the management panel). */
   role?: string;
   createdAt: string;
@@ -71,9 +76,16 @@ export interface UserProfile {
 export interface AuthResponse {
   token: string;
   user: UserProfile;
-  /** Sent once at sign-up and after a recovery: the player must keep it. */
-  recoveryCode?: string;
 }
+
+/** Client ids for social sign-in (null = that button stays hidden). */
+export interface AuthProviders {
+  google: string | null;
+  facebook: string | null;
+}
+
+/** The interface language, for e-mails the server sends. */
+const langHeader = () => ({ headers: { 'X-Lang': document.documentElement.lang || 'tr' } });
 
 export interface SubmitMatchRequest {
   gameType: GameId;
@@ -503,12 +515,41 @@ export function errorMessage(err: unknown): string {
 export class ApiService {
   private http = inject(HttpClient);
 
-  recover(body: { login: string; code: string; password: string }): Observable<AuthResponse> {
-    return this.http.post<AuthResponse>(`${API_URL}/auth/recover`, body);
+  register(body: { username: string; password: string; email: string; invite?: string }): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${API_URL}/auth/register`, body, langHeader());
   }
 
-  register(body: { username: string; password: string; email?: string; avatar?: string; invite?: string }): Observable<AuthResponse> {
-    return this.http.post<AuthResponse>(`${API_URL}/auth/register`, body);
+  providers(): Observable<AuthProviders> {
+    return this.http.get<AuthProviders>(`${API_URL}/auth/providers`);
+  }
+
+  socialLogin(provider: 'google' | 'facebook', token: string, invite?: string): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${API_URL}/auth/${provider}`, { token, invite });
+  }
+
+  /** "Şifremi unuttum": a code to the account's e-mail, then code + new password. */
+  forgot(login: string): Observable<{ ok: boolean }> {
+    return this.http.post<{ ok: boolean }>(`${API_URL}/auth/forgot`, { login }, langHeader());
+  }
+
+  reset(body: { login: string; code: string; password: string }): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${API_URL}/auth/reset`, body);
+  }
+
+  setEmail(email: string, password?: string): Observable<UserProfile> {
+    return this.http.post<UserProfile>(`${API_URL}/auth/email`, { email, password }, langHeader());
+  }
+
+  emailCode(): Observable<{ ok: boolean }> {
+    return this.http.post<{ ok: boolean }>(`${API_URL}/auth/email/code`, {}, langHeader());
+  }
+
+  verifyEmail(code: string): Observable<UserProfile> {
+    return this.http.post<UserProfile>(`${API_URL}/auth/email/verify`, { code });
+  }
+
+  onboarded(): Observable<UserProfile> {
+    return this.http.post<UserProfile>(`${API_URL}/auth/onboarded`, {});
   }
 
   login(body: { login: string; password: string }): Observable<AuthResponse> {
@@ -619,6 +660,11 @@ export class ApiService {
     return this.http.post<UserProfile>(`${API_URL}/shop/${itemId}/buy`, { currency, expectedCost });
   }
 
+  /** Buy an item for a friend: it goes to their Posta kutusu. */
+  gift(itemId: string, friendId: number, currency: 'coins' | 'gems', expectedCost?: number): Observable<UserProfile> {
+    return this.http.post<UserProfile>(`${API_URL}/shop/${itemId}/gift`, { friendId, currency, expectedCost });
+  }
+
   /** Gem packages use the same purchase endpoint as coin packages. */
   buyGems(packageId: string, requestId?: string): Observable<{ orderId: string; gemsAdded: number; user: UserProfile }> {
     return this.http.post<{ orderId: string; gemsAdded: number; user: UserProfile }>(`${API_URL}/shop/coins/${packageId}/purchase`, { requestId });
@@ -632,8 +678,8 @@ export class ApiService {
     return this.http.get<FriendsList>(`${API_URL}/friends`);
   }
 
-  friendsPing(): Observable<{ incoming: number; mail?: number; invites: LobbyInvite[] }> {
-    return this.http.post<{ incoming: number; mail?: number; invites: LobbyInvite[] }>(`${API_URL}/friends/ping`, {});
+  friendsPing(): Observable<{ incoming: number; mail?: number; dm?: number; invites: LobbyInvite[] }> {
+    return this.http.post<{ incoming: number; mail?: number; dm?: number; invites: LobbyInvite[] }>(`${API_URL}/friends/ping`, {});
   }
 
   friendRequest(username: string): Observable<FriendsList> {

@@ -68,17 +68,21 @@ export class AuthService {
     return this.api.login({ login, password }).pipe(tap((res) => this.setSession(res)));
   }
 
-  register(data: { username: string; password: string; email?: string; avatar?: string; invite?: string }): Observable<AuthResponse> {
+  register(data: { username: string; password: string; email: string; invite?: string }): Observable<AuthResponse> {
     return this.api.register(data).pipe(tap((res) => this.setSession(res)));
   }
 
-  /** "Şifremi unuttum": username + recovery code + new password. */
-  recover(data: { login: string; code: string; password: string }): Observable<AuthResponse> {
-    return this.api.recover(data).pipe(tap((res) => this.setSession(res)));
+  socialLogin(provider: 'google' | 'facebook', token: string, invite?: string): Observable<AuthResponse> {
+    return this.api.socialLogin(provider, token, invite).pipe(tap((res) => this.setSession(res)));
   }
 
-  /** A recovery code to show once (after sign-up, a recovery or "new code" in settings). */
-  readonly recoveryCode = signal<string | null>(null);
+  /** "Şifremi unuttum", step 2: the e-mailed code + a new password signs the player in. */
+  reset(data: { login: string; code: string; password: string }): Observable<AuthResponse> {
+    return this.api.reset(data).pipe(tap((res) => this.setSession(res)));
+  }
+
+  /** Welcome splash ("Hoş geldin, …"): once per app start after signing in. */
+  readonly welcome = signal(false);
 
   logout(): void {
     writeToken(null);
@@ -101,6 +105,7 @@ export class AuthService {
       this.api.me().subscribe({
         next: (u) => {
           this.user.set(u);
+          if (!sessionStorage.getItem('pa.welcomed')) this.welcome.set(true);
           this.restoring.set(false);
           this.loadAudioSettings();
           resolve(true);
@@ -127,7 +132,7 @@ export class AuthService {
     this.user.set(res.user);
     this.restoring.set(false);
     this.bannedNotice.set(false);
-    if (res.recoveryCode) this.recoveryCode.set(res.recoveryCode);
+    this.welcome.set(true);
     this.loadAudioSettings();
   }
 

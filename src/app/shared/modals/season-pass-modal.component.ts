@@ -81,7 +81,7 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
                         } @else if (canClaim(t, tr)) {
                           <button class="chunky green claim" (click)="claim(t, tr)" [disabled]="busy() !== null">{{ 'quests.claim' | t }}</button>
                         } @else if (tr === 'premium' && !s.premium) {
-                          <span class="state dim">🔒</span>
+                          <span class="state dim"><app-icon name="lock" /></span>
                         } @else {
                           <span class="state dim">{{ t.tier * s.xpPerTier }} XP</span>
                         }

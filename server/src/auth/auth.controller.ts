@@ -1,9 +1,13 @@
 import { Throttle } from '@nestjs/throttler';
 import { LIMIT } from '../common/throttle';
-import { Body, Controller, Get, HttpCode, Ip, Post, UseGuards } from '@nestjs/common';
-import { ConfirmPasswordDto, LoginDto, PasswordDto, RecoverDto, RegisterDto } from './auth.dto';
+import { Body, Controller, Get, Headers, HttpCode, Ip, Post, UseGuards } from '@nestjs/common';
+import { CodeDto, EmailDto, ForgotDto, LoginDto, PasswordDto, RegisterDto, ResetDto, SocialDto } from './auth.dto';
 import { AuthGuard, AuthUser, CurrentUser } from './auth.guard';
 import { AuthService } from './auth.service';
+import { socialConfig, verifyFacebook, verifyGoogle } from './social';
+
+/** Language for the e-mail text: the browser's, sent by the client as X-Lang. */
+const langOf = (h?: string) => (h ?? 'tr').slice(0, 2).toLowerCase();
 
 @Controller('auth')
 export class AuthController {
@@ -11,8 +15,8 @@ export class AuthController {
 
   @Throttle(LIMIT.register)
   @Post('register')
-  register(@Body() dto: RegisterDto) {
-    return this.auth.register(dto);
+  register(@Body() dto: RegisterDto, @Headers('x-lang') lang?: string) {
+    return this.auth.register(dto, langOf(lang));
   }
 
   @Throttle(LIMIT.login)
@@ -22,12 +26,40 @@ export class AuthController {
     return this.auth.login(dto, ip);
   }
 
-  /** "Şifremi unuttum": username + recovery code → new password (and a fresh code). */
-  @Throttle(LIMIT.recover)
-  @Post('recover')
+  /** Which social buttons to show (client ids are public; null = off). */
+  @Get('providers')
+  providers() {
+    return socialConfig();
+  }
+
+  @Throttle(LIMIT.login)
+  @Post('google')
   @HttpCode(200)
-  recover(@Body() dto: RecoverDto, @Ip() ip: string) {
-    return this.auth.recover(dto, ip);
+  async google(@Body() dto: SocialDto) {
+    return this.auth.socialLogin(await verifyGoogle(dto.token), dto.invite);
+  }
+
+  @Throttle(LIMIT.login)
+  @Post('facebook')
+  @HttpCode(200)
+  async facebook(@Body() dto: SocialDto) {
+    return this.auth.socialLogin(await verifyFacebook(dto.token), dto.invite);
+  }
+
+  /** "Şifremi unuttum", step 1: a code to the account's e-mail. */
+  @Throttle(LIMIT.recover)
+  @Post('forgot')
+  @HttpCode(200)
+  forgot(@Body() dto: ForgotDto, @Headers('x-lang') lang?: string) {
+    return this.auth.forgot(dto, langOf(lang));
+  }
+
+  /** Step 2: code + new password → signed in. */
+  @Throttle(LIMIT.recover)
+  @Post('reset')
+  @HttpCode(200)
+  reset(@Body() dto: ResetDto, @Ip() ip: string) {
+    return this.auth.reset(dto, ip);
   }
 
   @Throttle(LIMIT.recover)
@@ -39,11 +71,35 @@ export class AuthController {
   }
 
   @Throttle(LIMIT.recover)
-  @Post('recovery-code')
+  @Post('email')
   @HttpCode(200)
   @UseGuards(AuthGuard)
-  recoveryCode(@CurrentUser() user: AuthUser, @Body() dto: ConfirmPasswordDto) {
-    return this.auth.newRecoveryCode(user.id, dto.password);
+  email(@CurrentUser() user: AuthUser, @Body() dto: EmailDto, @Headers('x-lang') lang?: string) {
+    return this.auth.setEmail(user.id, dto, langOf(lang));
+  }
+
+  @Throttle(LIMIT.recover)
+  @Post('email/code')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  emailCode(@CurrentUser() user: AuthUser, @Headers('x-lang') lang?: string) {
+    return this.auth.resendVerify(user.id, langOf(lang));
+  }
+
+  @Throttle(LIMIT.recover)
+  @Post('email/verify')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  verify(@CurrentUser() user: AuthUser, @Body() dto: CodeDto) {
+    return this.auth.verifyEmail(user.id, dto.code);
+  }
+
+  /** Welcome screen done (avatar and frame picked). */
+  @Post('onboarded')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  onboarded(@CurrentUser() user: AuthUser) {
+    return this.auth.finishOnboarding(user.id);
   }
 
   @Get('me')
