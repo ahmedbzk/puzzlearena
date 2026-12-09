@@ -1,5 +1,5 @@
 import { MemorySteps, SudokuSteps } from './games';
-import { createSudoku, deckPairs } from '../daily-challenge/board-gen';
+import { createSudoku, deckFaces, deckPairs } from '../daily-challenge/board-gen';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MIN_MS_PER_STEP, speedSlackMs } from './arena.config';
@@ -117,5 +117,26 @@ describe('arena room', () => {
     assert.equal(mem.apply(a, b), 0, 'pair already found');
     for (let i = 0; i < 16; i++) for (let j = i + 1; j < 16; j++) if (pairs[i] === pairs[j]) mem.apply(i, j);
     assert.ok(mem.done);
+  });
+
+  it('reveals memory cards one flip at a time and decides the turn on the second card', () => {
+    const pairs = deckPairs(7, 16);
+    const faces = deckFaces(7, 16);
+    // Same deck as the client: equal faces exactly where the pair ids are equal.
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) assert.equal(faces[i] === faces[j], pairs[i] === pairs[j]);
+    const mem = new MemorySteps(7, 16);
+    const a = 0;
+    const b = pairs.findIndex((p, i) => i !== a && p === pairs[a]);
+    const c = pairs.findIndex((p) => p !== pairs[a]);
+    const first = mem.flip(a);
+    assert.deepEqual(first, { face: faces[a], pair: null, gained: 0 });
+    assert.equal(mem.flip(a), 'Bu kart zaten açık.');
+    assert.deepEqual(mem.flip(c), { face: faces[c], pair: [a, c], gained: 0 });
+    assert.equal(mem.mistakes, 1);
+    mem.flip(a);
+    assert.ok(mem.completesPair(b));
+    assert.deepEqual(mem.flip(b), { face: faces[b], pair: [a, b], gained: 1 });
+    assert.equal(mem.flip(b), 'Bu kart zaten eşleşti.');
+    assert.equal(mem.flip(99), 'Geçersiz kart.');
   });
 });

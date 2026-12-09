@@ -37,6 +37,10 @@ model User {
   showcase           String?   @db.VarChar(120)
   createdAt          DateTime  @default(now()) @map("created_at")
   lastLoginAt        DateTime? @map("last_login_at")
+  /// Salted hashes of the sign-up / last login IP (never the address): invite rewards
+  /// aren't paid for an account made on the inviter's own network.
+  signupIpHash       String?   @map("signup_ip_hash") @db.VarChar(40)
+  lastIpHash         String?   @map("last_ip_hash") @db.VarChar(40)
   /// Heartbeat from the open app (friends list: online = seen in the last 2 minutes).
   lastSeenAt         DateTime? @map("last_seen_at")
   /// Energy (oyun hakkı): rewarded matches cost 1. See src/users/energy.ts.
@@ -84,6 +88,8 @@ model User {
   seasonProgress SeasonProgress[]
   seasonClaims   SeasonClaim[]
   seasonResults  SeasonResult[]
+  clanMember     ClanMember?
+  clanRequests   ClanRequest[]
   blocks         UserBlock[]         @relation("Blocker")
   blockedBy      UserBlock[]         @relation("Blocked")
   reportsMade    PlayerReport[]      @relation("Reporter")
@@ -489,6 +495,12 @@ model MatchTicket {
   rewarded  Boolean
   /// Size the match was started with: the result must be for the same size.
   mode      Int?
+  /// Board of the match, chosen by the server (the client can't pick or replay one).
+  seed      Int?
+  /// Bot levels, comma separated (easy|normal|hard|expert): the server replays their race.
+  bots      String?   @db.VarChar(64)
+  /// Memory: every card turned up, JSON [{c, t, s}] (the deck stays on the server).
+  flipLog   String?   @map("flip_log") @db.Text
   createdAt DateTime  @default(now()) @map("created_at")
   usedAt    DateTime? @map("used_at")
 
@@ -514,6 +526,8 @@ model DailyChallengeRun {
   moves       Int       @default(0)
   /// Coins given right away for finishing.
   finishCoins Int       @default(0) @map("finish_coins")
+  /// Memory: every card turned up, JSON [{c, t, s}] (the deck stays on the server).
+  flipLog     String?   @map("flip_log") @db.Text
   /// Rank of the day, fixed when the reward is claimed (after the day is over).
   finalRank   Int?      @map("final_rank")
   rewardCoins Int       @default(0) @map("reward_coins")
@@ -832,4 +846,100 @@ model CheatFlag {
   @@index([createdAt])
   @@index([userId, createdAt])
   @@map("cheat_flags")
+}
+
+/// A player club: its own chat, weekly points from members' matches and a weekly chest.
+model Clan {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(20)
+  /// 2-4 letters/digits, shown as [TAG] next to member names.
+  tag         String   @unique @db.VarChar(4)
+  /// A drawn icon name (see CLAN_BADGES).
+  badge       String   @db.VarChar(32)
+  color       String   @db.VarChar(9)
+  description String   @default("") @db.VarChar(160)
+  /// true: anyone may join; false: join requests the leader/officers accept.
+  open        Boolean  @default(true)
+  minLevel    Int      @default(1) @map("min_level")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  members    ClanMember[]
+  requests   ClanRequest[]
+  messages   ClanMessage[]
+  weekPoints ClanWeekPoint[]
+
+  @@map("clans")
+}
+
+model ClanMember {
+  /// One clan per player.
+  userId   Int      @id @map("user_id")
+  clanId   Int      @map("clan_id")
+  /// leader | officer | member
+  role     String   @default("member") @db.VarChar(10)
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clan Clan @relation(fields: [clanId], references: [id], onDelete: Cascade)
+
+  @@index([clanId])
+  @@map("clan_members")
+}
+
+model ClanRequest {
+  clanId    Int      @map("clan_id")
+  userId    Int      @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  clan Clan @relation(fields: [clanId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([clanId, userId])
+  @@index([userId])
+  @@map("clan_requests")
+}
+
+/// Clan chat (last lines kept) and system lines: join / leave / kick / promote.
+model ClanMessage {
+  id        Int      @id @default(autoincrement())
+  clanId    Int      @map("clan_id")
+  userId    Int?     @map("user_id")
+  name      String   @db.VarChar(32)
+  avatar    String   @db.VarChar(64)
+  text      String   @db.VarChar(300)
+  /// chat | join | leave | kick | promote | demote | leader
+  kind      String   @default("chat") @db.VarChar(12)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  clan Clan @relation(fields: [clanId], references: [id], onDelete: Cascade)
+
+  @@index([clanId, id])
+  @@map("clan_messages")
+}
+
+/// XP a member earned for the clan in one ISO week ("2026-W50"). Kept when they leave.
+model ClanWeekPoint {
+  clanId Int    @map("clan_id")
+  userId Int    @map("user_id")
+  week   String @db.VarChar(8)
+  points Int    @default(0)
+
+  clan Clan @relation(fields: [clanId], references: [id], onDelete: Cascade)
+
+  @@id([clanId, userId, week])
+  @@index([week, clanId])
+  @@map("clan_week_points")
+}
+
+/// The weekly clan chest a player opened (one per week).
+model ClanChestClaim {
+  userId    Int      @map("user_id")
+  week      String   @db.VarChar(8)
+  clanId    Int      @map("clan_id")
+  tier      Int
+  coins     Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([userId, week])
+  @@map("clan_chest_claims")
 }

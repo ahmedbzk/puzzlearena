@@ -306,14 +306,14 @@ export class ShopService {
     if (await this.prisma.userItem.findUnique({ where: { userId_itemId: { userId: friendId, itemId } } })) {
       throw new BadRequestException('Arkadaşında bu ürün zaten var.');
     }
-    // A gift of the same item still waiting in their mail.
+    // An older gift of the same item still waiting in their mail (gifts used to go there).
     const waiting = await this.prisma.inboxMessage.findFirst({
       where: { userId: friendId, itemId, kind: 'gift', states: { none: { userId: friendId, claimedAt: { not: null } } } },
       select: { id: true },
     });
     if (waiting) throw new BadRequestException('Bu ürün ona zaten hediye edildi, posta kutusunda bekliyor.');
     const since = new Date(Date.now() - 24 * 3600_000);
-    const sentToday = await this.prisma.inboxMessage.count({ where: { kind: 'gift', sentBy: String(userId), createdAt: { gt: since } } });
+    const sentToday = await this.prisma.notification.count({ where: { kind: 'gift', sentBy: String(userId), createdAt: { gt: since } } });
     if (sentToday >= 10) throw new BadRequestException('Bugün en fazla 10 hediye gönderebilirsin.');
 
     const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { username: true } });
@@ -321,13 +321,16 @@ export class ShopService {
       const note = `${item.name} hediye edildi (#${friendId})`;
       if (currency === 'gems') await applyGems(tx, userId, -cost, 'gift', item.id, note);
       else await applyCoins(tx, userId, -cost, 'gift', item.id, note);
-      await tx.inboxMessage.create({
+      // Player gifts go straight into the friend's items, with a bell notification
+      // (the Duyurular box is only for the team's announcements).
+      await tx.userItem.create({ data: { userId: friendId, itemId: item.id, pricePaid: 0 } });
+      await tx.notification.create({
         data: {
           userId: friendId,
           kind: 'gift',
-          title: JSON.stringify({ tr: `${me.username} sana hediye gönderdi!`, en: `${me.username} sent you a gift!` }),
-          body: JSON.stringify({ tr: `${me.username} sana marketten bir hediye aldı. "Al" ile hemen eşyalarına ekle.`, en: `${me.username} bought you a gift from the shop. Tap "Take" to add it to your items.` }),
-          itemId: item.id,
+          title: JSON.stringify({ tr: `🎁 ${me.username} sana hediye gönderdi!`, en: `🎁 ${me.username} sent you a gift!` }),
+          body: JSON.stringify({ tr: `${item.name} artık senin. Markette "Sende olanlar" bölümünden kullanabilirsin.`, en: `${item.name} is yours now. Use it from "Owned" in the shop.` }),
+          route: '/market',
           // sender id (daily limit); the name is in the title
           sentBy: String(userId),
         },

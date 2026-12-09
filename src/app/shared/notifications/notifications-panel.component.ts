@@ -8,7 +8,7 @@ import { GameIconComponent } from '../game-icon.component';
 import { MODAL_STYLES } from '../modals/modal.styles';
 
 /** Kind of notification → its picture. */
-const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce', system: 'bell' };
+const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce', system: 'bell', gift: 'gift' };
 
 /**
  * The bell's list: notifications from the team (to this player or everyone) and running
@@ -74,7 +74,7 @@ const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce'
   styles: [
     MODAL_STYLES,
     `
-      .list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; max-height: min(62vh, 560px); overflow-y: auto; }
+      .list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; max-height: min(calc(var(--vh) * 62), 560px); overflow-y: auto; }
       .item {
         display: flex;
         align-items: center;

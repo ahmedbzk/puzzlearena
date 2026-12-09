@@ -107,6 +107,8 @@ import { GameIconComponent } from '../game-icon.component';
                         <span class="done">✓ {{ 'comm.inviteTaken' | t }}</span>
                       } @else if (i.ready) {
                         <button class="mini ok" [disabled]="fs.busy()" (click)="claimInvite(i.id)">{{ 'comm.inviteClaim' | t }}</button>
+                      } @else if (i.blocked) {
+                        <span class="wait">{{ (i.blocked === 'verify' ? 'comm.inviteNeedsVerify' : 'comm.inviteSameNetwork') | t }}</span>
                       } @else {
                         <span class="wait">{{ 'comm.inviteWait' | t: { level: r.level } }}</span>
                       }

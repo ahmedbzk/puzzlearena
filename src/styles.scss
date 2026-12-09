@@ -176,3 +176,23 @@ img.pa-ico {
   user-select: none;
   pointer-events: none;
 }
+
+/* Drawn back arrow inside round "‹" buttons (the button's own font-size was sized for the glyph). */
+app-icon.bk { font-size: 26px; vertical-align: middle; }
+app-icon.bk-s { font-size: 1.15em; vertical-align: -0.2em; }
+
+/* ---------- small screens: the app is drawn on a virtual screen and scaled to fit (core/viewport.ts) ---------- */
+:root { --vw: 1vw; --vh: 1vh; --vmin: 1vmin; --vmax: 1vmax; }
+/* Size rules ask app-root (the virtual screen) instead of the real one: @container app (max-width: …). */
+app-root { display: block; width: 100%; height: 100%; container: app / size; }
+html.scaled app-root {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: block;
+  width: var(--app-w);
+  height: var(--app-h);
+  overflow: hidden;
+  transform: scale(var(--s));
+  transform-origin: 0 0;
+}

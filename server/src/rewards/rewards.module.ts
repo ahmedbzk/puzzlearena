@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { addSeasonXp } from '../seasons/season-xp';
 import { applyCoins } from '../users/coin-ledger';
 import { applyGems } from '../users/gem-ledger';
-import { ONLINE_ENABLED } from '../users/progression';
+import { ONLINE_ENABLED, UNRANKED_REQUIRED } from '../users/progression';
 import { UsersService } from '../users/users.service';
 import { Metric, Period, QuestDef } from './reward-rules';
 import { LIVE } from '../live/live-config';
@@ -49,7 +49,7 @@ function previousDay(key: string): string {
 
 
 /** Key, start and end of the current daily / weekly (Mon–Sun) / monthly window. */
-function window(period: Period, now = new Date()): { key: string; start: Date; end: Date } {
+export function periodWindow(period: Period, now = new Date()): { key: string; start: Date; end: Date } {
   const today = localDate(now);
   if (period === 'daily') {
     return { key: dayKey(now), start: toInstant(today), end: toInstant(new Date(today.getTime() + DAY_MS)) };
@@ -79,6 +79,8 @@ function activePool(period: Period, rankedOk: boolean): QuestDef[] {
   return (LIVE.quests[period] ?? []).filter((q) => (ONLINE_ENABLED || !q.online) && (rankedOk || !RANKED_METRICS.has(q.metric)));
 }
 const RANKED_METRICS = new Set<Metric>(['ranked', 'rankedWins']);
+/** Distinct ranked players in the last 7 days before ranked quests are handed out. */
+const RANKED_QUEST_PLAYERS = 8;
 
 type WindowMatch = {
   placement: number;
@@ -157,7 +159,7 @@ export class RewardsService {
       todayGems: last ? LIVE.economy.dailyDay7Gems : 0,
       day7Gems: LIVE.economy.dailyDay7Gems,
       rewards: LIVE.economy.dailyRewards,
-      nextResetAt: window('daily').end.getTime(),
+      nextResetAt: periodWindow('daily').end.getTime(),
     };
   }
 
@@ -181,7 +183,7 @@ export class RewardsService {
   // ------------------------------------------------------------ quests (daily / weekly / monthly)
 
   async quests(userId: number, period: Period) {
-    const w = window(period);
+    const w = periodWindow(period);
     const [rows, claims] = await Promise.all([
       this.prisma.matchPlayer.findMany({
         // Practice matches (no energy, no reward) don't count toward quests.
@@ -213,7 +215,7 @@ export class RewardsService {
       endsAt: w.end.getTime(),
       /** Weekly: gems for finishing all three. */
       bonusGems: period === 'weekly' ? LIVE.economy.weeklyQuestGems : 0,
-      quests: pickQuests(activePool(period, await this.rankedOk(period, w.key)), userId, w.key).map(({ metric, ...q }) => {
+      quests: pickQuests(activePool(period, (await this.rankedOk(period, w.key)) && (await this.rankedOpenFor(userId, w.start))), userId, w.key).map(({ metric, ...q }) => {
         const progress = Math.min(q.target, measure(metric, matches));
         return { ...q, progress, completed: progress >= q.target, claimed: claimed.has(q.id) };
       }),
@@ -258,11 +260,28 @@ export class RewardsService {
     const hit = this.rankedCache.get(k);
     if (hit !== undefined) return hit;
     const since = new Date(Date.now() - 7 * 24 * 3600_000);
-    const n = await this.prisma.match.count({ where: { ranked: true, createdAt: { gte: since } } });
-    const ok = n >= LIVE.economy.rankedQuestMin;
+    const [n, players] = await Promise.all([
+      this.prisma.match.count({ where: { ranked: true, createdAt: { gte: since } } }),
+      // A handful of players matching each other again and again is not a live queue.
+      this.prisma.matchPlayer.groupBy({ by: ['userId'], where: { userId: { not: null }, match: { ranked: true, createdAt: { gte: since } } } }),
+    ]);
+    const ok = n >= LIVE.economy.rankedQuestMin && players.length >= RANKED_QUEST_PLAYERS;
     if (this.rankedCache.size > 50) this.rankedCache.clear();
     this.rankedCache.set(k, ok);
     return ok;
+  }
+
+  /**
+   * The player could play ranked when the period began (warm-up matches done in some game).
+   * Measured at the period start, so the three quests don't change once it unlocks.
+   */
+  private async rankedOpenFor(userId: number, periodStart: Date): Promise<boolean> {
+    const rows = await this.prisma.matchPlayer.groupBy({
+      by: ['userId'],
+      where: { userId, practice: false, match: { ranked: false, createdAt: { lt: periodStart } } },
+      _count: { _all: true },
+    });
+    return (rows[0]?._count._all ?? 0) >= UNRANKED_REQUIRED;
   }
 
   /** For lobby badges: is there something to collect? */

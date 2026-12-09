@@ -18,7 +18,7 @@ export const MODAL_STYLES = `
   .panel-box {
     position: relative;
     width: min(var(--w, 560px), 100%);
-    max-height: calc(100vh - 32px);
+    max-height: calc(calc(var(--vh) * 100) - 32px);
     overflow-y: auto;
     padding: 22px;
     border-radius: 24px;

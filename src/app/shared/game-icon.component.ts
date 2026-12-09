@@ -14,7 +14,8 @@ export type GameIconName =
   | 'tornado' | 'freeze' | 'picture' | 'ghost' | 'dice' | 'report' | 'block' | 'bell'
   | 'scale' | 'lock' | 'ruler' | 'toolbox' | 'puzzlemove'
   | 'tier-bronze' | 'tier-silver' | 'tier-gold' | 'tier-platinum' | 'tier-diamond'
-  | 'login' | 'register' | 'forgot' | 'account' | 'announce' | 'chat' | 'copy' | 'invite';
+  | 'login' | 'register' | 'forgot' | 'account' | 'announce' | 'chat' | 'copy' | 'invite'
+  | 'arrow-left' | 'arrow-right' | 'arrow-up' | 'arrow-down' | 'plus' | 'minus';
 
 /** Every drawn icon, for the admin panel's icon list (keep in step with GameIconName). */
 /** Icons whose file is 256 px (with -64 and -128 copies); the rest are 128 px. */
@@ -22,6 +23,7 @@ const BIG_ICONS = new Set([
   'bot', 'key', 'swords', 'tornado', 'freeze', 'picture', 'ghost', 'dice', 'report', 'block', 'bell',
   'scale', 'lock', 'ruler', 'toolbox', 'puzzlemove', 'tier-bronze', 'tier-silver', 'tier-gold', 'tier-platinum', 'tier-diamond',
   'login', 'register', 'forgot', 'account', 'announce', 'chat', 'copy', 'invite',
+  'arrow-left', 'arrow-right', 'arrow-up', 'arrow-down', 'plus', 'minus',
 ]);
 
 export const ICON_NAMES: GameIconName[] = [
@@ -32,6 +34,7 @@ export const ICON_NAMES: GameIconName[] = [
   'tornado', 'freeze', 'picture', 'ghost', 'dice', 'report', 'block', 'bell',
   'scale', 'lock', 'ruler', 'toolbox', 'puzzlemove', 'tier-bronze', 'tier-silver', 'tier-gold', 'tier-platinum', 'tier-diamond',
   'login', 'register', 'forgot', 'account', 'announce', 'chat', 'copy', 'invite',
+  'arrow-left', 'arrow-right', 'arrow-up', 'arrow-down', 'plus', 'minus',
 ];
 
 /**

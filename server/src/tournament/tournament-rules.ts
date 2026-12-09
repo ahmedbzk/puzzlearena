@@ -1,3 +1,6 @@
+/** The Saturday tournament is paused for now: no board, no rewards. Set true to bring it back. */
+export const TOURNAMENT_ENABLED = false;
+
 import { DAY_MS, localDate, toInstant } from '../common/time';
 
 /** Points for a place in one Saturday royale (with at least one other real player). */

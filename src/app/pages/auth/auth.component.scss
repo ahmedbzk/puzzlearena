@@ -1,6 +1,6 @@
 /* Full screen, no scrolling: intro on the left, form on the right. */
 .auth {
-  height: 100vh;
+  height: calc(var(--vh) * 100);
   display: grid;
   grid-template-columns: minmax(0, 460px) 420px;
   justify-content: center;
@@ -44,7 +44,7 @@
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  max-height: calc(100vh - 32px);
+  max-height: calc(calc(var(--vh) * 100) - 32px);
   overflow-y: auto;
   background: var(--panel);
   border: 1px solid var(--panel-border);
@@ -186,7 +186,7 @@ input.code { font-size: 26px; font-weight: 900; letter-spacing: 10px; text-align
   color: var(--text-dim);
 }
 
-@media (max-width: 900px) {
+@container app (max-width: 900px) {
   .auth { grid-template-columns: minmax(0, 420px); gap: 16px; }
   .intro .games, .intro .perks { display: none; }
   .logo { width: 160px; justify-self: center; }

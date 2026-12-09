@@ -70,7 +70,7 @@
   text-align: center;
   h2 {
     margin: 0;
-    font-size: clamp(20px, 3vh, 28px);
+    font-size: clamp(20px, calc(var(--vh) * 3), 28px);
     font-weight: 900;
     text-shadow: 0 3px 0 rgba(0, 0, 0, 0.4);
     white-space: nowrap;
@@ -344,7 +344,7 @@
   top: calc(100% + 8px);
   left: 0;
   width: max-content;
-  max-width: min(560px, 90vw);
+  max-width: min(560px, calc(var(--vw) * 90));
   padding: 14px;
   border-radius: 18px;
   background: linear-gradient(180deg, #1c3a85, #0f1d4d);
@@ -524,12 +524,12 @@
 .foot-msg { margin: 0; font-size: 12.5px; font-weight: 700; color: rgba(255, 255, 255, 0.75); max-width: 260px; }
 .big-btn {
   position: relative;
-  min-width: clamp(240px, 22vw, 320px);
+  min-width: clamp(240px, calc(var(--vw) * 22), 320px);
   padding: 14px 36px;
   border: 3px solid rgba(255, 255, 255, 0.6);
   border-bottom: 7px solid #2f7a12;
   border-radius: 999px;
-  font-size: clamp(21px, 3.2vh, 28px);
+  font-size: clamp(21px, calc(var(--vh) * 3.2), 28px);
   font-weight: 900;
   letter-spacing: 1px;
   color: #fff;
@@ -587,7 +587,7 @@
   to { transform: rotate(360deg); }
 }
 
-@media (max-width: 1000px) {
+@container app (max-width: 1000px) {
   .lb-head { grid-template-columns: 1fr; justify-items: center; }
   .lb-head-right { justify-self: center; }
   .lb-body { grid-template-columns: 1fr; }

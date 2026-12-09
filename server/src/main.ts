@@ -8,6 +8,8 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // Behind Caddy: the client's IP comes from X-Forwarded-For (used by the request limits).
   app.set('trust proxy', 1);
+  // Don't advertise the framework (Caddy adds the other security headers in front).
+  app.disable('x-powered-by');
   // Lets running arena rooms refund spent energy when the server stops (docker restart, deploy).
   app.enableShutdownHooks();
   app.setGlobalPrefix('api');

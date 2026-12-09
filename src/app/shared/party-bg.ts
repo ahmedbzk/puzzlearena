@@ -87,16 +87,16 @@ export const BG_PIECES: BgPiece[] = Array.from({ length: 16 }, (_, i) => ({
       }
       .blob {
         position: absolute;
-        width: 46vmax;
-        height: 46vmax;
+        width: calc(var(--vmax) * 46);
+        height: calc(var(--vmax) * 46);
         border-radius: 50%;
         filter: blur(70px);
         opacity: 0.45;
         mix-blend-mode: screen;
       }
-      .b1 { background: var(--accent, #7c5cff); left: -12vmax; top: -10vmax; animation: drift1 22s ease-in-out infinite; }
-      .b2 { background: #22d3ee; right: -14vmax; top: 20vh; opacity: 0.3; animation: drift2 28s ease-in-out infinite; }
-      .b3 { background: #f472b6; left: 30vw; bottom: -20vmax; opacity: 0.28; animation: drift1 34s ease-in-out infinite reverse; }
+      .b1 { background: var(--accent, #7c5cff); left: calc(var(--vmax) * -12); top: calc(var(--vmax) * -10); animation: drift1 22s ease-in-out infinite; }
+      .b2 { background: #22d3ee; right: calc(var(--vmax) * -14); top: calc(var(--vh) * 20); opacity: 0.3; animation: drift2 28s ease-in-out infinite; }
+      .b3 { background: #f472b6; left: calc(var(--vw) * 30); bottom: calc(var(--vmax) * -20); opacity: 0.28; animation: drift1 34s ease-in-out infinite reverse; }
       .piece {
         position: absolute;
         opacity: 0.22;
@@ -134,15 +134,15 @@ export const BG_PIECES: BgPiece[] = Array.from({ length: 16 }, (_, i) => ({
       }
       @keyframes drift1 {
         0%, 100% { transform: translate(0, 0) scale(1); }
-        50% { transform: translate(18vw, 12vh) scale(1.15); }
+        50% { transform: translate(calc(var(--vw) * 18), calc(var(--vh) * 12)) scale(1.15); }
       }
       @keyframes drift2 {
         0%, 100% { transform: translate(0, 0) scale(1); }
-        50% { transform: translate(-16vw, -10vh) scale(0.9); }
+        50% { transform: translate(calc(var(--vw) * -16), calc(var(--vh) * -10)) scale(0.9); }
       }
       @keyframes float {
-        from { transform: translateY(30vh) rotate(var(--r)); }
-        to { transform: translateY(-40vh) rotate(calc(var(--r) + 140deg)); }
+        from { transform: translateY(calc(var(--vh) * 30)) rotate(var(--r)); }
+        to { transform: translateY(calc(var(--vh) * -40)) rotate(calc(var(--r) + 140deg)); }
       }
       @media (prefers-reduced-motion: reduce) {
         .sky, .blob, .piece { animation: none; }

@@ -202,7 +202,7 @@
               }
               @if (item.premium) {
                 <span class="tag-premium"><span class="itx" [innerHTML]="'market.premium' | t  | icons"></span></span>
-              } @else if (isAnimated(item)) {
+              } @else if (isAnimated(item) && item.type !== 'avatar') {
                 <span class="tag-anim"><span class="itx" [innerHTML]="'market.animated' | t  | icons"></span></span>
               }
               @if (item.equipped) {
@@ -269,7 +269,7 @@
         }
       </div>
       <div class="d-info">
-        <span class="d-kind">@if (rarityIcon[item.rarity]) {<app-icon [name]="rarityIcon[item.rarity]" /> }{{ rarity[item.rarity].label }} · {{ typeName(item.type) }}<span class="itx" [innerHTML]="isAnimated(item) ? ' · ' + ('market.animated' | t) : ''  | icons"></span></span>
+        <span class="d-kind">@if (rarityIcon[item.rarity]) {<app-icon [name]="rarityIcon[item.rarity]" /> }{{ rarity[item.rarity].label }} · {{ typeName(item.type) }}<span class="itx" [innerHTML]="isAnimated(item) && item.type !== 'avatar' ? ' · ' + ('market.animated' | t) : ''  | icons"></span></span>
         <h2>{{ itemName(item) }}</h2>
         <p>{{ itemDesc(item) }}</p>
         <div class="d-actions">
@@ -375,6 +375,23 @@
         <button class="buy" [class.gem-btn]="c.currency === 'gems'" (click)="confirmItem()" [disabled]="busy() !== null">
           {{ (busy() ? 'market.processing' : 'market.buy') | t }}
         </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (giftNotice(); as n) {
+  <div class="modal-backdrop notice-top" (click)="giftNotice.set(null)">
+    <div class="modal gift-notice" (click)="$event.stopPropagation()">
+      <div class="gn-pics">
+        <app-avatar [emoji]="n.avatar" [frame]="n.frame" [size]="64" />
+        <span class="gn-item"><app-icon name="gift" /></span>
+      </div>
+      <h3>{{ (n.waiting ? 'gift.waitingTitle' : 'gift.ownedTitle') | t: { name: n.name } }}</h3>
+      <p class="m-note">{{ (n.waiting ? 'gift.waitingText' : 'gift.ownedText') | t: { name: n.name, item: itemName(n.item) } }}</p>
+      <p class="gn-free"><app-icon name="coin" /> {{ 'gift.notCharged' | t }}</p>
+      <div class="m-actions">
+        <button class="buy" (click)="giftNotice.set(null)">{{ 'gift.pickOther' | t }}</button>
       </div>
     </div>
   </div>

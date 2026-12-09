@@ -28,7 +28,7 @@ const INVITE_MS = 10 * 60 * 1000;
 const MAX_FRIENDS = 100;
 
 export class FriendRequestDto {
-  @IsString() @Length(3, 24) username!: string;
+  @IsString({ message: 'Kullanıcı adı 3-20 karakter olmalı.' }) @Length(3, 24, { message: 'Kullanıcı adı 3-20 karakter olmalı.' }) username!: string;
 }
 export class InviteDto {
   @IsString() @Matches(/^[A-Z0-9]{4,8}$/) code!: string;

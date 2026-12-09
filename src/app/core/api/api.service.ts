@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/commo
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { translate, translateServer } from '../i18n/i18n.service';
+import type { BotLevel } from '../play-modes';
 
 /** Local NestJS server (see /server). Will come from build config for the Steam build. */
 /**
@@ -99,7 +100,20 @@ export interface SubmitMatchRequest {
   startedAt: string;
   variant?: Variant;
   stats: { moves: number; previewUsed: boolean; ghostUsed: boolean; edgesUsed: boolean };
-  standings: { isPlayer: boolean; name: string; avatar?: string; finishedAt: number | null; progress: number }[];
+  /** The player's time; the server replays the bots itself and decides the standings. */
+  timeMs: number;
+  /** Sudoku: the solved grid · jigsaw: ms of every join (proof of the solve). */
+  grid?: number[];
+  joins?: number[];
+}
+
+/** A started bot match: the server picks the board and keeps the bots' levels. */
+export interface StartMatchResponse {
+  ticketId: string;
+  rewarded: boolean;
+  seed: number;
+  bots: BotLevel[];
+  user: UserProfile;
 }
 
 export interface EnergyOffer {
@@ -158,6 +172,8 @@ export interface SubmitMatchResponse {
   personalBest: boolean;
   /** No energy left: counted, but no XP or gold. */
   practice: boolean;
+  /** The order the server decided (bots replayed from the ticket). */
+  standings?: { name: string; avatar: string; isPlayer: boolean; finishedAt: number | null; progress: number }[];
   user: UserProfile;
 }
 
@@ -435,6 +451,8 @@ export interface DailyChallengeState extends Omit<DailyChallenge, 'seed'> {
   nextResetAt: number;
   finishCoins: number;
   rewards: { label: string; coins: number; gems: number }[];
+  /** Rank prizes are full from this many finishers on; fewer finishers get a share. */
+  fullField?: number;
   total: number;
   me: DailyChallengeRun | null;
   rows: { position: number; userId: number; username: string; avatar: string; timeMs: number; mistakes: number }[];
@@ -566,8 +584,18 @@ export class ApiService {
   }
 
   /** A bot match starts: spends one energy and returns the ticket for its result. */
-  startMatch(gameType: GameId, mode?: number): Observable<{ ticketId: string; rewarded: boolean; user: UserProfile }> {
-    return this.http.post<{ ticketId: string; rewarded: boolean; user: UserProfile }>(`${API_URL}/matches/start`, { gameType, mode });
+  startMatch(gameType: GameId, mode: number, bots?: BotLevel[]): Observable<StartMatchResponse> {
+    return this.http.post<StartMatchResponse>(`${API_URL}/matches/start`, { gameType, mode, bots });
+  }
+
+  /** Memory bot match: turn a card up; the server answers with its face (it keeps the deck). */
+  flipCard(ticketId: string, card: number, t: number): Observable<{ face: number }> {
+    return this.http.post<{ face: number }>(`${API_URL}/matches/flip`, { ticketId, card, t: Math.max(0, Math.round(t)) });
+  }
+
+  /** Günün Oyunu memory: turn a card up (timed by the server). */
+  flipDailyCard(card: number): Observable<{ face: number }> {
+    return this.http.post<{ face: number }>(`${API_URL}/daily-challenge/flip`, { card });
   }
 
   submitMatch(body: SubmitMatchRequest): Observable<SubmitMatchResponse> {

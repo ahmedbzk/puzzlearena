@@ -62,7 +62,8 @@ export class UsersService {
 
     // Ladder position per game (only once the player is on that game's ladder).
     for (const g of Object.values(games)) {
-      (g as { rank: number | null }).rank = g.rankedUnlocked ? await this.ladderRank(g.id, g.rating) : null;
+      // No place on the ladder before the first ranked match ("#1" with 0 ranked games).
+      (g as { rank: number | null }).rank = g.rankedUnlocked && g.rankedPlayed > 0 ? await this.ladderRank(g.id, g.rating) : null;
     }
 
     const frame = equipped.find((i) => i.id === user.frameItemId);
@@ -90,7 +91,7 @@ export class UsersService {
 
   /**
    * 1 + number of ladder players with a higher rating in this game.
-   * Same eligibility as the leaderboard: UNRANKED_REQUIRED unranked matches in that game.
+   * Same eligibility as the leaderboard: UNRANKED_REQUIRED unranked matches and at least one ranked match.
    */
   private async ladderRank(gameType: string, rating: number): Promise<number> {
     const [row] = await this.prisma.$queryRaw<{ c: bigint }[]>`
@@ -101,7 +102,7 @@ export class UsersService {
         JOIN matches m ON m.id = mp.match_id AND m.game_type = ${gameType}
         LEFT JOIN user_ratings r ON r.user_id = u.id AND r.game_type = ${gameType}
         GROUP BY u.id, r.rating
-        HAVING SUM(m.ranked = 0) >= ${UNRANKED_REQUIRED}
+        HAVING SUM(m.ranked = 0) >= ${UNRANKED_REQUIRED} AND SUM(m.ranked = 1) > 0
       ) ladder
       WHERE ladder.rating > ${rating}
     `;

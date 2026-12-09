@@ -27,7 +27,7 @@ import { NavbarComponent } from './navbar.component';
         position: relative;
         display: flex;
         flex-direction: column;
-        height: 100vh;
+        height: calc(var(--vh) * 100);
       }
       app-navbar,
       .page {
@@ -39,7 +39,7 @@ import { NavbarComponent } from './navbar.component';
       .page {
         flex: 1;
         min-height: 0;
-        padding: var(--gap) clamp(16px, 2vw, 28px);
+        padding: var(--gap) clamp(16px, calc(var(--vw) * 2), 28px);
         display: flex;
         flex-direction: column;
       }

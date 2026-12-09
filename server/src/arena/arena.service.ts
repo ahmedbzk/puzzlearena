@@ -8,7 +8,8 @@ import { MatchRecorder, PlayerOutcome, RecordPlayer } from '../matches/match-rec
 import { isUniqueViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { flagCheat } from '../common/cheat-flag';
-import { UNRANKED_REQUIRED, gameById } from '../users/progression';
+import { formGroups } from './matchmaking';
+import { START_RATING, UNRANKED_REQUIRED, gameById } from '../users/progression';
 import {
   AttackKind,
   DAILY_SIZES,
@@ -44,7 +45,10 @@ interface Waiting {
   user: ArenaUser;
   socketId: string;
   joinedAt: number;
+  /** Ranked queues: the player's league rating in this game (matched against similar ones). */
+  rating?: number;
 }
+
 
 /** Thrown to the gateway as a readable message. */
 export class ArenaError extends Error {
@@ -182,7 +186,12 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     this.leave(user.id);
     const key = `${kind}|${game}|${size}|${variant}|${players}`;
     const list = this.queues.get(key) ?? [];
-    list.push({ user, socketId, joinedAt: Date.now() });
+    let rating: number | undefined;
+    if (rules.ranked) {
+      const row = await this.prisma.userRating.findUnique({ where: { userId_gameType: { userId: user.id, gameType: game } }, select: { rating: true } });
+      rating = row?.rating ?? START_RATING;
+    }
+    list.push({ user, socketId, joinedAt: Date.now(), rating });
     this.queues.set(key, list);
     this.userQueue.set(user.id, key);
     this.queueUpdate(key);
@@ -213,19 +222,20 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
         else this.queues.delete(key);
       }
       if (!alive.length) continue;
-      const oldest = Math.min(...alive.map((w) => w.joinedAt));
-      const full = alive.length >= players;
-      const waitedEnough = now - oldest >= rules.waitMs && alive.length >= rules.minHumans;
-      if (!full && !waitedEnough) {
+      const groups = formGroups(alive, now, players, rules.minHumans, rules.waitMs);
+      if (!groups.length) {
         this.queueUpdate(key);
         continue;
       }
-      const group = alive.slice(0, players);
-      const rest = alive.slice(players);
+      const taken = new Set(groups.flat());
+      const rest = alive.filter((w) => !taken.has(w));
       if (rest.length) this.queues.set(key, rest);
       else this.queues.delete(key);
-      group.forEach((w) => this.userQueue.delete(w.user.id));
-      this.startQueuedMatch(kind, game, Number(size), variant, group, players).catch((e) => this.log.error(`Maç başlatılamadı: ${e instanceof Error ? e.stack : e}`));
+      if (rest.length) this.queueUpdate(key);
+      for (const group of groups) {
+        group.forEach((w) => this.userQueue.delete(w.user.id));
+        this.startQueuedMatch(kind, game, Number(size), variant, group, players).catch((e) => this.log.error(`Maç başlatılamadı: ${e instanceof Error ? e.stack : e}`));
+      }
     }
   }
 
@@ -519,6 +529,15 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     this.userRoom.get(userId)?.link(userId, a, b);
   }
 
+  /** Memory: a card turned up; answers with its face. */
+  flip(userId: number, card: number) {
+    const room = this.userRoom.get(userId);
+    if (!room) throw new ArenaError('Maçta değilsin.');
+    const r = room.flip(userId, card);
+    if (typeof r === 'string') throw new ArenaError(r);
+    return { face: r };
+  }
+
   playStats(userId: number, s: PlayStats) {
     this.userRoom.get(userId)?.setStats(userId, s);
   }
@@ -798,6 +817,12 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     try {
       for (const p of room.humans) {
         if (p.userId === null) continue;
+        // Private rooms are friendly matches: no energy, no XP / gold / quests / records.
+        // (Otherwise two accounts of one player could farm rewards from each other.)
+        if (room.kind === 'private') {
+          p.rewarded = false;
+          continue;
+        }
         try {
           p.rewarded = await this.prisma.$transaction((tx) => takeEnergy(tx, p.userId!, now));
         } catch {

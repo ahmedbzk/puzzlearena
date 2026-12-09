@@ -1,8 +1,8 @@
 import { Component, EventEmitter, OnDestroy, OnInit, Output, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
 import { I18nService, Lang, TranslatePipe, availableLanguages } from '../../core/i18n/i18n.service';
 import { AudioPrefs, SoundService } from '../../core/services/sound.service';
+import { HapticsService } from '../../core/services/haptics.service';
 import { LangFlagComponent } from '../lang-flag.component';
 import { MODAL_STYLES } from './modal.styles';
 import { GameIconComponent } from '../game-icon.component';
@@ -67,12 +67,12 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
           <span class="r-label"><span class="r-icon"><app-icon [name]="fullscreen() ? 'disp-window' : 'disp-full'" /></span> {{ 'settings.fullscreen' | t }}</span>
           <button class="toggle" [class.on]="fullscreen()" (click)="toggleFullscreen()"><span></span></button>
         </div>
-
-        <h3><app-icon name="account" /> {{ 'comm.account' | t }}</h3>
-        <button class="row acc-link" (click)="toAccount()">
-          <span class="r-label"><span class="r-icon"><app-icon name="account" /></span> {{ 'settings.accountMoved' | t }}</span>
-          <span class="go">{{ 'settings.toAccount' | t }} ›</span>
-        </button>
+        @if (haptics.supported) {
+          <div class="row">
+            <span class="r-label"><span class="r-icon"><app-icon name="snd-game" /></span> {{ 'settings.haptics' | t }}</span>
+            <button class="toggle" [class.on]="haptics.enabled()" (click)="haptics.toggle()"><span></span></button>
+          </div>
+        }
 
       </div>
     </div>
@@ -117,7 +117,7 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
           box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
         }
       }
-      @media (max-width: 480px) { .langs { grid-template-columns: 1fr 1fr; } }
+      @container app (max-width: 480px) { .langs { grid-template-columns: 1fr 1fr; } }
       .slider {
         display: flex;
         gap: 12px;
@@ -145,8 +145,6 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
         background: rgba(255, 255, 255, 0.06);
         font-weight: 700;
       }
-      .acc-link { width: 100%; border: none; color: #fff; font: inherit; font-weight: 800; cursor: pointer; text-align: left; transition: background 0.15s; }
-      .acc-link:hover { background: rgba(255, 255, 255, 0.1); }
       .go { flex-shrink: 0; color: #fde68a; font-size: 13px; font-weight: 900; }
       .toggle {
         position: relative;
@@ -176,6 +174,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
 
   private api = inject(ApiService);
   readonly sound = inject(SoundService);
+  readonly haptics = inject(HapticsService);
   readonly i18n = inject(I18nService);
   /** Built-in languages plus those added in the admin panel. */
   readonly languages = availableLanguages;
@@ -188,13 +187,6 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   ];
   readonly fullscreen = signal(!!document.fullscreenElement);
   private saveTimer?: ReturnType<typeof setTimeout>;
-  private router = inject(Router);
-
-  /** E-mail and password live on the profile page's "Hesap" tab. */
-  toAccount(): void {
-    this.closed.emit();
-    void this.router.navigate(['/profil'], { queryParams: { sekme: 'hesap' } });
-  }
 
   private onFs = () => this.fullscreen.set(!!document.fullscreenElement);
 

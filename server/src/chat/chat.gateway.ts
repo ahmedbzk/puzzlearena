@@ -12,6 +12,18 @@ import type { Namespace, Socket } from 'socket.io';
 import { PrismaService } from '../prisma/prisma.service';
 import { blockedBetween } from '../community/social-rules';
 import { cleanChat } from './profanity';
+import { CLAN_CHAT_KEEP } from '../clans/clan-rules';
+
+export interface ClanLine {
+  id: number;
+  userId: number | null;
+  name: string;
+  avatar: string;
+  text: string;
+  /** chat, or a system line: join | leave | kick | promote | demote | leader */
+  kind: string;
+  at: number;
+}
 
 function allowedOrigins(): string[] {
   return (process.env.CLIENT_ORIGIN ?? 'http://localhost:4300').split(',').map((o) => o.trim());
@@ -163,6 +175,57 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
       this.io.to('global').emit('global:deleted', { id });
       return {};
     });
+  }
+
+  // ------------------------------------------------------------ clan chat
+
+  /** Opens your clan's chat: joins its room and returns the last lines. */
+  @SubscribeMessage('clan:join')
+  clanJoin(@ConnectedSocket() s: Socket) {
+    return this.run(s, async (u) => {
+      const m = await this.prisma.clanMember.findUnique({ where: { userId: u.id }, select: { clanId: true } });
+      for (const room of s.rooms) if (room.startsWith('clan:')) await s.leave(room);
+      if (!m) return { clanId: null, messages: [] };
+      await s.join(`clan:${m.clanId}`);
+      const rows = await this.prisma.clanMessage.findMany({ where: { clanId: m.clanId }, orderBy: { id: 'desc' }, take: 60 });
+      return { clanId: m.clanId, messages: rows.reverse().map(clanLine) };
+    });
+  }
+
+  @SubscribeMessage('clan:send')
+  clanSend(@ConnectedSocket() s: Socket, @MessageBody() b: { text?: unknown }) {
+    return this.run(s, async (u) => {
+      const m = await this.prisma.clanMember.findUnique({ where: { userId: u.id }, select: { clanId: true } });
+      if (!m) throw new ChatError('Bir klanda değilsin.');
+      const text = this.prepare(u, b?.text);
+      await this.checkMute(u.id);
+      const line = await this.clanPost(m.clanId, { userId: u.id, name: u.name, avatar: u.avatar, text, kind: 'chat' });
+      return { message: line };
+    });
+  }
+
+  /** Stores a clan line and sends it to everyone in the clan's chat (old lines are trimmed). */
+  async clanPost(clanId: number, l: Omit<ClanLine, 'id' | 'at'>): Promise<ClanLine> {
+    const row = await this.prisma.clanMessage.create({ data: { clanId, userId: l.userId, name: l.name.slice(0, 32), avatar: l.avatar.slice(0, 64), text: l.text, kind: l.kind } });
+    const line = clanLine(row);
+    this.io?.to(`clan:${clanId}`).emit('clan:message', line);
+    if (row.id % 20 === 0) {
+      const keep = await this.prisma.clanMessage.findMany({ where: { clanId }, orderBy: { id: 'desc' }, skip: CLAN_CHAT_KEEP - 1, take: 1, select: { id: true } });
+      if (keep[0]) await this.prisma.clanMessage.deleteMany({ where: { clanId, id: { lt: keep[0].id } } }).catch(() => undefined);
+    }
+    return line;
+  }
+
+  /** A player joined, left or was removed: their tabs leave the old room and reload the clan. */
+  clanMoved(userId: number, oldClanId?: number): void {
+    if (!this.io) return;
+    if (oldClanId) this.io.in(`u:${userId}`).socketsLeave(`clan:${oldClanId}`);
+    this.io.to(`u:${userId}`).emit('clan:changed', {});
+  }
+
+  /** Something in the clan changed (members, requests, settings): open clan screens refresh. */
+  clanNotice(clanId: number, what: 'members' | 'requests'): void {
+    this.io?.to(`clan:${clanId}`).emit('clan:update', { what });
   }
 
   // ------------------------------------------------------------ private messages (friends)
@@ -328,6 +391,10 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
 }
 
 class ChatError extends Error {}
+
+function clanLine(r: { id: number; userId: number | null; name: string; avatar: string; text: string; kind: string; createdAt: Date }): ClanLine {
+  return { id: r.id, userId: r.userId, name: r.name, avatar: r.avatar, text: r.text, kind: r.kind, at: r.createdAt.getTime() };
+}
 
 function dmView(r: { id: number; fromId: number; toId: number; text: string; createdAt: Date; readAt: Date | null }) {
   return { id: r.id, fromId: r.fromId, toId: r.toId, text: r.text, at: r.createdAt.getTime(), read: !!r.readAt };

@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { viewH, viewScale, viewW } from '../viewport';
 import { AuthService } from './auth.service';
 
 export type FxKind = 'coins' | 'gems' | 'energy';
@@ -122,15 +123,18 @@ export class CurrencyFxService {
 
   private play(kind: FxKind, from: number, to: number, target: HTMLElement): void {
     const up = to > from;
-    const r = target.getBoundingClientRect();
+    const k = viewScale();
+    const br = target.getBoundingClientRect();
+    // Screen pixels → the app's own (scaled-down on phones, see core/viewport).
+    const r = { left: br.left / k, top: br.top / k, width: br.width / k, height: br.height / k, bottom: br.bottom / k };
     const tx = r.left + r.width / 2;
     const ty = r.top + r.height / 2;
     let wait = 0;
     if (up) {
       // A handful of icons from the middle of the screen into the counter.
       const n = Math.min(8, Math.max(3, Math.ceil(Math.log2(to - from + 1)) + 2));
-      const sx = innerWidth / 2;
-      const sy = innerHeight / 2;
+      const sx = viewW() / 2;
+      const sy = viewH() / 2;
       const batch: FxFlyer[] = Array.from({ length: n }, (_, i) => {
         const x = sx + (Math.random() - 0.5) * 160;
         const y = sy + (Math.random() - 0.5) * 120;

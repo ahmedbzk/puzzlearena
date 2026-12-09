@@ -59,7 +59,7 @@
 }
 .art {
   position: relative;
-  height: clamp(110px, 22vh, 190px);
+  height: clamp(110px, calc(var(--vh) * 22), 190px);
   display: grid;
   place-items: center;
   margin: 8px 8px 0;
@@ -83,7 +83,7 @@
 .big-icon {
   position: relative;
   z-index: 1;
-  font-size: clamp(64px, 12vh, 110px);
+  font-size: clamp(64px, calc(var(--vh) * 12), 110px);
   line-height: 1;
   filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.45));
   transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);

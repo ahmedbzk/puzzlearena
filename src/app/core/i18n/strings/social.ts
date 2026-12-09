@@ -56,6 +56,7 @@ export const SOCIAL: Bundle = {
     'energy.full': 'dolu',
     // Game of the Day
     'dailyGame.resetTitle': 'Yeni oyunun gelmesine kalan süre',
+    'dailyGame.resetIn': 'Yenilenmesine {t}',
     'dailyGame.claimedBanner': '🎉 Ödül alındı:',
     'dailyGame.noReward': '(bu sefer ödül yok)',
     'dailyGame.rankReward': 'Sıra ödülün:',
@@ -164,6 +165,7 @@ export const SOCIAL: Bundle = {
     'energy.pillTitle': 'Energy: each rewarded match uses 1',
     'energy.full': 'full',
     'dailyGame.resetTitle': 'Time until the next game',
+    'dailyGame.resetIn': 'New game in {t}',
     'dailyGame.claimedBanner': '🎉 Reward claimed:',
     'dailyGame.noReward': '(no reward this time)',
     'dailyGame.rankReward': 'Your rank reward:',

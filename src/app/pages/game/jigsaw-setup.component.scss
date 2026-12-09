@@ -119,6 +119,6 @@
 }
 .random { display: grid; place-items: center; }
 
-@media (max-width: 1100px) {
+@container app (max-width: 1100px) {
   .board-card { grid-template-columns: 1fr; }
 }

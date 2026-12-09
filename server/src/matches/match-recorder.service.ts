@@ -2,6 +2,7 @@ import { LIVE, boostPct } from '../live/live-config';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { addSeasonXp } from '../seasons/season-xp';
+import { addClanPoints } from '../clans/clan-points';
 import { applyCoins } from '../users/coin-ledger';
 import { takeEnergy } from '../users/energy-store';
 import {
@@ -50,6 +51,8 @@ export interface RecordInput {
   players: RecordPlayer[];
   /** Puzzle size used for XP/coins (rush/royale: everything solved). Defaults to pieceCount. */
   rewardPieces?: number;
+  /** XP/gold multiplier (bot matches: how strong the chosen bots were). Default 1. */
+  rewardScale?: number;
 }
 
 export interface PlayerOutcome {
@@ -147,7 +150,7 @@ export class MatchRecorder {
         const practice = !rewarded;
         // Panel percentages (LIVE.economy) and a running boost campaign scale the formula.
         // Boost campaigns pay only for server-decided matches: bot results come from the client.
-        const boost = input.kind === 'bots' ? 100 : boostPct(input.endedAt.getTime());
+        const boost = (input.kind === 'bots' ? 100 : boostPct(input.endedAt.getTime())) * (input.rewardScale ?? 1);
         // Not finished: pay only for the part solved (leaving at the start earns nothing).
         // Royale knock-outs did finish rounds, so they keep the normal rate.
         const effort = finished || input.kind === 'royale' ? 1 : Math.max(0, Math.min(1, p.progress));
@@ -189,6 +192,7 @@ export class MatchRecorder {
           select: { xp: true },
         });
         await addSeasonXp(tx, userId, xpGained);
+        await addClanPoints(tx, userId, xpGained);
         if (coinsGained > 0) await applyCoins(
           tx,
           userId,
@@ -236,7 +240,7 @@ export class MatchRecorder {
         ratingAfter: r.ratingAfter,
         tierChanged: r.tierChanged,
         levelUp: after > before ? after : null,
-        personalBest: finishTime !== null && best === finishTime && input.kind !== 'rush' && input.kind !== 'royale',
+        personalBest: !r.practice && finishTime !== null && best === finishTime && input.kind !== 'rush' && input.kind !== 'royale',
         practice: r.practice,
       });
     }
@@ -251,7 +255,7 @@ export class MatchRecorder {
   /** Fastest finish in a mode, ignoring rush/royale (their times aren't one puzzle). */
   private async bestTime(userId: number, gameType: string, mode: number): Promise<number | null> {
     const best = await this.prisma.matchPlayer.findFirst({
-      where: { userId, finishTimeMs: { not: null }, match: { mode, gameType, kind: { notIn: ['rush', 'royale'] } } },
+      where: { userId, practice: false, finishTimeMs: { not: null }, match: { mode, gameType, kind: { notIn: ['rush', 'royale'] } } },
       orderBy: { finishTimeMs: 'asc' },
       select: { finishTimeMs: true },
     });

@@ -160,7 +160,7 @@ export class OnlineSudokuComponent implements OnChanges {
       if (this.filled >= this.blanks) this.solved.emit();
     } else {
       this.wrong.set({ cell: i, digit: d });
-      this.sound.board();
+      this.sound.wrong();
       this.mistake.emit(d);
       clearTimeout(this.wrongTimer);
       this.wrongTimer = setTimeout(() => this.wrong.set(null), 700);

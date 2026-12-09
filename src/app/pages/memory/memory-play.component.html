@@ -66,8 +66,8 @@
           (click)="flip(card)"
         >
           <span class="inner">
-            <span class="face back"><span class="logo"><app-icon name="jigsaw" /></span></span>
-            <span class="face front" [style.font-size.px]="cardW() * 0.55">{{ card.face }}</span>
+            <span class="face back"><span class="logo"><img src="assets/brand/logo-250.webp" alt="" draggable="false" /></span></span>
+            <span class="face front" [style.font-size.px]="cardW() * 0.55">{{ isUp(card.index) ? faceText(faces()[card.index]) : "" }}</span>
           </span>
         </button>
       }
@@ -103,24 +103,11 @@
           @if (savedResult(); as r) {
             @if (r.practice) {
               <span class="muted"><span class="itx" [innerHTML]="'play.practice' | t  | icons"></span></span>
-            } @else {
-              <span class="xp">+{{ r.xpGained }} XP</span>
-              <span class="coin">+{{ r.coinsGained }} <app-icon name="coin" /></span>
-            }
-            @if (r.ratingChange !== null) {
-              <span class="rating" [class.up]="r.ratingChange >= 0" [class.down]="r.ratingChange < 0">
-                {{ r.ratingChange >= 0 ? '▲ +' : '▼ ' }}{{ r.ratingChange }} {{ 'memory.league' | t }} → {{ r.ratingAfter }}
-              </span>
             }
             @if (r.personalBest) {
               <span class="pb"><span class="itx" [innerHTML]="'play.personalBest' | t  | icons"></span></span>
             }
-            @if (r.tierChanged; as t) {
-              <span class="tier-change" [style.--c]="tier(t.to).color"><app-icon [name]="tier(t.to).art" /> {{ tier(t.from).name }} → {{ tier(t.to).name }}</span>
-            }
-            @if (!r.user.games.memory.rankedUnlocked) {
-              <span class="muted">{{ 'memory.rankedLock' | t: { n: r.user.games.memory.unrankedPlayed, total: r.user.games.memory.unrankedRequired } }}</span>
-            }
+            <app-match-rewards [result]="r" [user]="r.user" [game]="r.gameType" />
           } @else if (saveError()) {
             <span class="err">{{ 'play.saveFailed' | t: { error: saveError() ?? '' } }}</span>
           } @else {

@@ -8,7 +8,7 @@
       }
     } @else if (game() === 'memory') {
       @for (k of [rd.seed + ':' + rd.round]; track k) {
-        <app-online-memory [seed]="rd.seed" [mode]="rd.mode" [restore]="boardRestore()" [active]="boardOn()" (link)="onBoardLink($event)" (progress)="onBoardProgress($event)" (total)="onBoardTotal($event)" (solved)="onBoardSolved()" />
+        <app-online-memory [seed]="rd.startsAt" [mode]="rd.mode" [restore]="memoryFound()" [reveal]="revealCard" [active]="boardOn()" (link)="onBoardLink($event)" (progress)="onBoardProgress($event)" (total)="onBoardTotal($event)" (solved)="onBoardSolved()" />
       }
     }
   }
@@ -40,7 +40,7 @@
         @if (game() === 'sudoku') {
           <app-online-sudoku [seed]="sb.seed" [mode]="sb.mode" [restore]="sb.links" [active]="false" />
         } @else {
-          <app-online-memory [seed]="sb.seed" [mode]="sb.mode" [restore]="sb.links" [active]="false" />
+          <app-online-memory [seed]="sb.seed" [mode]="sb.mode" [restore]="sb.found" [active]="false" />
         }
       </div>
     }
@@ -203,7 +203,7 @@
         <app-hud-corner />
         <app-party-bg [accent]="queueCard().color" />
         <div class="party-card compact" [style.--c]="queueCard().color" [style.--g]="queueCard().gradient">
-        <button class="pc-back" (click)="leave()" [title]="'arena.stopSearch' | t">‹</button>
+        <button class="pc-back" (click)="leave()" [title]="'arena.stopSearch' | t"><app-icon class="bk" name="arrow-left" /></button>
           <div class="mode-strip" style="border-radius: 30px 30px 0 0">
             <span class="ms-big">@if (queueCard().art) {<app-icon [name]="queueCard().art!" />} @else { {{ queueCard().icon }} }</span>
             <span><strong>{{ queueCard().name }}</strong><span class="txt">{{ queueCard().text }}</span></span>
@@ -264,7 +264,7 @@
           <div class="party-card compact room2" [style.--c]="partyCard().color" [style.--g]="partyCard().gradient">
             <!-- Room hero: mode badge, name, code + invite -->
             <header class="rm-hero">
-              <button class="rm-back" (click)="leave()" [title]="'arena.leaveLobby' | t">‹</button>
+              <button class="rm-back" (click)="leave()" [title]="'arena.leaveLobby' | t"><app-icon class="bk" name="arrow-left" /></button>
               <span class="rm-badge">@if (partyCard().art) {<app-icon [name]="partyCard().art!" />} @else { {{ partyCard().icon }} }</span>
               <div class="rm-who">
                 <h2>{{ roomName() }}</h2>
@@ -568,21 +568,10 @@
             <div class="save">
               @if (res.me; as me) {
                 @if (me.practice) {
-                  <span class="muted"><span class="itx" [innerHTML]="'arena.practice' | t  | icons"></span></span>
-                } @else {
-                  <span class="xp">+{{ me.xpGained }} XP</span>
-                  <span class="coin">+{{ me.coinsGained }} <app-icon name="coin" /></span>
+                  <span class="muted"><span class="itx" [innerHTML]="(res.kind === 'private' ? 'arena.friendly' : 'arena.practice') | t  | icons"></span></span>
                 }
-                @if (me.ratingChange !== null) {
-                  <span class="rating" [class.up]="me.ratingChange >= 0" [class.down]="me.ratingChange < 0">
-                    {{ me.ratingChange >= 0 ? '▲ +' : '▼ ' }}{{ me.ratingChange }} {{ 'arena.league' | t }} → {{ me.ratingAfter }}
-                  </span>
-                }
-                @if (me.tierChanged; as t) {
-                  <span class="tier-change" [style.--c]="tier(t.to).color"><app-icon [name]="tier(t.to).art" /> {{ t.from }} → {{ t.to }}</span>
-                }
-                @if (me.levelUp) {
-                  <span class="pb"><span class="itx" [innerHTML]="'arena.levelUp' | t: { n: me.levelUp }  | icons"></span></span>
+                @if (res.user; as u) {
+                  <app-match-rewards [result]="me" [user]="u" [game]="room()?.game ?? game()" />
                 }
                 @if (me.personalBest) {
                   <span class="pb"><span class="itx" [innerHTML]="'arena.personalBest' | t  | icons"></span></span>

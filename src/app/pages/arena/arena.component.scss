@@ -135,8 +135,8 @@
 }
 
 .panel-card {
-  width: min(520px, calc(100vw - 32px));
-  max-height: calc(100vh - 60px);
+  width: min(520px, calc(calc(var(--vw) * 100) - 32px));
+  max-height: calc(calc(var(--vh) * 100) - 60px);
   overflow: auto;
   padding: 28px;
   border-radius: 20px;
@@ -179,7 +179,7 @@
   align-items: stretch;
   justify-content: center;
   overflow-y: auto;
-  padding: clamp(16px, 4vh, 48px) clamp(16px, 3vw, 48px);
+  padding: clamp(16px, calc(var(--vh) * 4), 48px) clamp(16px, calc(var(--vw) * 3), 48px);
   backdrop-filter: none;
   background:
     radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1.2px) 0 0 / 22px 22px,
@@ -251,7 +251,7 @@
   50% { transform: scale(1.08); }
 }
 
-@media (max-width: 600px) {
+@container app (max-width: 600px) {
   .attack-dock button { min-width: 48px; span { display: none; } }
 }
 
@@ -268,7 +268,7 @@
 
 // The energy + settings HUD sits in the top-right corner; on narrower windows the
 // lobby card would reach under it, so the card starts a little lower there.
-@media (max-width: 1900px) {
+@container app (max-width: 1900px) {
   .party-screen:has(> .party-card.compact) { padding-top: 72px; }
 }
 
@@ -311,7 +311,7 @@ app-avatar.tap:hover { transform: scale(1.06); }
     min-width: 0;
     h2 {
       margin: 0;
-      font-size: clamp(22px, 2.6vw, 32px);
+      font-size: clamp(22px, calc(var(--vw) * 2.6), 32px);
       font-weight: 900;
       color: #fff7d1;
       -webkit-text-stroke: 5px #2a1660;
@@ -461,18 +461,18 @@ app-avatar.tap:hover { transform: scale(1.06); }
 @keyframes rmBob { 50% { transform: rotate(3deg) translateY(-3px); } }
 @keyframes rmSpin { to { transform: rotate(360deg); } }
 
-@media (max-height: 820px) {
+@container app (max-height: 820px) {
   .room2 .rm-hero { margin-top: 10px; padding: 10px 16px; }
   .room2 .rm-badge { width: 60px; height: 60px; font-size: 40px; }
   .room2 .rm-body { padding-top: 8px; padding-bottom: 10px; }
 }
-@media (max-width: 900px) {
+@container app (max-width: 900px) {
   .room2 .rm-hero { grid-template-columns: auto minmax(0, 1fr); .rm-actions { grid-column: 1 / -1; flex-wrap: wrap; justify-content: center; } }
   .room2 .rm-body { grid-template-columns: 1fr; padding: 8px 12px 14px; overflow-y: auto; }
   .room2 .seat-grid.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Phones: the whole card scrolls (no nested scroll areas), the start bar sticks to the bottom. */
-@media (max-width: 900px) {
+@container app (max-width: 900px) {
   .party-card.compact.room2 { overflow-y: auto; }
   .room2 {
     .mt-label { display: none; }
@@ -593,7 +593,7 @@ app-avatar.tap:hover { transform: scale(1.06); }
 }
 .set-card {
   width: min(760px, 100%);
-  max-height: calc(100vh - 32px);
+  max-height: calc(calc(var(--vh) * 100) - 32px);
   display: flex;
   flex-direction: column;
   border-radius: 26px;
@@ -661,7 +661,7 @@ app-avatar.tap:hover { transform: scale(1.06); }
   .pass-err { color: #fca5a5; font-weight: 800; }
 }
 
-@media (max-width: 900px) {
+@container app (max-width: 900px) {
   .room2 .rm-hero { grid-template-columns: auto auto minmax(0, 1fr); }
   .room2 .rm-back { width: 42px; height: 42px; font-size: 28px; }
   .set-pass { grid-template-columns: 40px 1fr; input, button { grid-column: 1 / -1; } }

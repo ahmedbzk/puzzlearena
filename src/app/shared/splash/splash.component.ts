@@ -86,7 +86,7 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
   `,
   styles: [
     `
-      @property --hole {
+      @property --splash-hole {
         syntax: '<length>';
         inherits: false;
         initial-value: 0px;
@@ -128,7 +128,7 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
       [data-phase='hello'] .logo,
       [data-phase='leaving'] .logo { transform: scale(0.72) translateY(-10px); }
 
-      .slot { position: relative; display: grid; width: min(560px, 92vw); min-height: 270px; }
+      .slot { position: relative; display: grid; width: min(560px, calc(var(--vw) * 92)); min-height: 270px; }
       .slot > * { grid-area: 1 / 1; }
 
       /* Loading: four pieces snapping together, again and again. */
@@ -164,7 +164,7 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
       }
       .hello h1 {
         margin: 10px 0 0;
-        font-size: clamp(30px, 5vw, 50px);
+        font-size: clamp(30px, calc(var(--vw) * 5), 50px);
         font-weight: 900;
         color: #fff7d1;
         -webkit-text-stroke: 6px #3b1d6e;
@@ -186,8 +186,8 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
       /* Leaving: a round hole grows from the middle and the content zooms through it. */
       [data-phase='leaving'] {
         pointer-events: none;
-        -webkit-mask: radial-gradient(circle at 50% 50%, transparent var(--hole), #000 calc(var(--hole) + 1px));
-        mask: radial-gradient(circle at 50% 50%, transparent var(--hole), #000 calc(var(--hole) + 1px));
+        -webkit-mask: radial-gradient(circle at 50% 50%, transparent var(--splash-hole), #000 calc(var(--splash-hole) + 1px));
+        mask: radial-gradient(circle at 50% 50%, transparent var(--splash-hole), #000 calc(var(--splash-hole) + 1px));
         animation: iris 1100ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
       }
       [data-phase='leaving'] .center { animation: zoomOut 1100ms cubic-bezier(0.6, 0, 0.4, 1) forwards; }
@@ -212,7 +212,7 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
         70% { opacity: 1; }
         100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--dist) * -1)) rotate(180deg) scale(1); }
       }
-      @keyframes iris { to { --hole: 150vmax; } }
+      @keyframes iris { to { --splash-hole: calc(var(--vmax) * 150); } }
       @keyframes zoomOut { to { opacity: 0; transform: scale(1.35); } }
 
       @media (prefers-reduced-motion: reduce) {

@@ -43,7 +43,7 @@ export interface LobbyStart {
       <app-party-bg [accent]="color" [theme]="theme" />
 
       <div class="party-card compact" [style.--c]="color" [style.--g]="gradient">
-        <button class="pc-back" (click)="exit()" [title]="'hub.backToGames' | t">‹</button>
+        <button class="pc-back" (click)="exit()" [title]="'hub.backToGames' | t"><app-icon class="bk" name="arrow-left" /></button>
         <div class="mode-strip" style="border-radius: 26px 26px 0 0">
           <span class="ms-big"><app-icon [name]="icon" /></span>
           <span><strong>{{ gameName }}</strong><span class="txt"><app-icon name="bot" /> {{ 'hub.botsStrip' | t | noEmoji }}</span></span>

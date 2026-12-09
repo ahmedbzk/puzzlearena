@@ -76,6 +76,7 @@ export const PLAY: Bundle = {
     'memory.size.36.hint': '~4 dk',
     'memory.size.64.name': 'Uzman',
     'memory.size.64.hint': '~8 dk',
+    'play.notSaved': 'Sonuç kaydedilmedi: maç sunucuda başlatılamamıştı.',
   },
   en: {
     'play.backTitle': 'Back to the Puzzle screen',
@@ -151,5 +152,6 @@ export const PLAY: Bundle = {
     'memory.size.36.hint': '~4 min',
     'memory.size.64.name': 'Expert',
     'memory.size.64.hint': '~8 min',
+    'play.notSaved': 'Result not saved: the match could not be started on the server.',
   },
 };

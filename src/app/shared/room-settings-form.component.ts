@@ -80,7 +80,7 @@ function thumbs(): { id: string; src: string }[] {
               @if (value().picture === 'custom' && customSrc()) {
                 <img [src]="customSrc()" [alt]="'arena.ownPicture' | t" />
               } @else {
-                <app-icon name="picture" /><b>+</b>
+                <app-icon name="picture" /><b><app-icon name="plus" /></b>
               }
               <input type="file" accept="image/*" hidden [disabled]="disabled()" (change)="onFile($event)" />
             </label>
@@ -155,7 +155,7 @@ function thumbs(): { id: string; src: string }[] {
       }
       .ch.up { position: relative; cursor: pointer; border-style: dashed; b { position: absolute; right: 6px; bottom: 2px; font-size: 16px; } &.off { pointer-events: none; opacity: 0.5; } }
       .note { margin: -4px 0 0; font-size: 11.5px; font-weight: 700; color: rgba(255, 255, 255, 0.55); }
-      @media (max-width: 700px) {
+      @container app (max-width: 700px) {
         .row { grid-template-columns: 40px 1fr; .choices { grid-column: 1 / -1; } }
       }
     `,

@@ -16,13 +16,13 @@ import { CurrencyFxService } from '../../core/services/currency-fx.service';
         <span class="bolt"><app-icon name="energy" /></span>
         <span class="txt">
           <b>{{ fx.value('energy') }}<small>/{{ v.max }}</small></b>
-          @if (energy.nextIn(); as ms) {
-            <em>+1 · {{ clock(ms) }}</em>
+          @if (energy.nextIn()) {
+            <em>+1 · {{ clock(energy.nextIn()!) }}</em>
           } @else {
             <em>{{ 'energy.full' | t }}</em>
           }
         </span>
-        <span class="plus">+</span>
+        <span class="plus"><app-icon name="plus" /></span>
       </button>
     }
   `,
@@ -50,7 +50,7 @@ import { CurrencyFxService } from '../../core/services/currency-fx.service';
       b { font-size: 15px; small { font-size: 11px; opacity: 0.7; } }
       .big b { font-size: 18px; }
       em { font-style: normal; font-size: 10px; font-weight: 800; color: rgba(255, 255, 255, 0.65); }
-      .plus { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; background: linear-gradient(135deg, #facc15, #f97316); font-size: 16px; }
+      .plus { display: grid; place-items: center; width: 26px; height: 26px; font-size: 19px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)); }
       @keyframes nudge { 50% { transform: scale(1.06); } }
     `,
   ],

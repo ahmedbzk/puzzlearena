@@ -23,6 +23,7 @@ export interface PlayerCard {
   blocked: boolean;
   banned: boolean;
   showcase?: { id: string; tier: number }[];
+  clan?: { id: number; name: string; tag: string; badge: string; color: string; role: string } | null;
 }
 
 export interface MailMessage {
@@ -53,7 +54,8 @@ export interface Referral {
   level: number;
   maxRewards: number;
   rewarded: number;
-  invitees: { id: number; username: string; avatar: string; level: number; rewarded: boolean; ready: boolean }[];
+  /** blocked: why the reward can't be taken (no confirmed e-mail, or made on your network). */
+  invitees: { id: number; username: string; avatar: string; level: number; rewarded: boolean; ready: boolean; blocked?: 'verify' | 'network' | null }[];
 }
 
 export interface AchievementTier {

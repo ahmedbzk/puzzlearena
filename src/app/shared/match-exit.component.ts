@@ -1,5 +1,6 @@
 import { Component, EventEmitter, HostListener, Input, Output, signal } from '@angular/core';
 import { TranslatePipe } from '../core/i18n/i18n.service';
+import { GameIconComponent } from './game-icon.component';
 
 /**
  * Leave button of a match screen: a chunky pill on the left edge.
@@ -8,10 +9,10 @@ import { TranslatePipe } from '../core/i18n/i18n.service';
 @Component({
   selector: 'app-match-exit',
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, GameIconComponent],
   template: `
     <button class="exit" (click)="ask()" [title]="'arena.leaveMatch' | t">
-      <span class="arrow">‹</span>
+      <span class="arrow"><app-icon name="arrow-left" /></span>
       <span class="label">{{ 'arena.exitCaps' | t }}</span>
     </button>
 
@@ -51,7 +52,7 @@ import { TranslatePipe } from '../core/i18n/i18n.service';
         box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
         cursor: pointer;
         transition: padding 0.18s ease, filter 0.15s;
-        .arrow { font-size: 34px; font-weight: 900; line-height: 1; margin-top: -4px; }
+        .arrow { display: grid; place-items: center; font-size: 22px; line-height: 1; }
         .label {
           max-width: 0;
           overflow: hidden;
@@ -75,7 +76,7 @@ import { TranslatePipe } from '../core/i18n/i18n.service';
         animation: fade 0.15s ease-out;
       }
       .card {
-        width: min(360px, calc(100vw - 32px));
+        width: min(360px, calc(calc(var(--vw) * 100) - 32px));
         padding: 22px 22px 18px;
         border-radius: 22px;
         text-align: center;

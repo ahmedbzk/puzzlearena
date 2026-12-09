@@ -34,16 +34,16 @@ import { LogoComponent } from './logo.component';
           </button>
           <button class="pill bell" (click)="notifications.show()" [title]="'notif.title' | t">
             <app-icon name="bell" />
-            @if (notifications.unread()) {
+            @if (notifications.badge()) {
               <span class="dot"></span>
             }
           </button>
           <app-energy-pill />
           <a class="pill coins gems" fxTarget="gems" routerLink="/market" [queryParams]="{ tab: 'gems' }" [title]="'social.buyGems' | t">
-            <app-icon name="gem" /> {{ fx.value('gems') }} <span class="plus">+</span>
+            <app-icon name="gem" /> {{ fx.value('gems') }} <span class="plus"><app-icon name="plus" /></span>
           </a>
           <a class="pill coins" fxTarget="coins" routerLink="/market" [queryParams]="{ tab: 'coins' }" [title]="'lobby.buyCoins' | t">
-            <app-icon name="coin" /> {{ fx.value('coins') }} <span class="plus">+</span>
+            <app-icon name="coin" /> {{ fx.value('coins') }} <span class="plus"><app-icon name="plus" /></span>
           </a>
           <a class="me" routerLink="/profil" [title]="'lobby.profile' | t">
             <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="36" />
@@ -54,7 +54,7 @@ import { LogoComponent } from './logo.component';
           </a>
         }
         <button class="pill gear" (click)="settings.set(true)" [title]="'social.settingsHint' | t"><app-icon name="gear" /></button>
-        <a class="home" routerLink="/">🏠 {{ 'nav.backToLobby' | t }}</a>
+        <a class="home" routerLink="/">{{ 'nav.backToLobby' | t }}</a>
       </div>
     </nav>
     @if (settings()) {
@@ -69,7 +69,7 @@ import { LogoComponent } from './logo.component';
         display: flex;
         align-items: center;
         gap: 16px;
-        padding: 0 clamp(16px, 2vw, 28px);
+        padding: 0 clamp(16px, calc(var(--vw) * 2), 28px);
         background: rgba(8, 11, 28, 0.55);
         backdrop-filter: blur(14px);
         border-bottom: 1px solid var(--panel-border);
@@ -97,10 +97,8 @@ import { LogoComponent } from './logo.component';
         place-items: center;
         width: 22px;
         height: 22px;
-        border-radius: 50%;
-        background: #22c55e;
-        color: #fff;
-        font-size: 15px;
+        font-size: 17px;
+        filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
       }
       .me {
         display: flex;

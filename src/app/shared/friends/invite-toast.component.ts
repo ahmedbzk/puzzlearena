@@ -25,7 +25,7 @@ import { TranslatePipe } from '../../core/i18n/i18n.service';
     `
       .stack { position: fixed; right: 18px; bottom: 18px; z-index: 120; display: flex; flex-direction: column; gap: 10px; }
       .toast {
-        display: flex; align-items: center; gap: 10px; width: min(380px, calc(100vw - 36px)); padding: 10px 10px 10px 12px;
+        display: flex; align-items: center; gap: 10px; width: min(380px, calc(calc(var(--vw) * 100) - 36px)); padding: 10px 10px 10px 12px;
         border-radius: 18px; color: #fff; background: linear-gradient(135deg, #2563eb, #7c3aed);
         box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); animation: slide 0.35s cubic-bezier(0.2, 1.3, 0.4, 1);
       }

@@ -37,6 +37,7 @@ const CHEAT: Record<string, string> = {
   speed: 'Maçta insan üstü hız',
   daily_proof: 'Günün Oyunu: kanıt yok',
   daily_time: 'Günün Oyunu: imkânsız süre',
+  match_proof: 'Bot maçı: doğrulanamayan çözüm',
 };
 
 /** Ledger reason → panel label. */
@@ -45,6 +46,7 @@ const REASON: Record<string, string> = {
   match: 'Maç ödülü',
   daily: 'Günlük ödül',
   quest: 'Görev ödülü',
+  clan: 'Klan (kurma / sandık)',
   coin_purchase: 'Altın paketi (para)',
   gem_purchase: 'Elmas paketi (para)',
   item_purchase: 'Market alışverişi',

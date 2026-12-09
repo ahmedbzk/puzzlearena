@@ -10,7 +10,7 @@
   justify-content: center;
   align-items: stretch;
   overflow-y: auto;
-  padding: clamp(14px, 3vh, 32px) clamp(12px, 2vw, 32px);
+  padding: clamp(14px, calc(var(--vh) * 3), 32px) clamp(12px, calc(var(--vw) * 2), 32px);
   color: #fff;
   background: #0b1336;
 }
@@ -35,7 +35,7 @@
   animation: cardDrop 0.75s cubic-bezier(0.2, 1.25, 0.35, 1) both;
 }
 @keyframes cardDrop {
-  0% { opacity: 0; transform: translateY(-110vh) rotate(-2deg); }
+  0% { opacity: 0; transform: translateY(calc(var(--vh) * -110)) rotate(-2deg); }
   70% { opacity: 1; }
   100% { opacity: 1; transform: none; }
 }
@@ -110,7 +110,7 @@
 .pc-title {
   grid-column: 2;
   text-align: center;
-  h2 { margin: 0 0 8px; font-size: clamp(22px, 2.6vw, 32px); font-weight: 900; letter-spacing: 0.3px; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
+  h2 { margin: 0 0 8px; font-size: clamp(22px, calc(var(--vw) * 2.6), 32px); font-weight: 900; letter-spacing: 0.3px; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
 }
 .code-pill {
   display: inline-flex;
@@ -484,7 +484,7 @@
   &:active { transform: translateY(2px); border-bottom-width: 1px; }
 }
 
-@media (max-width: 860px) {
+@container app (max-width: 860px) {
   .pc-settings { grid-template-columns: 1fr; }
   .pc-head { grid-template-columns: 1fr; text-align: center; .pc-title { grid-column: 1; } .pc-head-right { justify-self: center; } }
   .pc-foot { grid-template-columns: 1fr; justify-items: center; .count-box, .foot-msg { justify-self: center; text-align: center; } }
@@ -511,7 +511,7 @@
   margin: 0 auto;
 }
 :host .party-screen > .party-card.compact { height: 100%; max-height: 100%; }
-.party-screen:has(> .party-card.compact) { align-items: stretch; overflow: hidden; padding: clamp(12px, 2.5vh, 28px) clamp(12px, 2vw, 32px); }
+.party-screen:has(> .party-card.compact) { align-items: stretch; overflow: hidden; padding: clamp(12px, calc(var(--vh) * 2.5), 28px) clamp(12px, calc(var(--vw) * 2), 32px); }
 
 .lb2 {
   flex: 1;
@@ -534,7 +534,7 @@
   > * { flex-shrink: 0; }
 }
 /* Short screens (laptops): tighter rows so a full lobby still fits. */
-@media (max-height: 820px) {
+@container app (max-height: 820px) {
   .lb2 { padding-bottom: 12px; }
   .lb2-panel { gap: 6px; padding: 10px 12px; }
   .pl-row { min-height: 54px; padding-top: 4px; padding-bottom: 4px; }
@@ -642,7 +642,7 @@
 .st-fixed { font-size: 14px; font-weight: 800; color: rgba(255, 255, 255, 0.85); }
 .st-board { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13px; font-weight: 700; li { display: flex; gap: 6px; span { color: rgba(255, 255, 255, 0.5); } b { margin-left: auto; color: #fde68a; } } }
 
-@media (max-width: 900px) {
+@container app (max-width: 900px) {
   .lb2 { grid-template-columns: 1fr; padding: 6px 12px 14px; }
   .st-row { grid-template-columns: 36px 1fr; .choices, .st-fixed, .st-board { grid-column: 1 / -1; } }
 }

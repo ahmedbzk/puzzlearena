@@ -52,8 +52,8 @@ import { GameIconComponent } from '../game-icon.component';
     `
       .screen { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; }
       .pick { background: rgba(4, 6, 18, 0.94); overflow-y: auto; }
-      .box { width: min(760px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; padding: 26px; border-radius: 28px; background: linear-gradient(180deg, #1f2560, #11143a); border: 2px solid rgba(255, 255, 255, 0.12); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); text-align: center; animation: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
-      .box h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); font-weight: 900; color: #fff7d1; -webkit-text-stroke: 5px #3b1d6e; paint-order: stroke fill; }
+      .box { width: min(760px, 100%); max-height: calc(calc(var(--vh) * 100) - 32px); overflow-y: auto; padding: 26px; border-radius: 28px; background: linear-gradient(180deg, #1f2560, #11143a); border: 2px solid rgba(255, 255, 255, 0.12); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); text-align: center; animation: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+      .box h1 { margin: 0; font-size: clamp(24px, calc(var(--vw) * 4), 36px); font-weight: 900; color: #fff7d1; -webkit-text-stroke: 5px #3b1d6e; paint-order: stroke fill; }
       .sub { margin: 6px 0 12px; color: var(--text-dim); }
       .preview { display: grid; place-items: center; margin: 4px 0 8px; }
       h3 { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 14px 0 8px; font-size: 16px; app-icon { font-size: 22px; } }

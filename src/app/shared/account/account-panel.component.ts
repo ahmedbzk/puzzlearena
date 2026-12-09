@@ -40,7 +40,7 @@ type Req = { subscribe: (o: { next: (r: unknown) => void; error: (e: unknown) =>
             @if (u.email && !u.emailVerified) {
               <p class="hint warn"><app-icon name="bell" /> {{ 'acc.verifyHint' | t }}</p>
               <form class="form" (submit)="$event.preventDefault(); verifyEmail()">
-                <input class="code" inputmode="numeric" maxlength="6" placeholder="••••••" [value]="code()" (input)="code.set($any($event.target).value)" autocomplete="one-time-code" />
+                <input class="code" inputmode="numeric" maxlength="6" placeholder="••••••" [value]="code()" pattern="[0-9]*" (input)="onCode($any($event.target))" autocomplete="one-time-code" />
                 <button class="btn green" [disabled]="busy() || !validCode()">{{ 'acc.verify' | t }}</button>
                 <button type="button" class="btn ghost" [disabled]="busy()" (click)="resendCode()">{{ 'auth.resend' | t }}</button>
               </form>
@@ -52,6 +52,12 @@ type Req = { subscribe: (o: { next: (r: unknown) => void; error: (e: unknown) =>
               }
               <button class="btn gold" [disabled]="busy() || !validEmail() || (u.hasPassword !== false && !current())">{{ (u.email ? 'acc.changeEmail' : 'acc.addEmail') | t }}</button>
             </form>
+            @if (msg(); as m) {
+              <p class="ok">✓ {{ m | t }}</p>
+            }
+            @if (error(); as e) {
+              <p class="err">{{ e }}</p>
+            }
           </div>
         }
       </div>
@@ -77,16 +83,25 @@ type Req = { subscribe: (o: { next: (r: unknown) => void; error: (e: unknown) =>
                 }
                 <button class="btn green" [disabled]="busy() || !!passwordError()">{{ 'comm.save' | t }}</button>
               </form>
+              @if (msg(); as m) {
+                <p class="ok">✓ {{ m | t }}</p>
+              }
+              @if (error(); as e) {
+                <p class="err">{{ e }}</p>
+              }
             </div>
           }
         </div>
       }
 
-      @if (msg(); as m) {
-        <p class="ok">✓ {{ m | t }}</p>
-      }
-      @if (error(); as e) {
-        <p class="err">{{ e }}</p>
+      <!-- Feedback sits in the open section; this is for anything else. -->
+      @if (section() !== 'email' && section() !== 'password') {
+        @if (msg(); as m) {
+          <p class="ok">✓ {{ m | t }}</p>
+        }
+        @if (error(); as e) {
+          <p class="err">{{ e }}</p>
+        }
       }
     }
   `,
@@ -174,6 +189,13 @@ export class AccountPanelComponent {
   readonly newEmail = signal('');
   readonly code = signal('');
   readonly busy = signal(false);
+  /** The code is digits only: anything else is dropped as it is typed or pasted. */
+  onCode(input: HTMLInputElement): void {
+    const digits = input.value.replace(/D/g, '').slice(0, 6);
+    if (input.value !== digits) input.value = digits;
+    this.code.set(digits);
+  }
+
   readonly msg = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly validCode = computed(() => /^\d{6}$/.test(this.code().trim()));

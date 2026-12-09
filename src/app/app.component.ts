@@ -2,6 +2,9 @@ import { Component, HostListener, inject } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { SoundService } from './core/services/sound.service';
+import { FriendsService } from './core/services/friends.service';
+import { CommunityService } from './core/services/community.service';
+import { NotificationsService } from './core/services/notifications.service';
 import { CurtainComponent } from './shared/curtain/curtain.component';
 import { EnergyModalComponent } from './shared/energy/energy-modal.component';
 import { FriendsModalComponent } from './shared/friends/friends-modal.component';
@@ -16,6 +19,8 @@ import { ChatPanelComponent } from './shared/chat/chat-panel.component';
 import { SplashComponent } from './shared/splash/splash.component';
 import { NotificationsPanelComponent } from './shared/notifications/notifications-panel.component';
 import { ShortfallModalComponent } from './shared/modals/shortfall-modal.component';
+import { RotateHintComponent } from './shared/rotate-hint.component';
+import { startViewport } from './core/viewport';
 
 /** Screens that play the match music; everything else plays the menu music. */
 const MATCH_PATHS = ['play', 'arena', 'hafiza', 'sudoku', 'tekrar'];
@@ -29,7 +34,7 @@ const COUNTDOWN_MUSIC_PATHS = ['play', 'hafiza', 'sudoku'];
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, CurtainComponent, EnergyModalComponent, FriendsModalComponent, InviteToastComponent, CurrencyFxComponent, LiveGateComponent, PlayerCardComponent, InboxModalComponent, WelcomeComponent, ChatPanelComponent, SplashComponent, NotificationsPanelComponent, ShortfallModalComponent],
+  imports: [RouterOutlet, CurtainComponent, EnergyModalComponent, FriendsModalComponent, InviteToastComponent, CurrencyFxComponent, LiveGateComponent, PlayerCardComponent, InboxModalComponent, WelcomeComponent, ChatPanelComponent, SplashComponent, NotificationsPanelComponent, ShortfallModalComponent, RotateHintComponent],
   template: `
     <router-outlet />
     <app-curtain />
@@ -45,18 +50,28 @@ const COUNTDOWN_MUSIC_PATHS = ['play', 'hafiza', 'sudoku'];
     <app-currency-fx />
     <app-live-gate />
     <app-splash />
+    <app-rotate-hint />
   `,
 })
 export class AppComponent {
   private sound = inject(SoundService);
   private router = inject(Router);
+  private friends = inject(FriendsService);
+  private community = inject(CommunityService);
+  private notifications = inject(NotificationsService);
   /** No button click sounds on the sign-in screen. */
   private onLogin = false;
 
   constructor() {
+    // Phones and small screens: draw the game on a virtual screen and scale it to fit.
+    startViewport();
     // Admin-panel settings (texts, icons, switches, campaigns) stay live while the game is open.
     inject(LiveService).start();
     this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((e) => {
+      // Side windows (friends, mail, notifications) belong to the page they were opened on.
+      this.friends.open.set(false);
+      this.community.inboxOpen.set(false);
+      this.notifications.open.set(false);
       const path = e.urlAfterRedirects.replace(/^\/+/, '').split(/[/?#]/)[0];
       this.onLogin = path === 'giris';
       if (COUNTDOWN_MUSIC_PATHS.includes(path)) {

@@ -50,13 +50,14 @@ export class CommunityService {
     if (!u) throw new NotFoundException('Kullanıcı bulunamadı.');
     const showcase = await this.showcaseOf(targetId, u.showcase);
     // No match / win counts: players asked for them to stay private.
-    const [ratings, frame, friendship, block] = await Promise.all([
+    const [ratings, frame, friendship, block, clanRow] = await Promise.all([
       this.prisma.userRating.findMany({ where: { userId: targetId }, select: { gameType: true, rating: true } }),
       u.frameItemId ? this.prisma.item.findUnique({ where: { id: u.frameItemId }, select: { value: true } }) : null,
       this.prisma.friendship.findFirst({
         where: { OR: [{ userId: viewerId, friendId: targetId }, { userId: targetId, friendId: viewerId }] },
       }),
       this.prisma.userBlock.findUnique({ where: { userId_blockedId: { userId: viewerId, blockedId: targetId } } }),
+      this.prisma.clanMember.findUnique({ where: { userId: targetId }, select: { role: true, clan: { select: { id: true, name: true, tag: true, badge: true, color: true } } } }),
     ]);
     const friend = !friendship
       ? 'none'
@@ -80,6 +81,7 @@ export class CommunityService {
       blocked: !!block,
       banned: !!u.bannedAt,
       showcase,
+      clan: clanRow ? { ...clanRow.clan, role: clanRow.role } : null,
     };
   }
 
@@ -321,12 +323,15 @@ export class CommunityService {
   async referral(userId: number) {
     const code = await this.ensureInviteCode(userId);
     const r = LIVE.economy.referral;
-    const invitees = await this.prisma.user.findMany({
-      where: { referredById: userId },
-      select: { id: true, username: true, avatar: true, xp: true, referralRewardedAt: true, createdAt: true },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
+    const [invitees, me] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { referredById: userId },
+        select: { id: true, username: true, avatar: true, xp: true, referralRewardedAt: true, createdAt: true, ...REFERRAL_CHECK },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { signupIpHash: true, lastIpHash: true } }),
+    ]);
     const rewarded = invitees.filter((i) => i.referralRewardedAt).length;
     return {
       code,
@@ -338,13 +343,16 @@ export class CommunityService {
       rewarded,
       invitees: invitees.map((i) => {
         const level = levelInfo(i.xp).level;
+        const blocked = referralBlock(i, me);
         return {
           id: i.id,
           username: i.username,
           avatar: i.avatar,
           level,
           rewarded: !!i.referralRewardedAt,
-          ready: !i.referralRewardedAt && level >= r.level && rewarded < r.maxRewards,
+          /** Why the reward can't be taken even at the level: 'verify' (no confirmed e-mail) or 'network'. */
+          blocked,
+          ready: !i.referralRewardedAt && !blocked && level >= r.level && rewarded < r.maxRewards,
         };
       }),
     };
@@ -356,6 +364,15 @@ export class CommunityService {
       await lockUser(tx, userId);
       const done = await tx.user.count({ where: { referredById: userId, referralRewardedAt: { not: null } } });
       if (done >= r.maxRewards) throw new BadRequestException('Davet ödülü sınırına ulaştın.');
+      // A second account of the inviter isn't a new player: it needs its own confirmed
+      // e-mail (or Google/Facebook) and must not come from the inviter's network.
+      const [invitee, me] = await Promise.all([
+        tx.user.findFirst({ where: { id: inviteeId, referredById: userId }, select: REFERRAL_CHECK }),
+        tx.user.findUniqueOrThrow({ where: { id: userId }, select: { signupIpHash: true, lastIpHash: true } }),
+      ]);
+      const blocked = invitee ? referralBlock(invitee, me) : null;
+      if (blocked === 'verify') throw new BadRequestException('Davet ettiğin oyuncu e-postasını doğrulamadan ödül alınamaz.');
+      if (blocked === 'network') throw new BadRequestException('Aynı ağdan açılan hesaplar için davet ödülü verilmez.');
       const taken = await tx.user.updateMany({
         where: { id: inviteeId, referredById: userId, referralRewardedAt: null, xp: { gte: xpForLevel(r.level) } },
         data: { referralRewardedAt: new Date() },
@@ -459,4 +476,21 @@ export class CommunityService {
     }
     return { ...(await this.achievements(userId)), user: await this.users.publicProfile(userId) };
   }
+}
+
+/** What an invitee needs for the invite reward check. */
+const REFERRAL_CHECK = { emailVerifiedAt: true, googleId: true, facebookId: true, signupIpHash: true } as const;
+
+/**
+ * Why an invite reward can't be paid: the invitee has no confirmed e-mail (or social
+ * account), or was made on the inviter's own network. null: fine.
+ */
+export function referralBlock(
+  invitee: { emailVerifiedAt: Date | null; googleId: string | null; facebookId: string | null; signupIpHash: string | null },
+  inviter: { signupIpHash: string | null; lastIpHash: string | null },
+): 'verify' | 'network' | null {
+  if (!invitee.emailVerifiedAt && !invitee.googleId && !invitee.facebookId) return 'verify';
+  const ip = invitee.signupIpHash;
+  if (ip && (ip === inviter.signupIpHash || ip === inviter.lastIpHash)) return 'network';
+  return null;
 }

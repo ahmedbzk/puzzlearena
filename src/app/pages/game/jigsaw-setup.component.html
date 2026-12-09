@@ -7,7 +7,7 @@
     <app-party-bg [accent]="card().color" theme="jigsaw" />
 
     <div class="party-card compact" [style.--c]="card().color" [style.--g]="card().gradient">
-        <button class="pc-back" (click)="backToModes()" [title]="'hub.modesBack' | t">‹</button>
+        <button class="pc-back" (click)="backToModes()" [title]="'hub.modesBack' | t"><app-icon class="bk" name="arrow-left" /></button>
       <!-- Game type: tabs along the top of the card (online ones turn the lobby into a room) -->
       <nav class="mode-tabs">
         @for (m of tabModes; track m.id; let i = $index) {

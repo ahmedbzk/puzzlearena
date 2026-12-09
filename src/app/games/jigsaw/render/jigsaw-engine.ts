@@ -1,4 +1,6 @@
 import { Application, CanvasSource, Container, FederatedPointerEvent, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
+// Pixi's shaders without eval/new Function: the site's Content-Security-Policy forbids them.
+import 'pixi.js/unsafe-eval';
 import gsap from 'gsap';
 import { JigsawLayout, neighbours, pointInPolygon, randomTablePosition } from '../core/jigsaw-layout';
 import { JigsawAction } from '../core/replay';
@@ -591,7 +593,9 @@ export class JigsawEngine {
     e.preventDefault();
     const rect = this.app.canvas.getBoundingClientRect();
     const factor = Math.exp(-e.deltaY * 0.0015);
-    this.zoomAt(e.clientX - rect.left, e.clientY - rect.top, factor);
+    // On a scaled-down screen (core/viewport) the canvas is drawn smaller than its own size.
+    const k = this.app.screen.width / Math.max(1, rect.width);
+    this.zoomAt((e.clientX - rect.left) * k, (e.clientY - rect.top) * k, factor);
   };
 
   private zoomAt(sx: number, sy: number, factor: number): void {

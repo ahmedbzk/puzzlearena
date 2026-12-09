@@ -1,5 +1,6 @@
 import { Throttle } from '@nestjs/throttler';
-import { BadRequestException, Controller, Get, Injectable, Module, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Injectable, Module, NotFoundException, Post, UseGuards } from '@nestjs/common';
+import { TOURNAMENT_ENABLED } from './tournament-rules';
 import { LIMIT } from '../common/throttle';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
 import { isUniqueViolation } from '../prisma/prisma-errors';
@@ -124,12 +125,14 @@ export class TournamentController {
 
   @Get()
   view(@CurrentUser() user: AuthUser) {
+    if (!TOURNAMENT_ENABLED) throw new NotFoundException('Turnuva şu an kapalı.');
     return this.svc.view(user.id);
   }
 
   @Throttle(LIMIT.claim)
   @Post('claim')
   claim(@CurrentUser() user: AuthUser) {
+    if (!TOURNAMENT_ENABLED) throw new NotFoundException('Turnuva şu an kapalı.');
     return this.svc.claim(user.id);
   }
 }

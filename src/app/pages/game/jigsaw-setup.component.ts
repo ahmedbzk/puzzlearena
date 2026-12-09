@@ -263,9 +263,10 @@ export class JigsawSetupComponent implements OnInit {
 
   async start(): Promise<void> {
     if (!this.canStart()) return;
-    // No energy left: buy more, or play as practice (no XP/gold).
-    if (!(await this.energy.gate(this.playMode() === 'bots' ? 'jigsaw' : undefined))) return;
     const mode = this.playMode();
+    // No energy left: buy more, or play as practice (no XP/gold). Private rooms are
+    // friendly matches that cost no energy.
+    if (mode !== 'private' && !(await this.energy.gate(mode === 'bots' ? 'jigsaw' : undefined))) return;
     if (mode === 'bots') {
       this.router.navigate(['/play'], {
         queryParams: {

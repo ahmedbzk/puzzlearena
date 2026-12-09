@@ -13,7 +13,7 @@
 }
 
 .sd-board {
-  height: min(100%, calc(100vw - 640px));
+  height: min(100%, calc(calc(var(--vw) * 100) - 640px));
   min-height: 300px;
   aspect-ratio: 1;
   display: grid;
@@ -110,9 +110,9 @@
 }
 .pad-hint { margin: 0; text-align: center; font-size: 11px; color: var(--text-dim); }
 
-@media (max-width: 900px) {
+@container app (max-width: 900px) {
   .sd-area { top: 150px; right: 12px; left: 12px; bottom: 230px; flex-direction: column; gap: 12px; }
-  .sd-board { height: auto; width: min(100%, 60vh); }
+  .sd-board { height: auto; width: min(100%, calc(var(--vh) * 60)); }
   .sd-pad { width: min(100%, 420px); }
   .pad-grid { grid-template-columns: repeat(9, 1fr); }
   .pad-key { height: 48px; b { font-size: 20px; } }

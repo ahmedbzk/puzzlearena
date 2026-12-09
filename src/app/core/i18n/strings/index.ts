@@ -14,7 +14,8 @@ import { SOCIAL } from './social';
 import { LIVE } from './live';
 import { COMMUNITY } from './community';
 import { AUTH } from './auth';
+import { PROGRESS } from './progress';
 
 export type { Bundle } from './bundle';
 
-export const BUNDLES: Bundle[] = [CORE, ACCOUNT, ARENA, GUIDE, HUB, MATCH, PLAY, REPLAY, SHARED, MARKET, SOCIAL, ERRORS, LIVE, COMMUNITY, AUTH];
+export const BUNDLES: Bundle[] = [CORE, ACCOUNT, ARENA, GUIDE, HUB, MATCH, PLAY, REPLAY, SHARED, MARKET, SOCIAL, ERRORS, LIVE, COMMUNITY, AUTH, PROGRESS];

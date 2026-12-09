@@ -1,4 +1,5 @@
 import { ChatService } from '../../core/chat/chat.service';
+import { viewH } from '../../core/viewport';
 import { CampaignsComponent } from '../../shared/campaigns.component';
 import { LiveService } from '../../core/live/live.service';
 import { EnergyPillComponent } from '../../shared/energy/energy-pill.component';
@@ -22,7 +23,10 @@ import { GameIconComponent } from '../../shared/game-icon.component';
 import { CurrencyFxService } from '../../core/services/currency-fx.service';
 import { LevelBarComponent } from '../../shared/level-bar.component';
 import { AchievementsModalComponent } from '../../shared/community/achievements-modal.component';
+import { ClanModalComponent } from '../../shared/clan/clan-modal.component';
+import { ClanService } from '../../core/services/clan.service';
 import { TournamentModalComponent, TournamentView } from '../../shared/modals/tournament-modal.component';
+import { CLAN_UNLOCK_LEVEL, TOURNAMENT_ENABLED } from '../../core/features';
 import { SeasonEndModalComponent } from '../../shared/modals/season-end-modal.component';
 import { SeasonService, SeasonView } from '../../core/services/season.service';
 import { HttpClient } from '@angular/common/http';
@@ -37,13 +41,14 @@ import { NotificationsService } from '../../core/services/notifications.service'
 @Component({
   selector: 'app-lobby',
   standalone: true,
-  imports: [LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent, AchievementsModalComponent, TournamentModalComponent, SeasonEndModalComponent],
+  imports: [LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent, AchievementsModalComponent, TournamentModalComponent, SeasonEndModalComponent, ClanModalComponent],
   templateUrl: './lobby.component.html',
   styleUrl: './lobby.component.scss',
 })
 export class LobbyComponent implements OnInit {
   readonly friends = inject(FriendsService);
   readonly community = inject(CommunityService);
+  readonly clans = inject(ClanService);
   readonly chat = inject(ChatService);
   readonly notifications = inject(NotificationsService);
   private router = inject(Router);
@@ -54,11 +59,15 @@ export class LobbyComponent implements OnInit {
   readonly menuOpen = signal(false);
   private api = inject(ApiService);
   readonly summary = signal<RewardSummary | null>(null);
-  readonly modal = signal<'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 'tournament' | 'seasonEnd' | null>(null);
+  readonly modal = signal<'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 'tournament' | 'seasonEnd' | 'clan' | null>(null);
   private http = inject(HttpClient);
   private seasons = inject(SeasonService);
   /** Saturday tournament: live now, or last week's reward waiting. */
   readonly tournament = signal<TournamentView | null>(null);
+  readonly tournamentOn = TOURNAMENT_ENABLED;
+  /** Clans open at level 5 (a member who is already in one keeps it). */
+  readonly clanUnlockLevel = CLAN_UNLOCK_LEVEL;
+  readonly clanLocked = computed(() => !this.clans.clan() && (this.auth.user()?.level ?? 0) < CLAN_UNLOCK_LEVEL);
   /** The season that just ended (celebrated once). */
   readonly seasonEnd = signal<SeasonView | null>(null);
   readonly tourHint = computed(() => {
@@ -92,7 +101,7 @@ export class LobbyComponent implements OnInit {
   ngOnInit(): void {
     this.loadSummary(true);
     void this.daily.load();
-    this.loadTournament();
+    if (TOURNAMENT_ENABLED) this.loadTournament();
     this.seasons.current().subscribe({
       next: (s) => {
         const key = s.lastSeason?.key;
@@ -133,7 +142,7 @@ export class LobbyComponent implements OnInit {
     this.modal.set(this.seasonEnd() ? 'seasonEnd' : null);
   }
 
-  open(modal: 'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 'tournament'): void {
+  open(modal: 'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 'tournament' | 'clan'): void {
     this.menuOpen.set(false);
     this.modal.set(modal);
   }
@@ -146,7 +155,7 @@ export class LobbyComponent implements OnInit {
   }
 
   private calcHeroSize(): number {
-    return Math.round(Math.min(250, Math.max(120, window.innerHeight * 0.25)));
+    return Math.round(Math.min(250, Math.max(120, viewH() * 0.25)));
   }
 
   go(path: string, query?: Record<string, string>): void {

@@ -1,10 +1,15 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
+import { flagCheat } from '../common/cheat-flag';
+import { createSudoku, deckFaces, isSolvedSudoku } from '../daily-challenge/board-gen';
+import { plausibleJoins } from '../daily-challenge/daily-challenge.rules';
 import { takeEnergy } from '../users/energy-store';
 import { lockUser } from '../users/lock';
 import { PrismaService } from '../prisma/prisma.service';
 import { UNRANKED_REQUIRED, gameById } from '../users/progression';
-import { MatchRecorder } from './match-recorder.service';
+import { BotRace, OFFLINE_BOT_LEVELS, OFFLINE_BOT_SPEED, OfflineBotLevel, botRewardScale } from './bot-race';
+import { MatchRecorder, RecordPlayer } from './match-recorder.service';
+import { addFlip, boardCleared, flipState, parseFlips } from './memory-flips';
 import { UsersService } from '../users/users.service';
 import { SubmitMatchDto } from './matches.dto';
 
@@ -19,6 +24,15 @@ const MIN_MS_PER_PIECE: Record<string, number> = { jigsaw: 650, sudoku: 650, mem
 const PIECE_COUNT_TOLERANCE = 0.2;
 /** Clock jitter allowed when checking that two matches of one player don't overlap in time. */
 const OVERLAP_SLACK_MS = 2000;
+/** Sudoku bots need longer per cell on harder boards (client: SUDOKU_LEVELS botPace). */
+const SUDOKU_BOT_PACE: Record<number, number> = { 35: 1, 45: 1.45, 52: 1.9 };
+/** The lobby's default: three normal bots. */
+const DEFAULT_BOTS: OfflineBotLevel[] = ['normal', 'normal', 'normal'];
+
+function parseBots(raw: string | null): OfflineBotLevel[] {
+  const list = (raw ?? '').split(',').filter((l): l is OfflineBotLevel => (OFFLINE_BOT_LEVELS as string[]).includes(l));
+  return list.length ? list : DEFAULT_BOTS;
+}
 
 @Injectable()
 export class MatchesService {
@@ -32,22 +46,20 @@ export class MatchesService {
   ) {}
 
   /**
-   * Stores a finished race reported by the client.
-   *
-   * NOTE: while rivals are client-side bots the client is trusted for the
-   * result. Once the realtime server runs matches it will write results itself.
-   * Until then the checks below keep forged results within what a real match
-   * could produce (valid mode/size, plausible times, no overlapping matches).
-   */
-  /**
    * Starts a bot match: takes one energy and hands out a single-use ticket for the result.
+   * The server picks the board (seed) and keeps the bots' levels on the ticket: the client
+   * plays that board against those bots, and the result is checked against both.
+   *
    * The warm-up matches of a game (the UNRANKED_REQUIRED unranked ones that unlock ranked)
    * cost no energy and still pay XP and gold. Open tickets count too, so starting several
    * matches at once can't make more than that many free.
    */
-  async start(userId: number, gameType: string, mode?: number) {
+  async start(userId: number, gameType: string, mode?: number, bots?: OfflineBotLevel[]) {
     const game = gameById(gameType);
     if (!game?.available) throw new BadRequestException('Bu oyun henüz açılmadı.');
+    if (mode === undefined || !(game.modes as readonly number[]).includes(mode)) throw new BadRequestException('Bu oyunda böyle bir mod yok.');
+    const levels = bots?.length ? bots : DEFAULT_BOTS;
+    const seed = randomInt(1, 2 ** 31);
     const ticket = await this.prisma.$transaction(async (tx) => {
       // One start at a time per player: otherwise parallel starts all see the same energy and warm-up count.
       await lockUser(tx, userId);
@@ -58,29 +70,32 @@ export class MatchesService {
       ]);
       const warmUp = played + open < UNRANKED_REQUIRED;
       const rewarded = warmUp || (await takeEnergy(tx, userId, now));
-      return tx.matchTicket.create({ data: { id: randomUUID(), userId, gameType, rewarded, mode: mode ?? null } });
+      return tx.matchTicket.create({ data: { id: randomUUID(), userId, gameType, rewarded, mode, seed, bots: levels.join(',') } });
     });
-    return { ticketId: ticket.id, rewarded: ticket.rewarded, user: await this.users.publicProfile(userId) };
+    return { ticketId: ticket.id, rewarded: ticket.rewarded, seed, bots: levels, user: await this.users.publicProfile(userId) };
   }
 
   /**
-   * Uses the ticket of this match (once). A used or expired ticket makes the match practice.
-   * The ticket must be at least as old as the race the client reports, so a result can't
-   * claim more time than really passed since the match started.
+   * Memory: a card turned up. Its face is revealed only now (the client never has the deck),
+   * and the flip is logged: the result must be backed by this log.
    */
-  private async redeem(userId: number, gameType: string, ticketId: string, raceMs: number, mode: number): Promise<boolean> {
-    const t0 = await this.prisma.matchTicket.findFirst({ where: { id: ticketId, userId, gameType }, select: { createdAt: true, mode: true } });
-    if (!t0) throw new BadRequestException('Maç bileti bulunamadı.');
-    // Started small, reported big: not the match that was started.
-    if (t0.mode !== null && t0.mode !== mode) throw new BadRequestException('Maç bileti bu moda ait değil.');
-    if (Date.now() - t0.createdAt.getTime() < raceMs - OVERLAP_SLACK_MS) throw new BadRequestException('Geçersiz süre.');
-    const used = await this.prisma.matchTicket.updateMany({
-      where: { id: ticketId, userId, gameType, usedAt: null, createdAt: { gte: new Date(Date.now() - TICKET_TTL_MS) } },
-      data: { usedAt: new Date() },
+  async flip(userId: number, ticketId: string, card: number, t: number) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId);
+      const ticket = await tx.matchTicket.findFirst({
+        where: { id: ticketId, userId, gameType: 'memory', usedAt: null, createdAt: { gte: new Date(Date.now() - TICKET_TTL_MS) } },
+      });
+      if (!ticket || ticket.seed === null || ticket.mode === null) throw new BadRequestException('Maç bileti bulunamadı.');
+      const now = Date.now();
+      // The race can't have run longer than the ticket exists.
+      if (t > now - ticket.createdAt.getTime() + OVERLAP_SLACK_MS) throw new BadRequestException('Geçersiz süre.');
+      const faces = deckFaces(ticket.seed, ticket.mode);
+      const log = parseFlips(ticket.flipLog);
+      const error = addFlip(faces, log, card, t, now);
+      if (error) throw new BadRequestException(error);
+      await tx.matchTicket.update({ where: { id: ticketId }, data: { flipLog: JSON.stringify(log) } });
+      return { face: faces[card] };
     });
-    if (used.count === 0) return false;
-    const t = await this.prisma.matchTicket.findUnique({ where: { id: ticketId }, select: { rewarded: true } });
-    return !!t?.rewarded;
   }
 
   submit(userId: number, dto: SubmitMatchDto) {
@@ -95,10 +110,15 @@ export class MatchesService {
     return run;
   }
 
+  /**
+   * Stores a finished bot match. The client reports only its own time and a proof of the
+   * solve (memory: the flips the server saw, sudoku: the solved grid, jigsaw: the joins);
+   * the board and the bots come from the ticket, and the server replays the bots' race to
+   * decide who finished before the player.
+   */
   private async submitNow(userId: number, dto: SubmitMatchDto) {
     const game = gameById(dto.gameType);
     if (!game?.available) throw new BadRequestException('Bu oyun henüz açılmadı.');
-
     if (!(game.modes as readonly number[]).includes(dto.mode)) {
       throw new BadRequestException('Bu oyunda böyle bir mod yok.');
     }
@@ -107,55 +127,81 @@ export class MatchesService {
         ? dto.pieceCount === dto.mode
         : Math.abs(dto.pieceCount - dto.mode) <= dto.mode * PIECE_COUNT_TOLERANCE;
     if (!sizeOk) throw new BadRequestException('Parça sayısı seçilen modla uyuşmuyor.');
-
-    const players = dto.standings.filter((s) => s.isPlayer);
-    if (players.length !== 1) throw new BadRequestException('Sonuçta tam olarak bir oyuncu olmalı.');
-    const me = players[0];
-    const finished = me.finishedAt !== null && me.finishedAt !== undefined;
-
-    // Standings must be in race order: finishers by time, then the rest by progress.
-    if (!dto.ticketId) throw new BadRequestException('Maç bileti bulunamadı.');
-    const minFinishMs = dto.pieceCount * (MIN_MS_PER_PIECE[dto.gameType] ?? 650);
-    for (let i = 0; i < dto.standings.length; i++) {
-      const s = dto.standings[i];
-      const done = s.finishedAt ?? null;
-      if (done !== null && done < minFinishMs) throw new BadRequestException('Geçersiz süre.');
-      if (i === 0) continue;
-      const prev = dto.standings[i - 1];
-      const prevDone = prev.finishedAt ?? null;
-      const ordered = prevDone !== null ? done === null || prevDone <= done : done === null && prev.progress >= s.progress;
-      if (!ordered) throw new BadRequestException('Sıralama geçersiz.');
-    }
-
-    // A player can't be in two matches at once: this race must fit after the previous one ended.
-    const raceMs = finished
-      ? me.finishedAt!
-      : Math.max(minFinishMs, ...dto.standings.map((s) => s.finishedAt ?? 0));
-    const last = await this.prisma.match.findFirst({
-      where: { players: { some: { userId } } },
-      orderBy: { id: 'desc' },
-      select: { endedAt: true, createdAt: true },
-    });
-    const lastEnd = (last?.endedAt ?? last?.createdAt)?.getTime();
-    if (lastEnd !== undefined && Date.now() - lastEnd < raceMs - OVERLAP_SLACK_MS) {
-      throw new BadRequestException('Bu maç önceki maçınla aynı anda oynanmış olamaz.');
-    }
-
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw new NotFoundException('Kullanıcı bulunamadı.');
-
     // Matches submitted by the client are always against client-side bots, so never ranked:
     // ranked matches are played online and their results are decided by the arena server.
     if (dto.ranked) {
       throw new BadRequestException('Dereceli maçlar sadece online modda, gerçek oyunculara karşı oynanır.');
     }
 
-    const now = new Date();
-    const startedAt = new Date(dto.startedAt);
-    // Clamp an obviously wrong client clock to something sensible.
-    const safeStart = Math.abs(now.getTime() - startedAt.getTime()) > 6 * 3600_000 ? now : startedAt;
+    if (!dto.ticketId) throw new BadRequestException('Maç bileti bulunamadı.');
+    const ticket = await this.prisma.matchTicket.findFirst({ where: { id: dto.ticketId, userId, gameType: dto.gameType } });
+    if (!ticket || ticket.seed === null) throw new BadRequestException('Maç bileti bulunamadı.');
+    // Started small, reported big: not the match that was started.
+    if (ticket.mode !== null && ticket.mode !== dto.mode) throw new BadRequestException('Maç bileti bu moda ait değil.');
+    const seed = ticket.seed;
 
-    const rewarded = await this.redeem(userId, dto.gameType, dto.ticketId, raceMs, dto.mode);
+    const reported = dto.timeMs ?? dto.standings?.find((s) => s.isPlayer)?.finishedAt ?? null;
+    if (reported === null || reported === undefined) throw new BadRequestException('Geçersiz süre.');
+    const timeMs = Math.round(reported);
+    if (timeMs < dto.pieceCount * (MIN_MS_PER_PIECE[dto.gameType] ?? 650)) throw new BadRequestException('Geçersiz süre.');
+    // The race can't have taken longer than the ticket exists.
+    if (Date.now() - ticket.createdAt.getTime() < timeMs - OVERLAP_SLACK_MS) throw new BadRequestException('Geçersiz süre.');
+
+    // Proof that this board was really solved.
+    let moves = dto.stats.moves;
+    if (dto.gameType === 'memory') {
+      const faces = deckFaces(seed, dto.mode);
+      const log = parseFlips(ticket.flipLog);
+      if (!boardCleared(faces, log)) {
+        flagCheat(this.prisma, userId, 'match_proof', 'memory flips ' + log.length);
+        throw new BadRequestException('Çözüm doğrulanamadı.');
+      }
+      // The reported time can't be shorter than the flips the server saw.
+      if (timeMs < log[log.length - 1].t) throw new BadRequestException('Geçersiz süre.');
+      moves = flipState(faces, log).turns;
+    } else if (dto.gameType === 'sudoku') {
+      if (!isSolvedSudoku(createSudoku(seed, dto.mode).puzzle, dto.grid)) {
+        flagCheat(this.prisma, userId, 'match_proof', 'sudoku grid');
+        throw new BadRequestException('Çözüm doğrulanamadı.');
+      }
+    } else if (!plausibleJoins(dto.joins, dto.pieceCount, timeMs)) {
+      flagCheat(this.prisma, userId, 'match_proof', 'jigsaw joins ' + (dto.joins?.length ?? 0));
+      throw new BadRequestException('Çözüm doğrulanamadı.');
+    }
+
+    // A player can't be in two matches at once: this race must fit after the previous one ended.
+    const last = await this.prisma.match.findFirst({
+      where: { players: { some: { userId } } },
+      orderBy: { id: 'desc' },
+      select: { endedAt: true, createdAt: true },
+    });
+    const lastEnd = (last?.endedAt ?? last?.createdAt)?.getTime();
+    if (lastEnd !== undefined && Date.now() - lastEnd < timeMs - OVERLAP_SLACK_MS) {
+      throw new BadRequestException('Bu maç önceki maçınla aynı anda oynanmış olamaz.');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('Kullanıcı bulunamadı.');
+
+    // The bots' race, replayed up to the moment the player finished.
+    const levels = parseBots(ticket.bots);
+    const steps = dto.gameType === 'jigsaw' ? dto.pieceCount - 1 : dto.gameType === 'sudoku' ? dto.mode : dto.mode / 2;
+    const pace = dto.gameType === 'sudoku' ? (SUDOKU_BOT_PACE[dto.mode] ?? 1) : 1;
+    const race = new BotRace(seed, steps, levels.length, pace, levels.map((l) => OFFLINE_BOT_SPEED[l]));
+    race.update(timeMs);
+    const bots = race.racers;
+    const ahead = bots.filter((b) => b.finishedAt !== null && b.finishedAt < timeMs).sort((a, b) => a.finishedAt! - b.finishedAt!);
+    const behind = bots.filter((b) => !ahead.includes(b)).sort((a, b) => b.progress - a.progress);
+    const players: RecordPlayer[] = [
+      ...ahead.map((b) => ({ userId: null, name: b.name, avatar: b.avatar, finishTimeMs: Math.round(b.finishedAt!), progress: 1 })),
+      { userId, name: user.username, avatar: user.avatar, finishTimeMs: timeMs, progress: 1, stats: { ...dto.stats, moves } },
+      ...behind.map((b) => ({ userId: null, name: b.name, avatar: b.avatar, finishTimeMs: null, progress: Math.min(1, b.progress) })),
+    ];
+
+    const now = new Date();
+    const rewarded = await this.redeem(userId, dto.gameType, dto.ticketId);
+    const me = players.find((p) => p.userId === userId)!;
+    me.rewarded = rewarded;
     const { matchId, outcomes } = await this.recorder.record({
       gameType: dto.gameType,
       kind: 'bots',
@@ -163,28 +209,38 @@ export class MatchesService {
       variant: dto.variant ?? 'classic',
       mode: dto.mode,
       pieceCount: dto.pieceCount,
-      seed: dto.seed,
+      seed,
       picture: dto.picture,
-      startedAt: safeStart,
+      startedAt: new Date(now.getTime() - timeMs),
       endedAt: now,
-      players: dto.standings.map((s) => ({
-        userId: s.isPlayer ? userId : null,
-        name: s.isPlayer ? user.username : s.name,
-        avatar: s.isPlayer ? user.avatar : (s.avatar ?? ''),
-        finishTimeMs: s.finishedAt ?? null,
-        progress: s.progress,
-        stats: s.isPlayer ? dto.stats : undefined,
-        rewarded: s.isPlayer ? rewarded : undefined,
-      })),
+      players,
+      rewardScale: botRewardScale(levels),
     });
     const outcome = outcomes.get(userId)!;
     return {
       matchId,
       gameType: dto.gameType,
       ...outcome,
-      personalBest: finished && outcome.personalBest,
+      standings: players.map((p) => ({
+        name: p.name,
+        avatar: p.avatar,
+        isPlayer: p.userId === userId,
+        finishedAt: p.finishTimeMs,
+        progress: p.progress,
+      })),
       user: await this.users.publicProfile(userId),
     };
+  }
+
+  /** Uses the ticket of this match (once). A used or expired ticket makes the match practice. */
+  private async redeem(userId: number, gameType: string, ticketId: string): Promise<boolean> {
+    const used = await this.prisma.matchTicket.updateMany({
+      where: { id: ticketId, userId, gameType, usedAt: null, createdAt: { gte: new Date(Date.now() - TICKET_TTL_MS) } },
+      data: { usedAt: new Date() },
+    });
+    if (used.count === 0) return false;
+    const t = await this.prisma.matchTicket.findUnique({ where: { id: ticketId }, select: { rewarded: true } });
+    return !!t?.rewarded;
   }
 
   /** The player's most recent matches, newest first (optionally for one game). */
@@ -261,32 +317,40 @@ export class MatchesService {
     };
   }
 
+  /**
+   * Profile / game screen numbers. Counted the same way as the achievements: practice
+   * matches (no energy, no reward) don't count, a win needs a rival and a podium can't be
+   * last place (in a 2-player match only the winner is on it).
+   */
   async stats(userId: number, gameType?: string) {
     const rows = await this.prisma.matchPlayer.findMany({
-      where: { userId, ...(gameType ? { match: { gameType } } : {}) },
+      where: { userId, practice: false, ...(gameType ? { match: { gameType } } : {}) },
       select: {
         placement: true,
         finishTimeMs: true,
-        match: { select: { mode: true, ranked: true, kind: true, startedAt: true, endedAt: true } },
+        match: { select: { gameType: true, mode: true, ranked: true, kind: true, playerCount: true, startedAt: true, endedAt: true } },
       },
     });
-    const bestByMode: Record<number, number> = {};
+    // Per game: keyed by mode; across all games by "game:mode" (24 pieces ≠ 24 cards).
+    const bestByMode: Record<string, number> = {};
     let totalPlayMs = 0;
     for (const r of rows) {
-      if (r.match.startedAt && r.match.endedAt) totalPlayMs += r.match.endedAt.getTime() - r.match.startedAt.getTime();
-      else if (r.finishTimeMs) totalPlayMs += r.finishTimeMs;
+      // A finished race lasted its finish time; otherwise as long as the match ran.
+      if (r.finishTimeMs !== null) totalPlayMs += r.finishTimeMs;
+      else if (r.match.startedAt && r.match.endedAt) totalPlayMs += Math.max(0, r.match.endedAt.getTime() - r.match.startedAt.getTime());
       // Rush/royale times cover several puzzles, so they're not a best time for one size.
       if (r.finishTimeMs === null || r.match.kind === 'rush' || r.match.kind === 'royale') continue;
-      const m = r.match.mode;
-      bestByMode[m] = Math.min(bestByMode[m] ?? Infinity, r.finishTimeMs);
+      const key = gameType ? String(r.match.mode) : `${r.match.gameType}:${r.match.mode}`;
+      bestByMode[key] = Math.min(bestByMode[key] ?? Infinity, r.finishTimeMs);
     }
+    const won = (r: (typeof rows)[number]) => r.placement === 1 && r.match.playerCount > 1;
     const ranked = rows.filter((r) => r.match.ranked);
     return {
       played: rows.length,
-      wins: rows.filter((r) => r.placement === 1).length,
-      podiums: rows.filter((r) => r.placement <= 3).length,
+      wins: rows.filter(won).length,
+      podiums: rows.filter((r) => r.placement <= 3 && r.placement < r.match.playerCount).length,
       rankedPlayed: ranked.length,
-      rankedWins: ranked.filter((r) => r.placement === 1).length,
+      rankedWins: ranked.filter(won).length,
       totalPlayMs,
       bestByMode,
     };

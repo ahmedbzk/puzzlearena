@@ -86,7 +86,7 @@ export const ACH_ICONS: Record<string, string> = {
   styles: [
     MODAL_STYLES,
     `
-      .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: min(560px, calc(100vh - 200px)); overflow-y: auto; }
+      .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: min(560px, calc(calc(var(--vh) * 100) - 200px)); overflow-y: auto; }
       .list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.05); border: 2px solid transparent; }
       .list li.ready { border-color: rgba(251, 191, 36, 0.7); background: rgba(251, 191, 36, 0.1); }
       .list li.complete { opacity: 0.75; }

@@ -73,7 +73,7 @@
           }
           <button class="primary" type="submit" [disabled]="busy()">{{ 'auth.forgotSend' | t }}</button>
           <p class="note small">{{ 'auth.forgotNoEmail' | t }}</p>
-          <button type="button" class="link" (click)="switchTab('login')">‹ {{ 'comm.forgotBack' | t }}</button>
+          <button type="button" class="link" (click)="switchTab('login')"><app-icon class="bk-s" name="arrow-left" /> {{ 'comm.forgotBack' | t }}</button>
         </form>
       } @else {
         <form (ngSubmit)="submitReset()">
@@ -101,7 +101,7 @@
           <button class="primary" type="submit" [disabled]="busy() || !!fError()">{{ 'auth.resetSubmit' | t }}</button>
           <div class="row-links">
             <button type="button" class="link" (click)="sendResetCode()" [disabled]="busy()">{{ 'auth.resend' | t }}</button>
-            <button type="button" class="link" (click)="switchTab('login')">‹ {{ 'comm.forgotBack' | t }}</button>
+            <button type="button" class="link" (click)="switchTab('login')"><app-icon class="bk-s" name="arrow-left" /> {{ 'comm.forgotBack' | t }}</button>
           </div>
         </form>
       }

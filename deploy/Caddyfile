@@ -1,8 +1,24 @@
 # SITE_ADDRESS comes from .env:
 #   ":80"                       -> plain http on the server's IP
 #   "oyunum.duckdns.org"        -> Caddy gets a free HTTPS certificate automatically
+#                                  (and sends http:// visitors to https:// by itself)
 {$SITE_ADDRESS::80} {
 	encode zstd gzip
+
+	# Security headers on every response (page, assets and API).
+	header {
+		# The game can't be framed by another site (clickjacking).
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		# Only our own scripts, plus Google / Facebook sign-in. Styles may be inline (Angular).
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' ws: wss: https://accounts.google.com https://*.facebook.com https://*.facebook.net; frame-src https://accounts.google.com https://*.facebook.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		# Browsers keep using HTTPS for a year (they ignore it on plain http).
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		-X-Powered-By
+	}
 
 	# API and live match connection (WebSocket) go to the NestJS container.
 	@backend path /api/* /socket.io/*
@@ -12,6 +28,9 @@
 
 	# Everything else is the Angular app (hash routing, so index.html is enough).
 	handle {
+		# The page and the service worker must always be fresh, or a deploy would not show.
+		@fresh path / /index.html /sw.js /manifest.webmanifest
+		header @fresh Cache-Control "no-cache"
 		root * /srv
 		try_files {path} /index.html
 		file_server

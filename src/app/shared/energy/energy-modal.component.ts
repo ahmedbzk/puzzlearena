@@ -46,7 +46,7 @@ import { GameIconComponent } from '../game-icon.component';
                   [class.gold]="o.id === 'coins'"
                   [class.gem]="o.id === 'gems'"
                   [class.short]="!canAfford(o)"
-                  [disabled]="energy.busy()"
+                  [disabled]="energy.busy() || v.current >= v.max"
                   (click)="buyOffer(o)"
                 >
                   <span class="o-amount">+{{ o.energy }} <app-icon name="energy" /></span>

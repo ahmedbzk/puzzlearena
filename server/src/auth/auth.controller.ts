@@ -15,8 +15,8 @@ export class AuthController {
 
   @Throttle(LIMIT.register)
   @Post('register')
-  register(@Body() dto: RegisterDto, @Headers('x-lang') lang?: string) {
-    return this.auth.register(dto, langOf(lang));
+  register(@Body() dto: RegisterDto, @Ip() ip: string, @Headers('x-lang') lang?: string) {
+    return this.auth.register(dto, langOf(lang), ip);
   }
 
   @Throttle(LIMIT.login)
@@ -35,15 +35,15 @@ export class AuthController {
   @Throttle(LIMIT.login)
   @Post('google')
   @HttpCode(200)
-  async google(@Body() dto: SocialDto) {
-    return this.auth.socialLogin(await verifyGoogle(dto.token), dto.invite);
+  async google(@Body() dto: SocialDto, @Ip() ip: string) {
+    return this.auth.socialLogin(await verifyGoogle(dto.token), dto.invite, ip);
   }
 
   @Throttle(LIMIT.login)
   @Post('facebook')
   @HttpCode(200)
-  async facebook(@Body() dto: SocialDto) {
-    return this.auth.socialLogin(await verifyFacebook(dto.token), dto.invite);
+  async facebook(@Body() dto: SocialDto, @Ip() ip: string) {
+    return this.auth.socialLogin(await verifyFacebook(dto.token), dto.invite, ip);
   }
 
   /** "Şifremi unuttum", step 1: a code to the account's e-mail. */

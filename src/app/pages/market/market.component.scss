@@ -265,7 +265,7 @@
 .detail {
   --r: #94a3b8;
   position: relative;
-  width: min(760px, 94vw);
+  width: min(760px, calc(var(--vw) * 94));
   display: grid;
   grid-template-columns: 1fr 1fr;
   border-radius: 28px;
@@ -301,7 +301,7 @@
 .d-hint { font-size: 13px !important; a { color: #a5b4fc; text-decoration: underline; cursor: pointer; } }
 .empty-note { padding: 30px; text-align: center; font-size: 15px; color: rgba(255, 255, 255, 0.7); }
 
-@media (max-width: 720px) {
+@container app (max-width: 720px) {
   .detail { grid-template-columns: 1fr; }
   .d-stage { min-height: 240px; }
   .cat { padding: 0 14px; .cat-label { display: none; } }
@@ -408,7 +408,7 @@
   backdrop-filter: blur(4px);
 }
 .modal {
-  width: min(360px, 92vw);
+  width: min(360px, calc(var(--vw) * 92));
   padding: 24px;
   border-radius: 20px;
   text-align: center;
@@ -447,7 +447,7 @@
 .modal.bought {
   position: relative;
   overflow: hidden;
-  width: min(380px, 92vw);
+  width: min(380px, calc(var(--vw) * 92));
   border: 2px solid var(--r, var(--panel-border));
   box-shadow: 0 0 40px color-mix(in srgb, var(--r, #fbbf24) 45%, transparent), 0 30px 70px rgba(0, 0, 0, 0.6);
   animation: boughtPop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1);
@@ -504,7 +504,7 @@
 
 // Gift to a friend
 .gift-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 8px 14px; border: 2px dashed rgba(251, 191, 36, 0.5); border-radius: 14px; font: inherit; font-weight: 900; color: #fde68a; background: rgba(251, 191, 36, 0.08); cursor: pointer; app-icon { font-size: 24px; } &:hover { background: rgba(251, 191, 36, 0.16); } }
-.modal.gift { width: min(420px, calc(100vw - 32px)); }
+.modal.gift { width: min(420px, calc(calc(var(--vw) * 100) - 32px)); }
 .g-friends { list-style: none; margin: 8px 0; padding: 0; max-height: 240px; overflow-y: auto; display: grid; gap: 6px; text-align: left; }
 .g-friends li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; border: 2px solid transparent; background: rgba(255, 255, 255, 0.06); cursor: pointer; b { flex: 1; } &.on { border-color: #fbbf24; background: rgba(251, 191, 36, 0.14); } }
 .g-friends li.empty { justify-content: center; cursor: default; color: var(--text-dim); font-size: 13px; }
@@ -513,3 +513,16 @@
 
 /* Not enough balance: still clickable (opens the "get more" pop-up), just dimmed. */
 .btn.short, .gem-btn.short { filter: saturate(0.45) brightness(0.85); }
+
+/* "Already has it" notice: above the gift window, stays until closed */
+.modal-backdrop.notice-top { z-index: 120; }
+.gift-notice {
+  text-align: center;
+  animation: gn-pop 0.25s cubic-bezier(0.2, 1.5, 0.4, 1);
+  .gn-pics { position: relative; display: inline-block; margin: 4px auto 10px; }
+  .gn-item { position: absolute; right: -10px; bottom: -6px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-size: 20px; background: linear-gradient(180deg, #fbbf24, #f59e0b); border: 3px solid #1b1f4d; }
+  h3 { margin: 0 0 6px; }
+  .gn-free { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 4px; padding: 6px 12px; border-radius: 99px; font-size: 13px; font-weight: 800; color: #bbf7d0; background: rgba(34, 197, 94, 0.15); }
+  .m-actions { justify-content: center; }
+}
+@keyframes gn-pop { from { transform: scale(0.8); opacity: 0; } }

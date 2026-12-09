@@ -56,7 +56,7 @@
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(280px, 1.15fr) minmax(260px, 1fr) minmax(220px, 0.75fr);
-  gap: clamp(12px, 1.4vw, 20px);
+  gap: clamp(12px, calc(var(--vw) * 1.4), 20px);
 }
 section {
   min-height: 0;
@@ -91,10 +91,10 @@ section:nth-child(3) { animation-delay: 120ms; }
   position: relative;
   display: grid;
   place-items: center;
-  height: clamp(110px, 18vh, 170px);
+  height: clamp(110px, calc(var(--vh) * 18), 170px);
   background: var(--g);
   .g-icon {
-    font-size: clamp(64px, 11vh, 100px);
+    font-size: clamp(64px, calc(var(--vh) * 11), 100px);
     filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.4));
     animation: bob 2.6s ease-in-out infinite;
   }
@@ -221,7 +221,7 @@ section:nth-child(3) { animation-delay: 120ms; }
   backdrop-filter: blur(4px);
 }
 .confirm {
-  width: min(440px, 92vw);
+  width: min(440px, calc(var(--vw) * 92));
   padding: 0 24px 22px;
   overflow: hidden;
   text-align: center;
@@ -261,7 +261,7 @@ section:nth-child(3) { animation-delay: 120ms; }
 @keyframes bob { 50% { transform: translateY(-8px); } }
 @keyframes wiggle { 0%, 100% { rotate: 0deg; } 20% { rotate: -12deg; } 40% { rotate: 10deg; } 60% { rotate: 0deg; } }
 
-@media (max-width: 1000px) {
+@container app (max-width: 1000px) {
   .grid { grid-template-columns: 1fr 1fr; overflow-y: auto; }
   .rewards { grid-column: span 2; }
 }

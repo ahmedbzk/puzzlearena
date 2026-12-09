@@ -8,7 +8,7 @@ const last = new Map<string, number>();
  * Notes something the server refused as impossible (too fast, a missing proof) for the
  * admin panel. Never throws and never blocks the request.
  */
-export function flagCheat(prisma: PrismaService, userId: number | null, kind: 'speed' | 'daily_proof' | 'daily_time', detail?: string): void {
+export function flagCheat(prisma: PrismaService, userId: number | null, kind: 'speed' | 'daily_proof' | 'daily_time' | 'match_proof', detail?: string): void {
   if (!userId) return;
   const key = userId + ':' + kind;
   const now = Date.now();

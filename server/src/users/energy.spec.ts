@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ENERGY_HARD_CAP, ENERGY_MAX, ENERGY_OFFERS, ENERGY_REGEN_MS, addEnergy, energyView, settleEnergy, spendEnergy, trDay } from './energy';
+import { ENERGY_MAX, ENERGY_OFFERS, ENERGY_REGEN_MS, addEnergy, energyView, settleEnergy, spendEnergy, trDay } from './energy';
 import { GAMES, coinsForResult } from './progression';
 
 const H = 60 * 60 * 1000;
@@ -48,14 +48,15 @@ describe('energy', () => {
     assert.notEqual(next.day, s.day);
   });
 
-  it('the daily top-up never takes bought energy away', () => {
+  it('energy held above the max is trimmed to it', () => {
     const s = { energy: 12, at: T0, day: '2026-12-01' };
-    assert.equal(settleEnergy(s, T0).energy, 12);
+    assert.equal(settleEnergy(s, T0).energy, ENERGY_MAX);
   });
 
-  it('bought energy stacks above the max, up to the hard cap', () => {
-    assert.equal(addEnergy(fresh, 5, T0).energy, ENERGY_MAX + 5);
-    assert.equal(addEnergy({ ...fresh, energy: ENERGY_HARD_CAP - 1 }, 5, T0).energy, ENERGY_HARD_CAP);
+  it('bought or gifted energy never goes above the max', () => {
+    assert.equal(addEnergy(fresh, 5, T0).energy, ENERGY_MAX);
+    assert.equal(addEnergy({ ...fresh, energy: 1 }, 2, T0).energy, 3);
+    assert.equal(addEnergy({ ...fresh, energy: 3 }, 5, T0).energy, ENERGY_MAX);
   });
 
   it('view tells when the next point comes', () => {

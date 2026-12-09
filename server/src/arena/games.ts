@@ -1,4 +1,4 @@
-import { createSudoku, deckPairs } from '../daily-challenge/board-gen';
+import { createSudoku, deckFaces } from '../daily-challenge/board-gen';
 import type { GameId } from '../users/progression';
 import { MIN_MS_PER_STEP, PRIVATE_MODES, QUEUES, QueueKind, ROYALE_ROUNDS, RUSH_SIZES, royaleRounds } from './arena.config';
 import { JigsawTracker, ONLINE_ASPECT, chooseGrid } from './shared';
@@ -73,17 +73,52 @@ export class SudokuSteps implements StepTracker {
   }
 }
 
-/** Memory: a step is one found pair. A turn with two different cards is a mistake. */
+/** A card turned up: its face, and the turn it completed (if it was the second card). */
+export interface MemoryFlip {
+  face: number;
+  pair: [number, number] | null;
+  gained: number;
+}
+
+/**
+ * Memory: a step is one found pair. A turn with two different cards is a mistake.
+ * The player's client never has the deck: cards are turned up one at a time through
+ * flip(), which reveals the face and, on the second card, decides the turn.
+ */
 export class MemorySteps implements StepTracker {
+  /** Face of each position; equal faces make a pair. */
   private pairs: number[];
   private matched = new Set<number>();
+  /** First card of the turn in progress. */
+  private open: number | null = null;
   readonly total: number;
   readonly pieceCount: number;
   mistakes = 0;
   constructor(seed: number, cards: number) {
-    this.pairs = deckPairs(seed, cards);
+    this.pairs = deckFaces(seed, cards);
     this.pieceCount = this.pairs.length;
     this.total = this.pairs.length / 2;
+  }
+  faceOf(card: number): number {
+    return this.pairs[card];
+  }
+  /** Would turning up `card` now complete a pair? (checked before the speed limit lets it through) */
+  completesPair(card: number): boolean {
+    return this.open !== null && this.open !== card && this.pairs[this.open] === this.pairs[card] && !this.matched.has(card);
+  }
+  /** Turns a card up; returns an error text when it can't be. */
+  flip(card: number): MemoryFlip | string {
+    const n = this.pairs.length;
+    if (!Number.isInteger(card) || card < 0 || card >= n) return 'Geçersiz kart.';
+    if (this.matched.has(card)) return 'Bu kart zaten eşleşti.';
+    if (this.open === card) return 'Bu kart zaten açık.';
+    if (this.open === null) {
+      this.open = card;
+      return { face: this.pairs[card], pair: null, gained: 0 };
+    }
+    const a = this.open;
+    this.open = null;
+    return { face: this.pairs[card], pair: [a, card], gained: this.apply(a, card) };
   }
   get steps() { return this.matched.size / 2; }
   get done() { return this.matched.size >= this.pairs.length; }
@@ -119,6 +154,8 @@ export interface GameRules {
   /** Mean seconds a normal bot needs per step on this board. */
   botSeconds(total: number, mode: number): number;
   tracker(seed: number, mode: number): StepTracker;
+  /** The board must not reach the clients while it is played (memory: the deck). */
+  secretBoard?: boolean;
   /** Pieces/cells/cards a board of this size has (for rush/royale totals). */
   pieceCount(mode: number): number;
 }
@@ -188,6 +225,7 @@ const MEMORY: GameRules = {
   botSeconds: (_total, cards) => 3 + cards / 6,
   tracker: (seed, mode) => new MemorySteps(seed, mode),
   pieceCount: (mode) => mode,
+  secretBoard: true,
 };
 
 export const GAME_RULES: Partial<Record<GameId, GameRules>> = { jigsaw: JIGSAW, sudoku: SUDOKU, memory: MEMORY };

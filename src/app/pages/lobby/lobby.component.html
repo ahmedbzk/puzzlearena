@@ -24,8 +24,8 @@
       </button>
       <button class="chip remind" (click)="notifications.show()" [title]="'notif.title' | t">
         <span class="c-icon"><app-icon name="bell" /></span>
-        @if (notifications.unread()) {
-          <span class="dot"></span>
+        @if (notifications.badge()) {
+          <span class="badge">{{ notifications.badge() }}</span>
         }
       </button>
     </div>
@@ -120,7 +120,7 @@
               <small>{{ 'game.' + g.id + '.fact3' | t }}</small>
             }
           </span>
-          <span class="l-go">›</span>
+          <span class="l-go"><app-icon name="arrow-right" /></span>
         </button>
       }
     }
@@ -147,6 +147,7 @@
         <span class="r-icon"><app-icon name="chest" /></span>
         <span class="r-text"><strong>{{ 'lobby.season' | t }}</strong><small>{{ 'lobby.seasonHint' | t }}</small></span>
       </button>
+      @if (tournamentOn) {
       <button class="reward tournament" [class.live]="tournament()?.live" (click)="open('tournament')">
         <span class="r-icon"><app-icon name="crown" /></span>
         <span class="r-text"><strong>{{ 'tour.title' | t }}</strong><small>{{ tourHint() }}</small></span>
@@ -158,6 +159,17 @@
           <span class="badge live">●</span>
         }
       </button>
+      }
+      <button class="reward clan" [class.locked]="clanLocked()" (click)="clanLocked() || open('clan')" [style.--cc]="clans.clan()?.color" [title]="clanLocked() ? ('clan.lockedLevel' | t: { level: clanUnlockLevel }) : ''">
+        <span class="r-icon"><app-icon [name]="clanLocked() ? 'lock' : (clans.clan()?.badge ?? 'swords')" /></span>
+        <span class="r-text">
+          <strong>{{ 'clan.title' | t }}</strong>
+          <small>{{ clanLocked() ? ('clan.lockedLevel' | t: { level: clanUnlockLevel }) : clans.clan() ? '[' + clans.clan()!.tag + '] ' + clans.clan()!.name : ('clan.lobbyHint' | t) }}</small>
+        </span>
+        @if (clans.attention() && !clanLocked()) {
+          <span class="badge">{{ clans.attention() }}</span>
+        }
+      </button>
       <button class="reward achievements" (click)="open('achievements')">
         <span class="r-icon"><app-icon name="trophy" /></span>
         <span class="r-text"><strong>{{ 'comm.achTitle' | t }}</strong><small>{{ 'comm.achHint' | t }}</small></span>
@@ -166,6 +178,7 @@
         }
       </button>
     </div>
+    <div class="play-col">
     @if (dailyOpen()) {
       <button class="daily-game" (click)="go('/gunun-oyunu')" [style.--g]="dailyGame()?.gradient">
         <span class="dg-icon"><app-icon [name]="dailyGame()?.id ?? 'calendar'" /></span>
@@ -183,6 +196,7 @@
       </button>
       }
     <button class="play" (click)="play()">{{ 'lobby.play' | t }}</button>
+    </div>
   </footer>
 }
 
@@ -213,5 +227,8 @@
   }
   @case ('achievements') {
     <app-achievements-modal (closed)="modal.set(null)" />
+  }
+  @case ('clan') {
+    <app-clan-modal (closed)="modal.set(null)" />
   }
 }

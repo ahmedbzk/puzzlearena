@@ -26,8 +26,10 @@ describe('günün oyunu', () => {
     assert.deepEqual(rankReward(10, 40), { coins: 100, gems: 0 });
     assert.deepEqual(rankReward(20, 40), { coins: 50, gems: 0 });
     assert.deepEqual(rankReward(21, 40), { coins: 0, gems: 0 });
-    // Ties share the better rank, so two "1st" players both get the top reward.
-    assert.deepEqual(rankReward(1, 1), { coins: 500, gems: 10 });
+    assert.deepEqual(rankReward(1, 10), { coins: 500, gems: 10 });
+    // A small field pays a share: alone, 1st place is a tenth of the full prize.
+    assert.deepEqual(rankReward(1, 1), { coins: 50, gems: 1 });
+    assert.deepEqual(rankReward(2, 5), { coins: 150, gems: 2 });
   });
 });
 

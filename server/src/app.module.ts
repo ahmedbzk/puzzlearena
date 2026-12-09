@@ -20,6 +20,7 @@ import { LiveModule } from './live/live.module';
 import { AdminModule } from './admin/admin.module';
 import { DailyChallengeModule } from './daily-challenge/daily-challenge.module';
 import { CommunityModule } from './community/community.module';
+import { ClansModule } from './clans/clans.module';
 import { ChatModule } from './chat/chat.module';
 import { NotificationsModule } from './notifications/notifications.module';
 
@@ -45,6 +46,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     DailyChallengeModule,
     AdminModule,
     CommunityModule,
+    ClansModule,
     ChatModule,
     NotificationsModule,
   ],

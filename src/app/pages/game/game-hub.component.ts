@@ -124,16 +124,25 @@ export class GameHubComponent implements OnInit, OnDestroy {
       this.loading.add(this.api.dailyBoard(game, 15).subscribe({ next: (d) => this.dailyBoard.set(d), error: () => undefined }));
       this.loadRush();
     }
-    this.loadFastest(game);
+    this.loadFastest(game, true);
   }
 
-  private loadFastest(game: GameId): void {
+  /** auto: opening the page, so move on to a size that has times if this one has none. */
+  private loadFastest(game: GameId, auto = false, tried = 0): void {
     this.loadingFastest?.unsubscribe();
     this.fastest.set(null);
     // The fastest-times panel is only shown for the puzzle.
     if (game !== 'jigsaw') return;
     this.loadingFastest = this.api.leaderboard(game, this.fastestMode(), 10).subscribe({
-      next: (r) => this.fastest.set(r),
+      next: (r) => {
+        if (auto && !r.length && tried + 1 < this.modes.length) {
+          const i = this.modes.findIndex((m) => m.pieces === this.fastestMode());
+          this.fastestMode.set(this.modes[(i + 1) % this.modes.length].pieces);
+          this.loadFastest(game, true, tried + 1);
+          return;
+        }
+        this.fastest.set(r);
+      },
       error: () => this.fastest.set([]),
     });
   }

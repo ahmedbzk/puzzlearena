@@ -28,7 +28,7 @@
           </small>
         </div>
       }
-      <button class="spec-back" (click)="stopWatching()" [title]="('play.backToBoard' | t) + ' (Esc)'">‹ {{ 'play.backToBoard' | t }}</button>
+      <button class="spec-back" (click)="stopWatching()" [title]="('play.backToBoard' | t) + ' (Esc)'"><app-icon class="bk-s" name="arrow-left" /> {{ 'play.backToBoard' | t }}</button>
     </div>
     <div #specStage class="spec-stage"></div>
     @if (watchLoading()) {
@@ -150,27 +150,12 @@
           @if (savedResult(); as r) {
             @if (r.practice) {
               <span class="muted"><span class="itx" [innerHTML]="'play.practice' | t  | icons"></span></span>
-            } @else {
-              <span class="xp">+{{ r.xpGained }} XP</span>
-              <span class="coin">+{{ r.coinsGained }} <app-icon name="coin" /></span>
-            }
-            @if (r.ratingChange !== null) {
-              <span class="rating" [class.up]="r.ratingChange >= 0" [class.down]="r.ratingChange < 0">
-                {{ r.ratingChange >= 0 ? '▲ +' : '▼ ' }}{{ r.ratingChange }} {{ 'play.league' | t }} → {{ r.ratingAfter }}
-              </span>
             }
             @if (r.personalBest) {
               <span class="pb"><span class="itx" [innerHTML]="'play.personalBest' | t  | icons"></span></span>
             }
-            @if (r.levelUp) {
-              <span class="pb"><span class="itx" [innerHTML]="'play.levelUp' | t: { n: r.levelUp }  | icons"></span></span>
-            }
-            @if (r.tierChanged; as t) {
-              <span class="tier-change" [style.--c]="tier(t.to).color"><app-icon [name]="tier(t.to).art" /> {{ tier(t.from).name }} → {{ tier(t.to).name }}</span>
-            }
-            @if (!r.user.games.jigsaw.rankedUnlocked) {
-              <span class="muted">{{ 'play.rankedLock' | t: { n: r.user.games.jigsaw.unrankedPlayed, total: r.user.games.jigsaw.unrankedRequired } }}</span>
-            } @else if (!ranked() && r.user.games.jigsaw.unrankedPlayed === r.user.games.jigsaw.unrankedRequired) {
+            <app-match-rewards [result]="r" [user]="r.user" [game]="r.gameType" />
+            @if (r.user.games.jigsaw.rankedUnlocked && !ranked() && r.user.games.jigsaw.unrankedPlayed === r.user.games.jigsaw.unrankedRequired) {
               <span class="pb"><span class="itx" [innerHTML]="'play.rankedUnlocked' | t  | icons"></span></span>
             }
           } @else if (saveError()) {

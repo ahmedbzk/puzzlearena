@@ -1,7 +1,8 @@
 import { MatchTutorialComponent, TUTORIALS, TutorialStep, dailyTutorial, markTutorialSeen, needsTutorial } from '../../shared/match-tutorial.component';
 import { EnergyService } from '../../core/services/energy.service';
 import { MatchPauseComponent } from '../../shared/match-pause.component';
-import { botSpeeds } from '../../core/play-modes';
+import { firstValueFrom } from 'rxjs';
+import { lobbyBots, serverStandings, startBotMatch } from '../../core/race/bot-match';
 import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
 import { FaceComponent } from '../../shared/faces/face.component';
@@ -16,14 +17,14 @@ import { AuthService } from '../../core/services/auth.service';
 import { SoundService } from '../../core/services/sound.service';
 import { tierStyle } from '../../core/tiers';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
-import { randomSeed } from '../../games/jigsaw/core/rng';
-import { MemoryCard, createDeck, deckSize } from '../../games/memory/memory-deck';
+import { MemoryCard, deckSize, faceText, hiddenDeck, localFaces } from '../../games/memory/memory-deck';
 import { CurtainService } from '../../shared/curtain/curtain.service';
 import { DailyChallengeService, DailyRunner } from '../../core/services/daily-challenge.service';
 import { DailyResultComponent } from '../../shared/daily-result.component';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { MedalComponent } from '../../shared/medal.component';
+import { MatchRewardsComponent } from '../../shared/match-rewards.component';
 
 type Phase = 'countdown' | 'playing' | 'finished';
 type SaveState =
@@ -38,7 +39,7 @@ const GAP = 10;
 @Component({
   selector: 'app-memory-play',
   standalone: true,
-  imports: [GameIconComponent, MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, IconsPipe, MedalComponent],
+  imports: [GameIconComponent, MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, IconsPipe, MedalComponent, MatchRewardsComponent],
   templateUrl: './memory-play.component.html',
   styleUrls: ['../play/play.component.scss', './memory-play.component.scss'],
 })
@@ -91,8 +92,15 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly format = formatTime;
   readonly tier = tierStyle;
 
-  private seed = 0;
   private bots?: BotRace;
+  /** Faces turned up so far (null: never seen). The deck itself stays on the server. */
+  readonly faces = signal<(number | null)[]>([]);
+  readonly faceText = faceText;
+  /** Asks for the face of a card (server: bot ticket or Günün Oyunu; local: practice board). */
+  private dealer: (card: number, t: number) => Promise<number> = () => Promise.reject();
+  /** A card is being turned up (waiting for its face). */
+  private flipping = false;
+  private ticketId: string | null = null;
   private startAt = 0;
   private startedAt = new Date();
   private locked = false;
@@ -101,7 +109,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private announced = new Set<string>();
   private resizeObserver?: ResizeObserver;
 
-  ngOnInit(): void {
+  async ngOnInit(): Promise<void> {
     const q = this.route.snapshot.queryParamMap;
     if (q.get('gunluk')) {
       this.daily = this.dailyChallenge.takeRunner('memory');
@@ -111,20 +119,30 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     }
     this.size.set(deckSize(this.daily?.challenge.size ?? (Number(q.get('kart')) || 16)));
-    this.seed = this.daily?.challenge.seed ?? (Number(q.get('seed')) || randomSeed());
-    // Bot matches are always unranked; an old link with ranked=1 must not lose the result.
+    // Bot matches are always unranked (ranked is played online).
     this.ranked.set(false);
+    const cards = this.size().cards;
+    this.deck.set(hiddenDeck(cards));
+    this.faces.set(Array(cards).fill(null));
 
-    const u = this.auth.user();
-    if (this.ranked() && !this.auth.restoring() && (!u || !u.games.memory.rankedUnlocked || !this.size().rankedAllowed)) {
-      this.router.navigate(['/oyun', 'memory']);
-      return;
+    if (this.daily) {
+      // Günün Oyunu: the server times the run and reveals every card.
+      this.dealer = (card) => firstValueFrom(this.api.flipDailyCard(card)).then((r) => r.face);
+    } else {
+      // The server picks the board and keeps the bots' levels (energy is spent now).
+      const match = await startBotMatch(this.api, this.auth.loggedIn(), 'memory', cards, lobbyBots(q.get('rakip'), q.get('zorluk')), (r) => this.auth.setUser(r.user));
+      if (this.destroyed) return;
+      if (match.error) this.showToast(match.error);
+      this.ticketId = match.ticketId;
+      const ticketId = match.ticketId;
+      if (ticketId) this.dealer = (card, t) => firstValueFrom(this.api.flipCard(ticketId, card, t)).then((r) => r.face);
+      else {
+        // No ticket (practice): a local board, the result isn't saved.
+        const local = localFaces(match.seed, cards);
+        this.dealer = (card) => Promise.resolve(local[card]);
+      }
+      this.bots = new BotRace(match.seed, this.pairs(), match.levels.length, 1, match.speeds);
     }
-
-    this.deck.set(createDeck(this.seed, this.size().cards));
-    const speed = this.ranked() ? Math.min(1.2, Math.max(0.75, 1000 / (u?.games.memory.rating ?? 1000))) : 1;
-    const rivals = this.daily ? 0 : Math.min(3, Math.max(1, Number(q.get('rakip')) || 3));
-    this.bots = new BotRace(this.seed, this.pairs(), rivals, speed, botSpeeds(q.get('zorluk')));
     this.refreshRacers(null);
     // Start counting only once the transition curtain is fully open, or "3" is spent behind it.
     void this.curtain
@@ -181,22 +199,33 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.open().includes(i) || this.matched().has(i);
   }
 
-  /** Every turn's two cards, in order: the Günün Oyunu server replays it to check the board was cleared. */
-  private flipLog: number[][] = [];
-
-  flip(card: MemoryCard): void {
-    if (this.phase() !== 'playing' || this.paused() || this.locked || this.isUp(card.index)) return;
+  /** Turns a card up: its face comes from the server (which also logs the turn). */
+  async flip(card: MemoryCard): Promise<void> {
+    if (this.phase() !== 'playing' || this.paused() || this.locked || this.flipping || this.isUp(card.index)) return;
+    const t = performance.now() - this.startAt;
+    this.flipping = true;
+    let face: number;
+    try {
+      face = await this.dealer(card.index, t);
+    } catch (err) {
+      this.flipping = false;
+      this.showToast(errorMessage(err));
+      return;
+    }
+    this.flipping = false;
+    if (this.phase() !== 'playing') return;
+    this.faces.update((f) => f.map((v, i) => (i === card.index ? face : v)));
     const open = [...this.open(), card.index];
     this.open.set(open);
     this.sound.pickUp();
     if (open.length < 2) return;
-    this.flipLog.push([open[0], open[1]]);
 
     this.moves.update((m) => m + 1);
-    const [a, b] = open.map((i) => this.deck()[i]);
-    if (a.pairId === b.pairId) {
+    const [a, b] = open;
+    const faces = this.faces();
+    if (faces[a] === faces[b]) {
       const next = new Set(this.matched());
-      next.add(a.index).add(b.index);
+      next.add(a).add(b);
       this.matched.set(next);
       this.open.set([]);
       this.sound.join();
@@ -235,10 +264,10 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
 
   async playAgain(): Promise<void> {
     if (!(await this.energy.gate('memory'))) return;
-    const params = this.route.snapshot.queryParams;
+    const { seed: _old, ...params } = this.route.snapshot.queryParams;
     this.router
       .navigateByUrl('/', { skipLocationChange: true })
-      .then(() => this.router.navigate(['/hafiza'], { queryParams: { ...params, seed: randomSeed() } }));
+      .then(() => this.router.navigate(['/hafiza'], { queryParams: params }));
   }
 
   openMatch(id: number): void {
@@ -261,27 +290,8 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
-/** Energy is spent when the match starts (leaving early still costs it); the result uses this ticket. */
-  private ticket?: Promise<string | undefined>;
-  private takeTicket(): void {
-    this.ticket = new Promise((resolve) =>
-      this.api.startMatch('memory', this.size().cards).subscribe({
-        next: (r) => {
-          this.auth.setUser(r.user);
-          resolve(r.ticketId);
-        },
-        // No ticket (mode closed, offline…): say why; the result will not be saved.
-        error: (err) => {
-          this.showToast(errorMessage(err));
-          resolve(undefined);
-        },
-      }),
-    );
-  }
-
   private begin(): void {
     if (this.daily) this.daily.start();
-    else this.takeTicket();
     this.phase.set('playing');
     this.startAt = performance.now();
     this.startedAt = new Date();
@@ -317,46 +327,54 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     const standings = this.refreshRacers(timeMs);
     const placement = standings.findIndex((r) => r.isPlayer) + 1;
     this.phase.set('finished');
-    if (this.daily) this.daily.finish(timeMs, 0, this.moves(), { flips: this.flipLog });
+    // The server already has every flip: they are the proof of the solve.
+    if (this.daily) this.daily.finish(timeMs, 0, this.moves());
     else this.submit(standings, timeMs);
     this.timeouts.push(
       setTimeout(() => {
-        if (placement === 1 || this.daily) this.sound.win();
+        // The server's order, if it already answered; else ours (updated when it does).
+        const saved = this.savedResult();
+        const decided = saved ? serverStandings(saved, standings) : null;
+        const place = decided && saved ? saved.placement : placement;
+        if (place === 1 || this.daily) this.sound.win();
         else this.sound.lose();
-        this.result.set({ placement, timeMs, standings });
+        this.result.set({ placement: place, timeMs, standings: decided ?? standings });
       }, 900),
     );
   }
 
   private submit(standings: Racer[], timeMs: number): void {
-    void (this.ticket ?? Promise.resolve(undefined)).then((ticketId) =>
-      this.api
+    if (!this.ticketId) {
+      this.save.set({ kind: 'error', message: translate('play.notSaved') });
+      return;
+    }
+    this.api
       .submitMatch({
-        ticketId,
+        ticketId: this.ticketId,
         gameType: 'memory',
-        ranked: this.ranked(),
+        ranked: false,
         mode: this.size().cards,
         pieceCount: this.size().cards,
-        seed: this.seed,
+        seed: 0,
         picture: 'cards',
         startedAt: this.startedAt.toISOString(),
         stats: { moves: this.moves(), previewUsed: false, ghostUsed: false, edgesUsed: false },
-        standings: standings.map((r) => ({
-          isPlayer: r.isPlayer,
-          name: r.name,
-          avatar: r.avatar,
-          finishedAt: r.isPlayer ? Math.round(timeMs) : r.finishedAt === null ? null : Math.round(r.finishedAt),
-          progress: Math.min(1, Math.max(0, r.progress)),
-        })),
+        timeMs: Math.round(timeMs),
       })
       .subscribe({
         next: (res) => {
           this.save.set({ kind: 'saved', res });
           this.auth.setUser(res.user);
+          // The server's order (it replayed the bots) is the one that counts.
+          const decided = serverStandings(res, standings);
+          const shown = this.result();
+          if (decided) {
+            this.racers.set(decided);
+            if (shown) this.result.set({ ...shown, placement: res.placement, standings: decided });
+          }
         },
         error: (err) => this.save.set({ kind: 'error', message: errorMessage(err) }),
-      }),
-    );
+      });
   }
 
   private refreshRacers(playerFinishedAt: number | null): Racer[] {
@@ -395,7 +413,8 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private firstTime(game: 'jigsaw' | 'memory' | 'sudoku'): Promise<void> {
     const uid = this.auth.user()?.id;
     // Günün Oyunu is timed from BAŞLA, so no tutorial in the middle of it.
-    if (this.daily || !needsTutorial(game, uid)) return Promise.resolve();
+    const g = this.auth.user()?.games[game];
+    if (this.daily || !needsTutorial(game, uid, (g?.unrankedPlayed ?? 0) + (g?.rankedPlayed ?? 0))) return Promise.resolve();
     this.tutorialSteps.set(this.daily ? dailyTutorial(TUTORIALS[game]) : TUTORIALS[game]);
     return new Promise((resolve) => {
       this.tutorialEnd = () => {

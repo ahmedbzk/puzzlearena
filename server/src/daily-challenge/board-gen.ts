@@ -139,6 +139,28 @@ const DECK_CARDS = [16, 24, 36, 64];
 /** The client shuffles its 32 faces first: only the number of rng calls matters here. */
 const FACE_COUNT = 32;
 
+/**
+ * Face (0…31, an index into the client's FACES list) of each grid position, same as
+ * the client's createDeck. Two cards match when their faces are equal. The server hands
+ * a face out only when that card is turned up, so the board can't be read in advance.
+ */
+export function deckFaces(seed: number, cards: number): number[] {
+  const n = DECK_CARDS.includes(cards) ? cards : 16;
+  const rng = new Rng(subSeed(seed, 11));
+  const faces = Array.from({ length: FACE_COUNT }, (_, i) => i);
+  for (let i = FACE_COUNT - 1; i > 0; i--) {
+    const j = Math.floor(rng.next() * (i + 1));
+    [faces[i], faces[j]] = [faces[j], faces[i]];
+  }
+  const deck: number[] = [];
+  for (let p = 0; p < n / 2; p++) deck.push(faces[p], faces[p]);
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(rng.next() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
 /** Pair id of each grid position, same order as the client's createDeck. */
 export function deckPairs(seed: number, cards: number): number[] {
   const n = DECK_CARDS.includes(cards) ? cards : 16;
@@ -174,4 +196,12 @@ export function replayMemory(pairs: number[], flips: unknown): { turns: number; 
   }
   if (matched.size !== cards) return null;
   return { turns: flips.length, mistakes };
+}
+
+/**
+ * Günün Oyunu memory: everyone plays the same deck size on the same day, but each player's
+ * cards are laid out differently (so positions can't be shared).
+ */
+export function memoryFaces(daySeed: number, cards: number, userId: number): number[] {
+  return deckFaces((Math.imul(daySeed ^ 0x5bd1e995, 0x27d4eb2d) + userId * 0x165667b1) >>> 0, cards);
 }

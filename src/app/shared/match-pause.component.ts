@@ -76,7 +76,7 @@ import { GameIconComponent } from './game-icon.component';
         animation: fade 0.18s ease-out;
       }
       .card {
-        width: min(380px, calc(100vw - 32px));
+        width: min(380px, calc(calc(var(--vw) * 100) - 32px));
         display: flex;
         flex-direction: column;
         align-items: center;

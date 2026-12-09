@@ -254,14 +254,38 @@ export class MarketComponent implements OnInit {
     return this.friends.list()?.friends.find((f) => f.id === id)?.username ?? '';
   }
 
+  /** "Your friend already has it" (or it is already waiting for them): a pop-up that stays until closed. */
+  readonly giftNotice = signal<{ item: ShopItem; name: string; avatar: string; frame: string | null; waiting: boolean } | null>(null);
+
   sendGift(): void {
     const g = this.gifting();
     if (!g || g.friendId === null) return;
     const cost = g.currency === 'gems' ? (g.item.gemPrice ?? undefined) : g.item.price;
-    const name = this.friendName(g.friendId);
-    this.run(g.item, this.api.gift(g.item.id, g.friendId, g.currency, cost), translate('gift.sent', { name }), () => {
-      this.gifting.set(null);
-      this.giftFriend = null;
+    const friend = this.friends.list()?.friends.find((f) => f.id === g.friendId);
+    const name = friend?.username ?? '';
+    this.busy.set(g.item.id);
+    this.api.gift(g.item.id, g.friendId, g.currency, cost).subscribe({
+      next: (user) => {
+        this.auth.setUser(user);
+        this.showToast(translate('gift.sent', { name }), false);
+        this.gifting.set(null);
+        this.giftFriend = null;
+        this.load();
+        this.busy.set(null);
+      },
+      error: (err) => {
+        this.busy.set(null);
+        const raw = String(err?.error?.message ?? '');
+        const owned = raw.includes('zaten var');
+        const waiting = raw.includes('zaten hediye edildi');
+        if (owned || waiting) {
+          // Nothing was paid. Keep the gift window behind it, so another friend can be picked.
+          this.giftNotice.set({ item: g.item, name, avatar: friend?.avatar ?? '😎', frame: friend?.frame ?? null, waiting });
+          return;
+        }
+        this.gifting.set(null);
+        this.showToast(errorMessage(err), true);
+      },
     });
   }
 

@@ -1,4 +1,5 @@
-import { Injectable, computed, effect, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { HapticsService } from './haptics.service';
 
 export interface AudioPrefs {
   masterVolume: number;
@@ -25,6 +26,8 @@ export class SoundService {
   /** A paused match: the music fades out and game sounds stay silent (menu clicks still play). */
   readonly paused = signal(false);
   private ctx?: AudioContext;
+  /** Phones also buzz on the same game moments (its own switch, not tied to mute). */
+  private haptics = inject(HapticsService);
 
   constructor() {
     // Music follows the volume sliders (and the pause) live.
@@ -60,11 +63,13 @@ export class SoundService {
   }
 
   join(): void {
+    this.haptics.play('tap');
     this.click('sfx', 0.16);
     this.tone('sfx', 880, 0.08, 'sine', 0.08);
   }
 
   board(): void {
+    this.haptics.play('go');
     this.click('sfx', 0.2);
     this.tone('sfx', 660, 0.09, 'sine', 0.1);
     this.tone('sfx', 990, 0.12, 'sine', 0.08, 0.06);
@@ -78,12 +83,20 @@ export class SoundService {
     this.tone('sfx', 1046, 0.3, 'sine', 0.05, 0.56);
   }
 
+  /** A wrong move (sudoku digit): the "line" chime, but the phone buzzes twice. */
+  wrong(): void {
+    this.board();
+    this.haptics.play('error');
+  }
+
   countdown(final = false): void {
+    if (final) this.haptics.play('go');
     this.tone('sfx', final ? 1040 : 520, final ? 0.35 : 0.15, 'square', 0.06);
   }
 
   /** Victory fanfare: "ta-ta-ta-taaa", a big major chord, then a sparkle on top. */
   win(): void {
+    this.haptics.play('win');
     // Brass-like pickup: three quick G's into a held C (square + triangle layered).
     const fanfare: [number, number, number][] = [
       [392, 0, 0.12],
@@ -104,6 +117,7 @@ export class SoundService {
   }
 
   lose(): void {
+    this.haptics.play('error');
     [440, 392, 330].forEach((f, i) => this.tone('sfx', f, 0.3, 'triangle', 0.08, i * 0.12));
   }
 

@@ -4,13 +4,13 @@
     @if (b.game === 'sudoku') {
       <app-online-sudoku [seed]="b.seed" [mode]="b.mode" [restore]="boardLinks()" [active]="false" />
     } @else {
-      <app-online-memory [seed]="b.seed" [mode]="b.mode" [restore]="boardLinks()" [active]="false" />
+      <app-online-memory [seed]="b.seed" [mode]="b.mode" [restore]="memoryPairs()" [active]="false" />
     }
   }
 
   <header class="topbar">
     <div class="left">
-      <button class="icon-btn" (click)="back()" [title]="'replay.backTitle' | t">←</button>
+      <button class="icon-btn" (click)="back()" [title]="'replay.backTitle' | t"><app-icon class="bk" name="arrow-left" /></button>
       <div class="match-info">
         @if (info(); as i) {
           <strong>🎬 <app-face [value]="i.player?.avatar" /> {{ i.player?.name }} · {{ 'replay.place' | t: { n: i.player?.placement ?? '' } }}</strong>

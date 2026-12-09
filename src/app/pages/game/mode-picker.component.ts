@@ -92,8 +92,19 @@ export class ModePickerComponent {
 
   readonly sizeLabel = computed(() => translate(this.game() === 'sudoku' ? 'hub.difficulty' : this.game() === 'memory' ? 'hub.deck' : 'arena.pieceCount'));
 
+  /** Hızlı Maç clicked: a choice screen asks Normal or Dereceli first. */
+  readonly askQuick = signal(false);
+
   selectPlayMode(mode: PlayMode): void {
     this.playMode.set(mode);
+    if (mode === 'quick') this.askQuick.set(true);
+  }
+
+  /** From the choice screen. A locked Dereceli stays closed (the card says why). */
+  pickQuick(ranked: boolean): void {
+    if (ranked && this.rankedLocked()) return;
+    this.setRanked(ranked);
+    this.askQuick.set(false);
   }
 
   setRanked(on: boolean): void {

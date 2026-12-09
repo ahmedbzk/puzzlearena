@@ -1,4 +1,5 @@
 import { FriendsService } from '../../core/services/friends.service';
+import { viewW } from '../../core/viewport';
 import { EnergyService } from '../../core/services/energy.service';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
@@ -48,6 +49,7 @@ import { EmoteBarComponent } from '../../shared/emote-bar.component';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { CurtainService } from '../../shared/curtain/curtain.service';
 import { MedalComponent } from '../../shared/medal.component';
+import { MatchRewardsComponent } from '../../shared/match-rewards.component';
 import { RoomChatComponent } from './room-chat.component';
 import { OnlineSudokuComponent } from './online-sudoku.component';
 import { OnlineMemoryComponent } from './online-memory.component';
@@ -94,7 +96,7 @@ const GO = 'GO';
 @Component({
   selector: 'app-arena',
   standalone: true,
-  imports: [AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, RoomChatComponent, OnlineSudokuComponent, OnlineMemoryComponent, RoomSettingsFormComponent],
+  imports: [AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, MatchRewardsComponent, RoomChatComponent, OnlineSudokuComponent, OnlineMemoryComponent, RoomSettingsFormComponent],
   templateUrl: './arena.component.html',
   styleUrls: ['../play/play.component.scss', './arena.component.scss'],
 })
@@ -184,7 +186,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
     return (this.room()?.participants ?? []).some((p) => !p.isBot && !p.isMe && !p.left);
   });
   /** Watching a sudoku/memory rival: their board, rebuilt from the links the server accepted. */
-  readonly specBoard = signal<{ seed: number; mode: number; links: [number, number][] } | null>(null);
+  readonly specBoard = signal<{ seed: number; mode: number; links: [number, number][]; found: [number, number, number][] } | null>(null);
   readonly watchLook = computed(() => ({ frame: this.watched()?.frame ?? null, table: this.watched()?.table ?? null }));
   spectatorStyle(): string {
     return this.spectator?.style.label ?? translate('arena.botBoard');
@@ -231,7 +233,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
   /** Competitive modes: rivals' boards can be watched only once you are done yourself. */
   readonly canWatchRivals = computed(() => {
     const me = this.me();
-    if (!NO_PEEKING.has(this.kind()) || !me) return true;
+    // Sudoku/memory: everyone has the same board, so a rival's board would show the answers.
+    if ((!NO_PEEKING.has(this.kind()) && this.game() === 'jigsaw') || !me) return true;
     return me.finishedAt !== null || me.knockedOut !== null || me.left || this.screen() === 'result';
   });
   readonly canAddBot = computed(() => {
@@ -317,6 +320,17 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly boardOn = signal(false);
   /** Moves the board starts from (after a reload). */
   readonly boardRestore = signal<[number, number][]>([]);
+  /** Memory: pairs found before a reload (from the server, with faces). */
+  readonly memoryFound = signal<[number, number, number][]>([]);
+  /** Memory: the server reveals each card we turn up (it keeps the deck). */
+  readonly revealCard = async (card: number): Promise<number> => {
+    const ack = await this.arena.request<{ face: number }>('play:flip', { card });
+    if (!ack.ok) {
+      this.showToast(this.srvText(ack.error));
+      throw new Error(ack.error);
+    }
+    return ack.face;
+  };
   /** The private room's own picture (fetched from the server once per version). */
   private roomPic: { ver: number; img: HTMLImageElement } | null = null;
   private roomPicLoading: Promise<void> | null = null;
@@ -391,6 +405,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
       this.room.set(resume.room);
       this.chatRoomId = resume.room.id;
       this.chatLines.set((resume.chat ?? []).filter((l) => !this.community.isBlocked(this.userIdOf(l.pid))));
+      this.memoryFound.set(resume.found ?? []);
       if (resume.round && resume.room.phase !== 'lobby') await this.startRound(resume.round, true);
       else this.screen.set('lobby');
       return;
@@ -538,12 +553,12 @@ export class ArenaComponent implements OnInit, OnDestroy {
       case 'spec:actions':
         if (e.data.id === this.watchId()) {
           const sb = this.specBoard();
-          if (sb) this.specBoard.set({ ...sb, links: [...sb.links, ...linksOf(e.data.items)] });
+          if (sb) this.specBoard.set({ ...sb, links: [...sb.links, ...linksOf(e.data.items)], found: [...sb.found, ...foundOf(e.data.items)] });
           else this.zone.runOutsideAngular(() => this.spectator?.push(e.data.items));
         }
         break;
       case 'spec:reset':
-        if (e.data.id === this.watchId() && this.specBoard()) this.specBoard.set({ seed: e.data.spec.seed, mode: e.data.spec.mode, links: [] });
+        if (e.data.id === this.watchId() && this.specBoard()) this.specBoard.set({ seed: e.data.spec.seed, mode: e.data.spec.mode, links: [], found: [] });
         if (e.data.id === this.watchId() && this.spectator) {
           const s = this.spectator;
           void this.zone.runOutsideAngular(() => s.load(this.withPicture(e.data.spec), [], 0));
@@ -584,8 +599,9 @@ export class ArenaComponent implements OnInit, OnDestroy {
       const info = ack.round;
       const cur = this.round();
       // A round (royale) or puzzle (rush) started while we were away: build it now.
-      if (info && (!cur || cur.seed !== info.seed || cur.round !== info.round)) {
+      if (info && (!cur || cur.seed !== info.seed || cur.round !== info.round || cur.startsAt !== info.startsAt)) {
         this.stopWatching();
+        this.memoryFound.set(ack.found ?? []);
         await this.startRound(info, true);
         return;
       }
@@ -674,7 +690,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
     this.sentLinks = [];
     this.matchSeenAt ??= this.arena.serverNow();
     // Back in the race (royale's next round): rivals' boards close in competitive modes.
-    if (NO_PEEKING.has(info.kind)) this.stopWatching();
+    if (NO_PEEKING.has(info.kind) || this.game() !== 'jigsaw') this.stopWatching();
     const token = ++this.engineToken;
     const game = ((info as RoundInfo & { game?: string }).game ?? this.room()?.game ?? this.game()) as GameId;
     this.game.set(game);
@@ -695,6 +711,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
       this.recordedSpec = null;
       this.boardRestore.set(resuming ? this.loadBoardMoves(info) : []);
       if (!resuming) this.clearBoardMoves();
+      if (!resuming) this.memoryFound.set([]);
       if (info.startsAt - this.arena.serverNow() > 300) await this.runCountdown(info.startsAt, token);
       else this.go();
       return;
@@ -722,7 +739,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
       onComplete: () => this.zone.run(() => this.onSolved()),
     });
     await this.zone.runOutsideAngular(async () => {
-      const wide = window.innerWidth > 900;
+      const wide = viewW() > 900;
       engine.setSafeArea({ top: 100, right: wide ? 270 : 12, bottom: 70, left: 12 });
       await engine.init(this.stageRef.nativeElement);
     });
@@ -811,7 +828,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
     const r = this.round();
     if (!r) return;
     try {
-      sessionStorage.setItem(BOARD_KEY, JSON.stringify({ key: `${r.seed}:${r.round}`, moves: this.sentLinks }));
+      sessionStorage.setItem(BOARD_KEY, JSON.stringify({ key: `${r.seed}:${r.round}:${r.startsAt}`, moves: this.sentLinks }));
     } catch {
       /* storage unavailable */
     }
@@ -839,7 +856,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
       const raw = sessionStorage.getItem(BOARD_KEY);
       if (!raw) return [];
       const saved = JSON.parse(raw) as { key: string; moves: [number, number][] };
-      if (saved.key !== `${info.seed}:${info.round}`) return [];
+      if (saved.key !== `${info.seed}:${info.round}:${info.startsAt}`) return [];
       this.sentLinks = [...saved.moves];
       return saved.moves;
     } catch {
@@ -1348,7 +1365,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
       return;
     }
     if (this.game() !== 'jigsaw') {
-      this.specBoard.set({ seed: ack.spec.seed, mode: ack.spec.mode, links: linksOf(ack.items) });
+      this.specBoard.set({ seed: ack.spec.seed, mode: ack.spec.mode, links: linksOf(ack.items), found: foundOf(ack.items) });
       this.watchLoading.set(false);
       return;
     }
@@ -1393,6 +1410,14 @@ function order(p: RoomParticipant): number {
   if (p.left) return 3;
   if (p.knockedOut !== null) return 2;
   return 0;
+}
+
+/** Memory spectating: [t, 'l', a, b, face] items → found pairs with their faces. */
+function foundOf(items: unknown): [number, number, number][] {
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter((x): x is [number, string, number, number, number] => Array.isArray(x) && x[1] === 'l' && x.length === 5 && x.slice(2).every((v) => typeof v === 'number'))
+    .map((x) => [x[2], x[3], x[4]] as [number, number, number]);
 }
 
 /** Sudoku/memory spectating: [t, 'l', a, b] items → links. */

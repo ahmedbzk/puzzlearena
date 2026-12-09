@@ -29,15 +29,17 @@ import { GameIconComponent } from '../game-icon.component';
         @if (chat.channel() === 'global' || friendId() !== null) {
           @if (friend(); as f) {
             <div class="dm-head">
-              <button class="back" (click)="showFriends()">‹</button>
+              <button class="back" (click)="showFriends()"><app-icon class="bk" name="arrow-left" /></button>
               <app-avatar [emoji]="f.avatar" [frame]="f.frame" [size]="30" />
               <b (click)="community.openCard(f.id, 'chat')">{{ f.username }}</b>
               <i class="dot" [class.on]="f.online"></i>
               @if (confirmClear()) {
                 <span class="clear-ask">
-                  {{ 'chat.clearAsk' | t }}
-                  <button class="yes" (click)="clearDm(f.id)">{{ 'chat.clearYes' | t }}</button>
-                  <button (click)="confirmClear.set(false)">{{ 'chat.clearNo' | t }}</button>
+                  <span class="ca-text">{{ 'chat.clearAsk' | t }}</span>
+                  <span class="ca-btns">
+                    <button class="yes" (click)="clearDm(f.id)">{{ 'chat.clearYes' | t }}</button>
+                    <button (click)="confirmClear.set(false)">{{ 'chat.clearNo' | t }}</button>
+                  </span>
                 </span>
               } @else if (thread().length) {
                 <button class="clear" (click)="confirmClear.set(true)" [title]="'chat.clearTitle' | t">{{ 'chat.clear' | t }}</button>
@@ -75,7 +77,6 @@ import { GameIconComponent } from '../game-icon.component';
               @for (m of thread(); track m.id) {
                 <div class="line" [class.me]="m.fromId === me()">
                   <div class="bubble"><span class="text">{{ m.text }}</span><small>{{ time(m.at) }}</small></div>
-                  @if (m.fromId === me()) {<button class="del" (click)="chat.deleteDm(m.id)" [title]="'chat.deleteMine' | t">×</button>}
                 </div>
               } @empty {
                 <p class="empty">{{ 'chat.emptyDm' | t }}</p>
@@ -111,15 +112,18 @@ import { GameIconComponent } from '../game-icon.component';
   styles: [
     `
       .veil { position: fixed; inset: 0; z-index: 60; background: rgba(3, 5, 15, 0.35); }
-      .panel { position: fixed; top: 12px; bottom: 12px; left: 12px; z-index: 61; width: min(380px, calc(100vw - 24px)); display: flex; flex-direction: column; border-radius: 22px; background: linear-gradient(180deg, #1d2257, #121637); border: 2px solid rgba(255, 255, 255, 0.12); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); animation: slide 0.22s ease-out; overflow: hidden; }
+      .panel { position: fixed; top: 12px; bottom: 12px; left: 12px; z-index: 61; width: min(380px, calc(calc(var(--vw) * 100) - 24px)); display: flex; flex-direction: column; border-radius: 22px; background: linear-gradient(180deg, #1d2257, #121637); border: 2px solid rgba(255, 255, 255, 0.12); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); animation: slide 0.22s ease-out; overflow: hidden; }
       header { display: flex; align-items: center; gap: 6px; padding: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
       .tab { position: relative; flex: 1; height: 40px; border: none; border-radius: 12px; font: inherit; font-weight: 900; color: var(--text-dim); background: rgba(255, 255, 255, 0.05); cursor: pointer; &.on { color: #fff; background: linear-gradient(135deg, rgba(124, 92, 255, 0.55), rgba(34, 211, 238, 0.4)); } }
       .x { width: 40px; height: 40px; border: none; background: none; font-size: 28px; line-height: 0; cursor: pointer; }
       .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; margin-left: 4px; border-radius: 99px; font-size: 11px; font-weight: 900; color: #fff; background: #ef4444; }
-      .dm-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); b { cursor: pointer; } }
+      .dm-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); b { cursor: pointer; } }
       .dm-head .clear { margin-left: auto; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2); background: none; color: var(--text-dim); font-size: 12px; font-weight: 800; cursor: pointer; &:hover { color: #fff; border-color: #f87171; } }
-      .clear-ask { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
-        button { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25); background: none; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+      /* the question gets its own row under the name, so text and buttons always fit */
+      .clear-ask { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); font-size: 13px; font-weight: 800;
+        .ca-text { min-width: 0; line-height: 1.25; }
+        .ca-btns { flex: none; display: flex; gap: 6px; }
+        button { white-space: nowrap; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25); background: none; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
         .yes { background: #ef4444; border-color: #ef4444; } }
       .line .del { visibility: hidden; }
       .line:hover .del { visibility: visible; }

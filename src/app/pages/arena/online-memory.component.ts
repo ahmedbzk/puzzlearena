@@ -1,14 +1,16 @@
 import { AfterViewInit, Component, ElementRef, OnChanges, SimpleChanges, OnDestroy, ViewChild, inject, input, output, signal } from '@angular/core';
 import { SoundService } from '../../core/services/sound.service';
 import { GameIconComponent } from '../../shared/game-icon.component';
-import { MemoryCard, createDeck, deckSize } from '../../games/memory/memory-deck';
+import { MemoryCard, deckSize, faceText, hiddenDeck } from '../../games/memory/memory-deck';
 
 /** How long a wrong pair stays face up. */
 const MISS_MS = 750;
 
 /**
- * Memory board of an online match. Each turn (two cards) goes to the server as a move
- * [cardA, cardB]; the server counts the matching pairs as steps.
+ * Memory board of an online match. The deck stays on the server: each card turned up is
+ * asked for with `reveal` (play:flip), which answers with its face; the server decides the
+ * turn on the second card. A board being watched (or reloaded) is drawn from the pairs
+ * already found, which come with their faces.
  */
 @Component({
   selector: 'app-online-memory',
@@ -28,8 +30,8 @@ const MISS_MS = 750;
             (click)="flip(card)"
           >
             <span class="inner">
-              <span class="face back"><span class="logo"><app-icon name="memory" /></span></span>
-              <span class="face front" [style.font-size.px]="cardW() * 0.55">{{ card.face }}</span>
+              <span class="face back"><span class="logo"><img src="assets/brand/logo-250.webp" alt="" draggable="false" /></span></span>
+              <span class="face front" [style.font-size.px]="cardW() * 0.55">{{ isUp(card.index) ? faceText(faces()[card.index]) : '' }}</span>
             </span>
           </button>
         }
@@ -39,10 +41,14 @@ const MISS_MS = 750;
   styleUrl: './online-memory.component.scss',
 })
 export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestroy {
+  /** Changes with every new board (the deck itself is never sent). */
   readonly seed = input.required<number>();
   readonly mode = input.required<number>();
-  readonly restore = input<[number, number][]>([]);
+  /** Pairs already found: [cardA, cardB, face]. */
+  readonly restore = input<[number, number, number][]>([]);
   readonly active = input(false);
+  /** Asks the server for a card's face (only the player's own board has it). */
+  readonly reveal = input<((card: number) => Promise<number>) | null>(null);
   readonly link = output<[number, number]>();
   readonly progress = output<number>();
   readonly total = output<number>();
@@ -51,6 +57,10 @@ export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestro
   @ViewChild('board') boardRef!: ElementRef<HTMLElement>;
   private sound = inject(SoundService);
   readonly deck = signal<MemoryCard[]>([]);
+  /** Faces seen so far (null: never turned up). */
+  readonly faces = signal<(number | null)[]>([]);
+  readonly faceText = faceText;
+  private flipping = false;
   readonly cols = signal(4);
   readonly open = signal<number[]>([]);
   readonly matched = signal<Set<number>>(new Set());
@@ -62,15 +72,19 @@ export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestro
   ngOnChanges(ch: SimpleChanges): void {
     // Only a new board (or its saved moves) rebuilds it; turning it on/off does not.
     if (!ch['seed'] && !ch['mode'] && !ch['restore']) return;
-    const deck = createDeck(this.seed(), this.mode());
+    const deck = hiddenDeck(this.mode());
     const size = deckSize(this.mode());
     this.cols.set(size.cols);
     this.rows = size.rows;
     const matched = new Set<number>();
-    for (const [a, b] of this.restore()) {
-      if (deck[a] && deck[b] && a !== b && deck[a].pairId === deck[b].pairId) matched.add(a).add(b);
+    const faces: (number | null)[] = deck.map(() => null);
+    for (const [a, b, face] of this.restore()) {
+      if (a === b || a < 0 || b < 0 || a >= deck.length || b >= deck.length) continue;
+      matched.add(a).add(b);
+      faces[a] = faces[b] = face;
     }
     this.deck.set(deck);
+    this.faces.set(faces);
     this.matched.set(matched);
     this.open.set([]);
     // Told after this change detection pass (the parent shows them).
@@ -97,28 +111,40 @@ export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestro
     return this.open().includes(i) || this.matched().has(i);
   }
 
-  flip(card: MemoryCard): void {
-    if (!this.active() || this.isUp(card.index)) return;
+  async flip(card: MemoryCard): Promise<void> {
+    const reveal = this.reveal();
+    if (!this.active() || !reveal || this.flipping || this.isUp(card.index)) return;
     // A wrong pair still showing: the third click closes it at once.
     if (this.open().length >= 2) {
       clearTimeout(this.missTimer);
       this.open.set([]);
     }
+    this.flipping = true;
+    let face: number;
+    try {
+      face = await reveal(card.index);
+    } catch {
+      return;
+    } finally {
+      this.flipping = false;
+    }
+    if (!this.active()) return;
+    this.faces.update((f) => f.map((v, i) => (i === card.index ? face : v)));
     const open = [...this.open(), card.index];
     this.open.set(open);
     this.sound.pickUp();
     if (open.length < 2) return;
     const [a, b] = open;
     this.link.emit([a, b]);
-    const deck = this.deck();
-    if (deck[a].pairId === deck[b].pairId) {
+    const faces = this.faces();
+    if (faces[a] === faces[b]) {
       const next = new Set(this.matched());
       next.add(a).add(b);
       this.matched.set(next);
       this.open.set([]);
       this.sound.join();
       this.progress.emit(next.size / 2);
-      if (next.size >= deck.length) this.solved.emit();
+      if (next.size >= faces.length) this.solved.emit();
     } else {
       this.missTimer = setTimeout(() => this.open.set([]), MISS_MS);
     }

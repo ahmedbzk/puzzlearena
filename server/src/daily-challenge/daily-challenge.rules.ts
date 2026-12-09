@@ -28,8 +28,22 @@ export function dailyChallengeFor(day: string) {
   };
 }
 
+/**
+ * Rank prizes are paid in full only when at least this many players finished the day.
+ * With fewer they shrink in proportion: alone (or with a second account) the 1st place
+ * is worth 1/10 of the full prize, not 500 gold and 10 gems.
+ */
+export const FULL_FIELD = 10;
+
 /** Reward for the final rank of a finished day (rank is 1-based among finishers). */
 export function rankReward(rank: number, total: number): { coins: number; gems: number } {
+  const full = fullRankReward(rank, total);
+  if (total >= FULL_FIELD) return full;
+  const share = Math.max(0, total) / FULL_FIELD;
+  return { coins: Math.round(full.coins * share), gems: Math.floor(full.gems * share) };
+}
+
+function fullRankReward(rank: number, total: number): { coins: number; gems: number } {
   if (rank === 1) return { coins: 500, gems: 10 };
   if (rank === 2) return { coins: 300, gems: 5 };
   if (rank === 3) return { coins: 200, gems: 3 };

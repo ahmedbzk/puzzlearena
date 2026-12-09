@@ -42,6 +42,8 @@ export class NotificationsService {
     const u = this.auth.user();
     return !!u && !u.emailVerified;
   });
+  /** Number on the bell: unread notifications, plus the e-mail reminder while it stands. */
+  readonly badge = computed(() => this.unread() + (this.emailReminder() ? 1 : 0));
   private timer?: ReturnType<typeof setInterval>;
 
   constructor() {

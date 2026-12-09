@@ -1,6 +1,6 @@
 <div class="screen">
   <header class="titlebar">
-    <button class="tb-back" (click)="back()" [title]="'nav.backToLobby' | t">‹</button>
+    <button class="tb-back" (click)="back()" [title]="'nav.backToLobby' | t"><app-icon class="bk" name="arrow-left" /></button>
     <h2><span class="tb-icon"><app-icon name="calendar" /></span> {{ 'lobby.dailyGame' | t }}</h2>
     <span class="tb-side reset" [title]="'dailyGame.resetTitle' | t"><app-icon name="hourglass" /> {{ resetIn() }}</span>
   </header>

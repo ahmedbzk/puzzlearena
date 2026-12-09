@@ -28,6 +28,9 @@ import { ACH_ICONS } from './achievements-modal.component';
               <div>
                 <h2>{{ c.username }}</h2>
                 <small><i class="dot" [class.on]="c.online"></i>{{ 'nav.level' | t }} {{ c.level }} · {{ 'comm.since' | t: { date: since(c.since) } }}</small>
+                @if (c.clan; as k) {
+                  <span class="clan-tag" [style.--c]="k.color"><app-icon [name]="k.badge" /> [{{ k.tag }}] {{ k.name }} · {{ 'clan.role.' + k.role | t }}</span>
+                }
                 @if (c.banned) {
                   <span class="banned">{{ 'comm.banned' | t }}</span>
                 }
@@ -111,6 +114,7 @@ import { ACH_ICONS } from './achievements-modal.component';
     }
   `,
   styles: [
+    `.clan-tag { display: inline-flex; align-items: center; gap: 5px; margin-top: 5px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 800; background: color-mix(in srgb, var(--c) 25%, transparent); border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); app-icon { font-size: 15px; } }`,
     MODAL_STYLES,
     `
       .head { display: flex; align-items: center; gap: 14px; margin: 4px 40px 14px 0; }

@@ -1,4 +1,6 @@
 import { closedReason } from '../live/live-config';
+import { Throttle } from '@nestjs/throttler';
+import { LIMIT } from '../common/throttle';
 import { BadRequestException, Body, Controller, Get, Injectable, Module, Post, UseGuards, ForbiddenException } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsInt, IsOptional, Max, Min } from 'class-validator';
@@ -10,8 +12,10 @@ import { flagCheat } from '../common/cheat-flag';
 import { applyCoins } from '../users/coin-ledger';
 import { applyGems } from '../users/gem-ledger';
 import { UsersService } from '../users/users.service';
-import { createSudoku, deckPairs, isSolvedSudoku, replayMemory } from './board-gen';
-import { DailyChallengeGame, MAX_RUN_MS, claimableAt, dailyChallengeFor, finishDeadline, minTimeMs, plausibleJoins, rankReward } from './daily-challenge.rules';
+import { lockUser } from '../users/lock';
+import { addFlip, boardCleared, flipState, parseFlips } from '../matches/memory-flips';
+import { createSudoku, isSolvedSudoku, memoryFaces } from './board-gen';
+import { DailyChallengeGame, FULL_FIELD, MAX_RUN_MS, claimableAt, dailyChallengeFor, finishDeadline, minTimeMs, plausibleJoins, rankReward } from './daily-challenge.rules';
 
 export { dailyChallengeFor, rankReward } from './daily-challenge.rules';
 
@@ -30,6 +34,14 @@ const START_ALLOWANCE_MS = 8_000;
 const START_REUSE_MS = 10 * 60_000;
 
 const GAME_LABEL: Record<DailyChallengeGame, string> = { jigsaw: 'Puzzle', sudoku: 'Sudoku', memory: 'Hafıza Kartları' };
+
+export class FlipChallengeDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(63)
+  card: number;
+}
 
 export class FinishChallengeDto {
   /** The client's own time (incl. sudoku penalties); the server checks it against its clock. */
@@ -100,11 +112,14 @@ export class DailyChallengeService {
     const waiting = unclaimed.filter((r) => claimableAt(r.day) > nowMs);
     return {
       ...challenge,
-      // The board stays secret until the attempt is started (one try a day).
-      seed: mine ? challenge.seed : null,
+      // The board stays secret until the attempt is started (one try a day); a memory
+      // deck never leaves the server (its cards are revealed one flip at a time).
+      seed: mine && challenge.game !== 'memory' ? challenge.seed : null,
       nextResetAt: nextLocalMidnight(now).getTime(),
       finishCoins: FINISH_COINS,
       rewards: REWARD_TABLE,
+      /** Rank prizes are full from this many finishers on (fewer: a share). */
+      fullField: FULL_FIELD,
       total,
       me: mine ? await this.runView(mine) : null,
       rows: rows.map((r, i) => ({
@@ -133,11 +148,36 @@ export class DailyChallengeService {
       if (!isUniqueViolation(e)) throw e;
       const open = await this.prisma.dailyChallengeRun.findUnique({ where: { userId_day: { userId, day: challenge.day } } });
       if (open && !open.finishedAt && now.getTime() - open.startedAt.getTime() < START_REUSE_MS) {
-        return { ...challenge, startedAt: open.startedAt.getTime() };
+        return { ...this.reveal(challenge), startedAt: open.startedAt.getTime() };
       }
       throw new BadRequestException('Bugünkü hakkını kullandın. Yarın yeni bir oyun gelecek!');
     }
-    return { ...challenge, startedAt: now.getTime() };
+    return { ...this.reveal(challenge), startedAt: now.getTime() };
+  }
+
+  /** What the play screen gets: everything but a memory deck's seed. */
+  private reveal(challenge: ReturnType<typeof dailyChallengeFor>) {
+    return challenge.game === 'memory' ? { ...challenge, seed: 0 } : challenge;
+  }
+
+  /** Memory: a card of the open run turned up; its face is revealed only now. */
+  async flip(userId: number, card: number, now = new Date()) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId);
+      const run = await tx.dailyChallengeRun.findFirst({
+        where: { userId, finishedAt: null, gameType: 'memory', startedAt: { gte: new Date(now.getTime() - MAX_RUN_MS) } },
+        orderBy: { startedAt: 'desc' },
+      });
+      if (!run) throw new BadRequestException('Açık bir Günün Oyunu denemen yok.');
+      const challenge = dailyChallengeFor(run.day);
+      const faces = memoryFaces(challenge.seed, challenge.size, userId);
+      const log = parseFlips(run.flipLog);
+      // The server's clock times this run, so the flips carry no client time.
+      const error = addFlip(faces, log, card, null, now.getTime());
+      if (error) throw new BadRequestException(error);
+      await tx.dailyChallengeRun.update({ where: { userId_day: { userId, day: run.day } }, data: { flipLog: JSON.stringify(log) } });
+      return { face: faces[card] };
+    });
   }
 
   async finish(userId: number, dto: FinishChallengeDto, now = new Date()) {
@@ -158,10 +198,16 @@ export class DailyChallengeService {
     if (game === 'sudoku') {
       if (!isSolvedSudoku(createSudoku(challenge.seed, challenge.size).puzzle, dto.grid)) throw new BadRequestException('Çözüm doğrulanamadı.');
     } else if (game === 'memory') {
-      const replay = replayMemory(deckPairs(challenge.seed, challenge.size), dto.flips);
-      if (!replay) throw new BadRequestException('Çözüm doğrulanamadı.');
-      mistakes = replay.mistakes;
-      moves = replay.turns;
+      // The flips the server revealed are the whole solve.
+      const faces = memoryFaces(challenge.seed, challenge.size, userId);
+      const log = parseFlips(run.flipLog);
+      if (!boardCleared(faces, log)) {
+        flagCheat(this.prisma, userId, 'daily_proof', 'memory flips ' + log.length);
+        throw new BadRequestException('Çözüm doğrulanamadı.');
+      }
+      const state = flipState(faces, log);
+      mistakes = state.mistakes;
+      moves = state.turns;
     } else if (game === 'jigsaw') {
       if (!plausibleJoins(dto.joins, challenge.size, now.getTime() - run.startedAt.getTime())) {
         flagCheat(this.prisma, userId, 'daily_proof', 'jigsaw joins ' + (dto.joins?.length ?? 0));
@@ -327,6 +373,12 @@ export class DailyChallengeController {
     const why = closedReason(dailyChallengeFor(localDayKey()).game, 'dailyChallenge');
     if (why) throw new ForbiddenException(why);
     return this.challenge.start(user.id);
+  }
+
+  @Throttle(LIMIT.flip)
+  @Post('flip')
+  flip(@CurrentUser() user: AuthUser, @Body() dto: FlipChallengeDto) {
+    return this.challenge.flip(user.id, dto.card);
   }
 
   @Post('finish')

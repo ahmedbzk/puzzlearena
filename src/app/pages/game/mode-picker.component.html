@@ -2,7 +2,7 @@
   <!-- ============================================================ step 1: pick a game type -->
   <div class="screen">
     <header class="titlebar">
-      <button class="tb-back" (click)="exit()" [title]="'hub.backToGames' | t">‹</button>
+      <button class="tb-back" (click)="exit()" [title]="'hub.backToGames' | t"><app-icon class="bk" name="arrow-left" /></button>
       <h2>{{ 'hub.pickType' | t }}</h2>
       <span class="tb-side"></span>
     </header>
@@ -34,6 +34,31 @@
         </button>
       }
     </div>
+
+    @if (askQuick()) {
+      <!-- Hızlı Maç: Normal or Dereceli, asked on its own screen so the choice is clear. -->
+      <div class="qp-backdrop" (click)="askQuick.set(false)">
+        <div class="qp-box" (click)="$event.stopPropagation()">
+          <button class="qp-close" (click)="askQuick.set(false)" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
+          <h3><app-icon name="energy" /> {{ 'hub.quickPick' | t }}</h3>
+          <div class="qp-cards">
+            <button class="qp-card normal" [class.on]="!ranked()" (click)="pickQuick(false)">
+              <span class="qp-icon"><app-icon name="flag-world" /></span>
+              <b>{{ 'hub.quickNormal' | t }}</b>
+              <small>{{ 'hub.quickNormalSub' | t }}</small>
+            </button>
+            <button class="qp-card ranked" [class.on]="ranked()" [class.locked]="rankedLocked()" (click)="pickQuick(true)">
+              <span class="qp-icon"><app-icon [name]="rankedLocked() ? 'lock' : 'trophy'" /></span>
+              <b>{{ 'hub.quickRanked' | t }}</b>
+              <small>{{ rankedLocked() ? ('hub.quickRankedLocked' | t: { played: rankedPlayed(), required: rankedRequired() }) : ('hub.quickRankedSub' | t) }}</small>
+              @if (rankedLocked()) {
+                <span class="qp-bar"><i [style.width.%]="(rankedPlayed() / rankedRequired()) * 100"></i></span>
+              }
+            </button>
+          </div>
+        </div>
+      </div>
+    }
 
     <footer class="foot">
       <div class="join-wrap">
@@ -87,7 +112,7 @@
   <!-- ============================================================ private room: settings + password before it is made -->
   <div class="screen pr-screen">
     <header class="titlebar">
-      <button class="tb-back" (click)="backToModes()" [title]="'hub.backToGames' | t">‹</button>
+      <button class="tb-back" (click)="backToModes()" [title]="'hub.backToGames' | t"><app-icon class="bk" name="arrow-left" /></button>
       <h2>{{ 'arena.createRoomTitle' | t }}</h2>
       <span class="tb-side"></span>
     </header>

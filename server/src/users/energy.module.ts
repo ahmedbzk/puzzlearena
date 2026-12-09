@@ -37,7 +37,8 @@ export class EnergyService {
       await lockUser(tx, userId);
       const u = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { energy: true, energyAt: true, energyDay: true } });
       const current = settleEnergy({ energy: u.energy, at: u.energyAt, day: u.energyDay }, now);
-      if (current.energy + offer.energy > LIVE.economy.energyHardCap) throw new BadRequestException('Bu kadar enerji biriktiremezsin.');
+      // Energy never goes above the max: nothing to buy while it is full.
+      if (current.energy >= LIVE.economy.energyMax) throw new BadRequestException('Enerjin zaten dolu.');
       // The ledgers refuse to go below zero, so this fails cleanly without enough gold/gems.
       const note = `+${offer.energy} enerji`;
       if (offer.coins) await applyCoins(tx, userId, -offer.coins, 'energy_purchase', offerId, note);

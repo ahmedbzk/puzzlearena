@@ -3,17 +3,18 @@ import { LIVE, boostPct } from '../live/live-config';
  * Energy (⚡ "oyun hakkı"): every rewarded match costs 1 energy.
  *
  * - Up to ENERGY_MAX; +1 every ENERGY_REGEN_MS while below the max.
- * - At Turkey midnight it tops up to ENERGY_MAX (never takes bought extra away).
+ * - At Turkey midnight it tops up to ENERGY_MAX.
  * - With 0 energy you can still play, but the match is practice: no XP, no gold.
  *   This caps what any player (or a forged bot result) can earn per day.
  * - More energy: +1 for gold (priced above the best gold a single match pays, so it
- *   can't be turned into a gold loop) or +5 for gems (may go above the max).
+ *   can't be turned into a gold loop) or +5 for gems. Nothing ever goes above the max
+ *   (bought, gifted or mailed energy included).
  *
  * Pure functions only, so they are easy to test (see energy.spec.ts).
  */
 export const ENERGY_MAX = 5;
 export const ENERGY_REGEN_MS = 2 * 60 * 60 * 1000;
-/** Bought energy may stack above the max up to this. */
+/** Kept for the admin panel's old setting; energy never goes above ENERGY_MAX now. */
 export const ENERGY_HARD_CAP = 50;
 
 export const ENERGY_OFFERS = {
@@ -64,6 +65,8 @@ export function nextTrMidnight(d: Date): Date {
 /** Applies the daily top-up and regeneration up to `now`. */
 export function settleEnergy(s: EnergyState, now: Date): EnergyState {
   let { energy, at, day } = s;
+  // Older accounts may hold bought extra from before the hard limit: trim it.
+  if (energy > LIVE.economy.energyMax) energy = LIVE.economy.energyMax;
   const today = trDay(now);
   if (day !== today) {
     if (energy < LIVE.economy.energyMax) {
@@ -92,10 +95,12 @@ export function spendEnergy(s: EnergyState, now: Date): { state: EnergyState; re
   return { state: { energy: cur.energy - 1, at, day: cur.day }, rewarded: true };
 }
 
-/** Adds bought energy (may go above the max, up to the hard cap). */
+/** Adds bought or gifted energy; never above the max (the rest is lost). */
 export function addEnergy(s: EnergyState, amount: number, now: Date): EnergyState {
   const cur = settleEnergy(s, now);
-  return { ...cur, energy: Math.min(LIVE.economy.energyHardCap, cur.energy + amount) };
+  const energy = Math.min(LIVE.economy.energyMax, cur.energy + amount);
+  // Full now: the regeneration timer has nothing to count.
+  return { ...cur, energy, at: energy >= LIVE.economy.energyMax ? now : cur.at };
 }
 
 /** What the client shows: current, max, when the next +1 and the daily top-up come. */

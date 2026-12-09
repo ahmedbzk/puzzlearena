@@ -159,7 +159,7 @@ import { AdminApi } from './admin-api.service';
       .adm .drawer-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 15; display: flex; justify-content: flex-end; }
       .adm .drawer { width: min(640px, 100%); height: 100%; overflow-y: auto; background: var(--a-panel); border-left: 1px solid var(--a-line); padding: 20px 22px 80px; }
 
-      @media (max-width: 900px) {
+      @container app (max-width: 900px) {
         .adm { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
         .adm-side { flex-direction: row; overflow-x: auto; padding: 8px; }
         .adm-side nav { display: flex; }

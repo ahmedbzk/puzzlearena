@@ -25,8 +25,8 @@ import { GameIconComponent } from './game-icon.component';
     `
       :host {
         position: fixed;
-        top: clamp(10px, 1.6vh, 18px);
-        right: clamp(10px, 1.4vw, 22px);
+        top: clamp(10px, calc(var(--vh) * 1.6), 18px);
+        right: clamp(10px, calc(var(--vw) * 1.4), 22px);
         z-index: 45;
       }
       .corner { display: flex; align-items: center; gap: 10px; }

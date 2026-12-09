@@ -65,3 +65,21 @@ export function createDeck(seed: number, cards: number): MemoryCard[] {
   }
   return deck.map((c, index) => ({ ...c, index }));
 }
+
+/** The emoji of a face index (0…31) the server revealed. */
+export function faceText(face: number | null | undefined): string {
+  return face === null || face === undefined ? '' : (FACES[face] ?? '');
+}
+
+/**
+ * The table before any card is turned up: positions only. Faces come one flip at a time
+ * from the server (bot matches, Günün Oyunu, online), so the page never holds the deck.
+ */
+export function hiddenDeck(cards: number): MemoryCard[] {
+  return Array.from({ length: deckSize(cards).cards }, (_, index) => ({ index, pairId: -1, face: '' }));
+}
+
+/** Face index of every position of a local deck (practice without a server ticket). */
+export function localFaces(seed: number, cards: number): number[] {
+  return createDeck(seed, cards).map((c) => FACES.indexOf(c.face));
+}

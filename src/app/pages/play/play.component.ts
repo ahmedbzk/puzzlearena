@@ -1,4 +1,5 @@
 import { MatchTutorialComponent, TUTORIALS, TutorialStep, dailyTutorial, markTutorialSeen, needsTutorial } from '../../shared/match-tutorial.component';
+import { viewW } from '../../core/viewport';
 import { EnergyService } from '../../core/services/energy.service';
 import { MatchPauseComponent } from '../../shared/match-pause.component';
 import { botLook } from '../../core/race/bot-looks';
@@ -16,12 +17,12 @@ import { EmoteChannel } from '../../core/race/emote-channel';
 import { EmoteBarComponent } from '../../shared/emote-bar.component';
 import { MatchExitComponent } from '../../shared/match-exit.component';
 import { Spectator } from '../arena/spectator';
-import { botSpeeds } from '../../core/play-modes';
+import { BotMatch, lobbyBots, serverStandings, startBotMatch } from '../../core/race/bot-match';
 import { GAME_MODES, GameSetupService } from '../../core/services/game-setup.service';
 import { SoundService } from '../../core/services/sound.service';
 import { tierStyle } from '../../core/tiers';
 import { createJigsawLayout } from '../../games/jigsaw/core/jigsaw-layout';
-import { randomSeed } from '../../games/jigsaw/core/rng';
+
 import { JigsawRecorder, encodeReplay } from '../../games/jigsaw/core/replay';
 import { JigsawEngine } from '../../games/jigsaw/render/jigsaw-engine';
 import { Variant } from '../../core/api/api.service';
@@ -32,6 +33,7 @@ import { DailyResultComponent } from '../../shared/daily-result.component';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { MedalComponent } from '../../shared/medal.component';
+import { MatchRewardsComponent } from '../../shared/match-rewards.component';
 
 type Phase = 'loading' | 'countdown' | 'playing' | 'finished';
 
@@ -51,7 +53,7 @@ type SaveState =
 @Component({
   selector: 'app-play',
   standalone: true,
-  imports: [MatchTutorialComponent, MatchPauseComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, GameIconComponent, IconsPipe, MedalComponent],
+  imports: [MatchTutorialComponent, MatchPauseComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, GameIconComponent, IconsPipe, MedalComponent, MatchRewardsComponent],
   templateUrl: './play.component.html',
   styleUrl: './play.component.scss',
 })
@@ -157,7 +159,6 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     const today = this.daily?.challenge;
     const requested = today?.size ?? (Number(params.get('pieces')) || 48);
     const picture = (today?.picture ?? params.get('picture') ?? 'sunset') as ArtThemeId | 'custom';
-    this.seed = today?.seed ?? (Number(params.get('seed')) || randomSeed());
     this.mode = requested;
     this.picture = picture;
     this.variant.set(!today && params.get('variant') === 'rotate' ? 'rotate' : 'classic');
@@ -182,6 +183,17 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
+    // The server picks the board and keeps the bots' levels (energy is spent now).
+    let match: BotMatch | null = null;
+    if (today) this.seed = today.seed;
+    else {
+      match = await startBotMatch(this.api, this.auth.loggedIn(), 'jigsaw', requested, lobbyBots(params.get('rakip'), params.get('zorluk')), (r) => this.auth.setUser(r.user));
+      if (this.destroyed) return;
+      if (match.error) this.showToast(match.error);
+      this.seed = match.seed;
+      this.ticketId = match.ticketId;
+    }
+
     const aspect = picture === 'custom' && custom ? clamp(custom.width / custom.height, 0.6, 1.9) : 4 / 3;
     const layout = createJigsawLayout({ seed: this.seed, pieceCount: requested, aspect, rotate: this.variant() === 'rotate' });
     const canvas =
@@ -203,11 +215,8 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     this.pictureId.set(picture);
     this.previewUrl.set(canvas.toDataURL('image/jpeg', 0.8));
 
-    // In ranked, rivals get faster as the player's rating climbs.
-    const botSpeed = this.ranked() ? clamp(1000 / (u?.games.jigsaw.rating ?? 1000), 0.75, 1.2) : 1;
-    // Rivals chosen in the setup lobby (1-3 bots).
-    const rivals = this.daily ? 0 : Math.min(3, Math.max(1, Number(params.get('rakip')) || 3));
-    this.bots = new BotRace(this.seed, layout.pieceCount - 1, rivals, botSpeed, botSpeeds(params.get('zorluk')));
+    // Rivals chosen in the setup lobby (1-3 bots), as the server keeps them on the ticket.
+    if (match) this.bots = new BotRace(this.seed, layout.pieceCount - 1, match.levels.length, 1, match.speeds);
     this.refreshRacers(null);
 
     // Rendering runs outside Angular's zone; callbacks re-enter it explicitly.
@@ -228,7 +237,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
         onComplete: () => this.zone.run(() => this.finish()),
         onAction: (a) => this.recorder.record(a),
       });
-      const wide = window.innerWidth > 900;
+      const wide = viewW() > 900;
       this.engine.setSafeArea({ top: 100, right: wide ? 270 : 12, bottom: 70, left: 12 });
       await this.engine.init(this.stageRef.nativeElement);
     });
@@ -356,11 +365,11 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
 
   async playAgain(): Promise<void> {
     if (!(await this.energy.gate('jigsaw'))) return;
-    const params = this.route.snapshot.queryParams;
+    const { seed: _old, ...params } = this.route.snapshot.queryParams;
     // Leave and re-enter the route so a fresh component (and engine) is created.
     this.router
       .navigateByUrl('/', { skipLocationChange: true })
-      .then(() => this.router.navigate(['/play'], { queryParams: { ...params, seed: randomSeed() } }));
+      .then(() => this.router.navigate(['/play'], { queryParams: params }));
   }
 
   openMatch(id: number): void {
@@ -428,27 +437,11 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     });
   }
 
-/** Energy is spent when the match starts (leaving early still costs it); the result uses this ticket. */
-  private ticket?: Promise<string | undefined>;
-  private takeTicket(): void {
-    this.ticket = new Promise((resolve) =>
-      this.api.startMatch('jigsaw', this.mode).subscribe({
-        next: (r) => {
-          this.auth.setUser(r.user);
-          resolve(r.ticketId);
-        },
-        // No ticket (mode closed, offline…): say why; the result will not be saved.
-        error: (err) => {
-          this.showToast(errorMessage(err));
-          resolve(undefined);
-        },
-      }),
-    );
-  }
+  /** From the server when the match started; null: practice board, not saved. */
+  private ticketId: string | null = null;
 
   private begin(): void {
     if (this.daily) this.daily.start();
-    else this.takeTicket();
     this.phase.set('playing');
     this.engine?.setInteractive(true);
     this.startAt = performance.now();
@@ -500,9 +493,13 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     else this.submitResult(standings, timeMs);
     this.timeouts.push(
       setTimeout(() => {
-        if (placement === 1 || this.daily) this.sound.win();
+        // The server's order, if it already answered; else ours (updated when it does).
+        const saved = this.savedResult();
+        const decided = saved ? serverStandings(saved, standings) : null;
+        const place = decided && saved ? saved.placement : placement;
+        if (place === 1 || this.daily) this.sound.win();
         else this.sound.lose();
-        this.result.set({ placement, timeMs, standings });
+        this.result.set({ placement: place, timeMs, standings: decided ?? standings });
       }, 1400),
     );
   }
@@ -512,13 +509,16 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
       this.save.set({ kind: 'guest' });
       return;
     }
+    if (!this.ticketId) {
+      this.save.set({ kind: 'error', message: translate('play.notSaved') });
+      return;
+    }
     this.save.set({ kind: 'saving' });
-    void (this.ticket ?? Promise.resolve(undefined)).then((ticketId) =>
-      this.api
+    this.api
       .submitMatch({
-        ticketId,
+        ticketId: this.ticketId,
         gameType: 'jigsaw',
-        ranked: this.ranked(),
+        ranked: false,
         startedAt: this.startedAt.toISOString(),
         stats: this.playStats,
         mode: this.mode,
@@ -526,23 +526,24 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
         seed: this.seed,
         picture: this.picture,
         variant: this.variant(),
-        standings: standings.map((r) => ({
-          isPlayer: r.isPlayer,
-          name: r.name,
-          avatar: r.avatar,
-          finishedAt: r.isPlayer ? Math.round(timeMs) : r.finishedAt === null ? null : Math.round(r.finishedAt),
-          progress: Math.min(1, Math.max(0, r.progress)),
-        })),
+        timeMs: Math.round(timeMs),
+        // Proof of the solve: when each join happened.
+        joins: this.joinLog,
       })
       .subscribe({
         next: (res) => {
           this.save.set({ kind: 'saved', res });
           this.auth.setUser(res.user);
           this.uploadReplay(res.matchId);
+          const decided = serverStandings(res, standings);
+          const shown = this.result();
+          if (decided) {
+            this.racers.set(decided);
+            if (shown) this.result.set({ ...shown, placement: res.placement, standings: decided });
+          }
         },
         error: (err) => this.save.set({ kind: 'error', message: errorMessage(err) }),
-      }),
-    );
+      });
   }
 
   private refreshRacers(playerFinishedAt: number | null): Racer[] {
@@ -583,7 +584,8 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   private firstTime(game: 'jigsaw' | 'memory' | 'sudoku'): Promise<void> {
     const uid = this.auth.user()?.id;
     // Günün Oyunu is timed from BAŞLA, so no tutorial in the middle of it.
-    if (this.daily || !needsTutorial(game, uid)) return Promise.resolve();
+    const g = this.auth.user()?.games[game];
+    if (this.daily || !needsTutorial(game, uid, (g?.unrankedPlayed ?? 0) + (g?.rankedPlayed ?? 0))) return Promise.resolve();
     this.tutorialSteps.set(this.daily ? dailyTutorial(TUTORIALS[game]) : TUTORIALS[game]);
     return new Promise((resolve) => {
       this.tutorialEnd = () => {
@@ -602,7 +604,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
 
 /** Room the match HUD takes around a watched board. */
 function specSafeArea() {
-  return { top: 110, right: window.innerWidth > 900 ? 270 : 12, bottom: 80, left: 12 };
+  return { top: 110, right: viewW() > 900 ? 270 : 12, bottom: 80, left: 12 };
 }
 
 function clamp(v: number, min: number, max: number): number {

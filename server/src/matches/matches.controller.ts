@@ -3,7 +3,7 @@ import { LIMIT } from '../common/throttle';
 import { closedReason } from '../live/live-config';
 import { Body, Controller, ForbiddenException, DefaultValuePipe, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
-import { SaveReplayDto, StartMatchDto, SubmitMatchDto } from './matches.dto';
+import { FlipCardDto, SaveReplayDto, StartMatchDto, SubmitMatchDto } from './matches.dto';
 import { MatchesService } from './matches.service';
 
 @Controller('matches')
@@ -17,7 +17,14 @@ export class MatchesController {
   start(@CurrentUser() user: AuthUser, @Body() dto: StartMatchDto) {
     const why = closedReason(dto.gameType, 'bots');
     if (why) throw new ForbiddenException(why);
-    return this.matches.start(user.id, dto.gameType, dto.mode);
+    return this.matches.start(user.id, dto.gameType, dto.mode, dto.bots);
+  }
+
+  /** Memory: a card turned up; its face comes from the server only now. */
+  @Throttle(LIMIT.flip)
+  @Post('flip')
+  flip(@CurrentUser() user: AuthUser, @Body() dto: FlipCardDto) {
+    return this.matches.flip(user.id, dto.ticketId, dto.card, dto.t);
   }
 
   @Throttle(LIMIT.spend)

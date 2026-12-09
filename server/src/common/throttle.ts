@@ -29,4 +29,6 @@ export const LIMIT = {
   login: { default: { limit: 15, ttl: 60_000 } },
   spend: { default: { limit: 20, ttl: 60_000 } },
   claim: { default: { limit: 30, ttl: 60_000 } },
+  /** Memory cards turned up one by one (a fast player flips ~2 a second). */
+  flip: { default: { limit: 240, ttl: 60_000 } },
 };

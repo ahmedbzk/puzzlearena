@@ -68,30 +68,30 @@ function gameFromUrl(url: string): GameId | null {
       }
       .blob {
         position: absolute;
-        width: 60vmax;
-        height: 60vmax;
+        width: calc(var(--vmax) * 60);
+        height: calc(var(--vmax) * 60);
         border-radius: 50%;
         filter: blur(60px);
         opacity: 0.35;
         will-change: transform;
       }
       .b1 {
-        top: -25vmax;
-        left: -15vmax;
+        top: calc(var(--vmax) * -25);
+        left: calc(var(--vmax) * -15);
         background: radial-gradient(circle, #7c5cff, transparent 65%);
         animation: wander1 28s ease-in-out infinite alternate;
       }
       .b2 {
-        bottom: -30vmax;
-        right: -20vmax;
+        bottom: calc(var(--vmax) * -30);
+        right: calc(var(--vmax) * -20);
         background: radial-gradient(circle, #22d3ee, transparent 65%);
         animation: wander2 34s ease-in-out infinite alternate;
       }
       .b3 {
-        top: 20vh;
-        left: 35vw;
-        width: 45vmax;
-        height: 45vmax;
+        top: calc(var(--vh) * 20);
+        left: calc(var(--vw) * 35);
+        width: calc(var(--vmax) * 45);
+        height: calc(var(--vmax) * 45);
         opacity: 0.22;
         background: radial-gradient(circle, #ec4899, transparent 65%);
         animation: wander3 40s ease-in-out infinite alternate;
@@ -111,16 +111,16 @@ function gameFromUrl(url: string): GameId | null {
         0% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
         10% { opacity: var(--o); }
         90% { opacity: var(--o); }
-        100% { transform: translate(var(--drift), -115vh) rotate(200deg); opacity: 0; }
+        100% { transform: translate(var(--drift), calc(var(--vh) * -115)) rotate(200deg); opacity: 0; }
       }
       @keyframes wander1 {
-        to { transform: translate(18vw, 14vh) scale(1.15); }
+        to { transform: translate(calc(var(--vw) * 18), calc(var(--vh) * 14)) scale(1.15); }
       }
       @keyframes wander2 {
-        to { transform: translate(-16vw, -12vh) scale(1.2); }
+        to { transform: translate(calc(var(--vw) * -16), calc(var(--vh) * -12)) scale(1.2); }
       }
       @keyframes wander3 {
-        to { transform: translate(-20vw, 10vh) scale(0.85); }
+        to { transform: translate(calc(var(--vw) * -20), calc(var(--vh) * 10)) scale(0.85); }
       }
       @media (prefers-reduced-motion: reduce) {
         .blob, .floater { animation: none; }

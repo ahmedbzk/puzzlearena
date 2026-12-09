@@ -196,6 +196,8 @@ export interface ResumeResult {
   room?: RoomView;
   round?: RoundInfo | null;
   chat?: RoomChatLine[];
+  /** Memory: pairs already found on our board, [cardA, cardB, face]. */
+  found?: [number, number, number][];
 }
 
 const SERVER_URL = API_URL.replace(/\/api$/, '');

@@ -14,7 +14,12 @@ export interface TutorialStep {
 const KEY = (game: string, userId: number | undefined) => `pa.tutorial.${game}.${userId ?? 0}`;
 
 /** True the first time this player starts this game on this device. */
-export function needsTutorial(game: string, userId: number | undefined): boolean {
+/**
+ * The how-to is for a player's very first match of a game. It is remembered on this device,
+ * and an account that already has matches of the game (on any device) never sees it again.
+ */
+export function needsTutorial(game: string, userId: number | undefined, played = 0): boolean {
+  if (played > 0) return false;
   try {
     return localStorage.getItem(KEY(game, userId)) !== '1';
   } catch {

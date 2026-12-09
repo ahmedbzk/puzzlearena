@@ -19,7 +19,7 @@ import {
 } from './arena.config';
 import type { PartyKind } from './arena.config';
 import { BOT_PROFILES, BOT_SKILLS, BotSim, Rng, randomSeed, subSeed } from './shared';
-import { GameRules, StepTracker, rulesOf } from './games';
+import { GameRules, MemorySteps, StepTracker, rulesOf } from './games';
 
 export type Phase = 'lobby' | 'countdown' | 'playing' | 'between' | 'ended';
 
@@ -381,7 +381,7 @@ export class Room {
     this.deadline = this.kind === 'rush' ? this.roundStartsAt + RUSH_DURATION_MS : null;
     this.phase = 'countdown';
     // Back in play (royale's next round): no more watching the rivals' boards.
-    if (NO_PEEKING.has(this.kind)) for (const p of this.alive()) for (const sid of p.sockets) this.unwatch(sid);
+    if (this.noPeeking()) for (const p of this.alive()) for (const sid of p.sockets) this.unwatch(sid);
     for (const p of this.alive()) this.prepare(p, this.spec, this.roundStartsAt);
     this.later(COUNTDOWN_MS, () => {
       if (this.phase !== 'countdown') return;
@@ -407,7 +407,7 @@ export class Room {
     p.currentSpec = spec;
     p.pendingLinks = [];
     p.actionLog = [];
-    this.toWatchers(p, 'spec:reset', { id: p.id, spec });
+    this.toWatchers(p, 'spec:reset', { id: p.id, spec: this.publicSpec(spec) });
     if (p.isBot) {
       const botRng = new Rng(subSeed(spec.seed, 100 + this.participants.indexOf(p)));
       // Royale and later rounds: bots get a little faster so finals stay tense.
@@ -416,9 +416,22 @@ export class Room {
     }
   }
 
+  /** A round as the clients see it: a memory deck's seed stays on the server. */
+  private publicSpec(spec: RoundSpec): RoundSpec {
+    return this.rules.secretBoard ? { ...spec, seed: 0 } : spec;
+  }
+
+  /**
+   * Watching a rival before your own board is done: never in the competitive modes, and in
+   * sudoku/memory never at all (everyone has the same board, so it would show the answers).
+   */
+  private noPeeking(): boolean {
+    return NO_PEEKING.has(this.kind) || this.game !== 'jigsaw';
+  }
+
   private roundPayload(spec: RoundSpec, startsAt: number) {
     return {
-      ...spec,
+      ...this.publicSpec(spec),
       startsAt,
       serverNow: Date.now(),
       endsAt: this.deadline,
@@ -467,6 +480,8 @@ export class Room {
   link(userId: number, a: number, b: number): void {
     const p = this.find(userId);
     if (!p || p.left || p.finishedAt !== null || !p.tracker || p.knockedOut) return;
+    // Memory turns are decided by flip(): the client only learns the cards from the server.
+    if (p.tracker instanceof MemorySteps) return;
     if (p.pendingLinks.length >= MAX_PENDING_LINKS) return;
     p.pendingLinks.push([a, b]);
     this.drain(p);
@@ -496,6 +511,45 @@ export class Room {
       }
       if (p.tracker.done) return this.markFinished(p, elapsed);
     }
+  }
+
+  /**
+   * Memory: the player turns a card up. Returns its face (or an error text). The second
+   * card of a turn decides it here: a pair is a step, two different cards a mistake.
+   */
+  flip(userId: number, card: number): number | string {
+    const p = this.find(userId);
+    if (!p || p.left || p.finishedAt !== null || p.knockedOut || !(p.tracker instanceof MemorySteps)) return 'Şu an kart açamazsın.';
+    if (this.phase !== 'playing') return 'Maç henüz başlamadı.';
+    const startsAt = this.kind === 'rush' ? p.rushStartsAt : this.roundStartsAt;
+    const elapsed = Date.now() - startsAt;
+    if (elapsed < 0) return 'Maç henüz başlamadı.';
+    const tracker = p.tracker;
+    // A pair faster than a human could find it: only a cheat gets there.
+    if (tracker.completesPair(card) && (tracker.steps + 1) * this.rules.minMsPerStep > elapsed + speedSlackMs(tracker.total)) {
+      this.host.flag?.(this, p.userId, this.game + ' ' + this.kind + ': pair ' + (tracker.steps + 1) + '/' + tracker.total + ' at ' + Math.round(elapsed / 1000) + ' s');
+      return 'Çok hızlı.';
+    }
+    const r = tracker.flip(card);
+    if (typeof r === 'string') return r;
+    if (r.gained > 0 && r.pair) {
+      if (p.actionLog.length < MAX_ACTION_LOG) {
+        // The face goes with the pair: watchers and the replay show it without the deck.
+        const item: SpecItem = [Math.round(elapsed), 'l', r.pair[0], r.pair[1], r.face];
+        p.actionLog.push(item);
+        this.toWatchers(p, 'spec:actions', { id: p.id, items: [item] });
+      }
+      this.sendProgress(p);
+      if (tracker.done) this.markFinished(p, elapsed);
+    }
+    return r.face;
+  }
+
+  /** Memory pairs this player found so far, with their faces (a reloaded board rebuilds from them). */
+  foundPairs(userId: number): [number, number, number][] {
+    const p = this.find(userId);
+    if (!p || !(p.tracker instanceof MemorySteps)) return [];
+    return p.actionLog.filter((x) => x[1] === 'l' && x.length === 5).map((x) => [x[2], x[3], x[4]] as [number, number, number]);
   }
 
   setStats(userId: number, stats: PlayStats): void {
@@ -530,7 +584,8 @@ export class Room {
   /** A player's own moves, kept for this puzzle and passed on to whoever watches them. */
   recordActions(userId: number, items: unknown): void {
     const p = this.find(userId);
-    if (!p || p.left || !p.currentSpec || !Array.isArray(items)) return;
+    // Sudoku/memory moves are logged by the server itself (only what it accepted).
+    if (!p || p.left || !p.currentSpec || !Array.isArray(items) || this.game !== 'jigsaw') return;
     const room = MAX_ACTION_LOG - p.actionLog.length;
     if (room <= 0) return;
     const add = items.slice(0, Math.min(200, room)).filter(validItem);
@@ -546,12 +601,12 @@ export class Room {
     if (!me || !target || target === me || !target.currentSpec) return null;
     // Competitive modes: no peeking at a rival's board while still racing yourself.
     const done = me.finishedAt !== null || !!me.knockedOut || me.left || this.phase === 'ended';
-    if (NO_PEEKING.has(this.kind) && !done) return 'Rakipleri ancak kendi bulmacanı bitirince izleyebilirsin.';
+    if (this.noPeeking() && !done) return 'Rakipleri ancak kendi bulmacanı bitirince izleyebilirsin.';
     this.unwatch(socketId);
     let set = this.watchers.get(target.id);
     if (!set) this.watchers.set(target.id, (set = new Set()));
     set.add(socketId);
-    return { id: target.id, spec: target.currentSpec, items: target.actionLog, isBot: target.isBot };
+    return { id: target.id, spec: this.publicSpec(target.currentSpec), items: target.actionLog, isBot: target.isBot };
   }
 
   unwatch(socketId: string): void {
@@ -775,6 +830,8 @@ export class Room {
       room: this.view(userId),
       round: spec ? this.roundPayload(spec, this.kind === 'rush' && p ? p.rushStartsAt : this.roundStartsAt) : null,
       chat: this.chat,
+      /** Memory: the pairs already found (with faces), so a reloaded board shows them. */
+      found: this.foundPairs(userId),
     };
   }
 

@@ -58,7 +58,14 @@ export class DailyChallengeComponent implements OnInit, OnDestroy {
     const at = this.state()?.resultsAt;
     return at ? formatTime(Math.max(0, at - this.now())) : null;
   });
-  readonly resetIn = computed(() => formatTime(Math.max(0, (this.state()?.nextResetAt ?? 0) - this.now())));
+  /** "Yenilenmesine 3 sa 21 dk" (a bare "21:35" read like a clock time). */
+  readonly resetIn = computed(() => {
+    const ms = Math.max(0, (this.state()?.nextResetAt ?? 0) - this.now());
+    const h = Math.floor(ms / 3_600_000);
+    const m = Math.floor((ms % 3_600_000) / 60_000);
+    const t = h > 0 ? translate('time.hm', { h, m }) : m > 0 ? translate('time.m', { m }) : formatTime(ms);
+    return translate('dailyGame.resetIn', { t });
+  });
   readonly played = computed(() => !!this.state()?.me);
   readonly pendingCoins = computed(() => (this.state()?.pending ?? []).reduce((n, p) => n + p.coins, 0));
   readonly pendingGems = computed(() => (this.state()?.pending ?? []).reduce((n, p) => n + p.gems, 0));

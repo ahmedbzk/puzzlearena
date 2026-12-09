@@ -44,7 +44,7 @@ export class LeaderboardService {
       JOIN matches m ON m.id = mp.match_id AND m.game_type = ${game}
       LEFT JOIN user_ratings r ON r.user_id = u.id AND r.game_type = ${game}
       GROUP BY u.id, u.username, u.avatar, r.rating
-      HAVING SUM(m.ranked = 0) >= ${UNRANKED_REQUIRED}
+      HAVING SUM(m.ranked = 0) >= ${UNRANKED_REQUIRED} AND SUM(m.ranked = 1) > 0
       ORDER BY COALESCE(r.rating, ${START_RATING}) DESC, ranked DESC
       LIMIT ${limit}
     `;

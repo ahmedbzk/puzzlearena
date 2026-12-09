@@ -152,7 +152,7 @@ kbd {
   .scroll { flex: 1; min-height: 0; overflow: auto; }
 }
 // Narrow screens: boards stack and keep a usable height each.
-@media (max-width: 1100px) {
+@container app (max-width: 1100px) {
   .ranks { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(300px, auto); }
 }
 .col { display: flex; flex-direction: column; }

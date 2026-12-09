@@ -7,6 +7,12 @@ import { Bundle } from './bundle';
  */
 export const AUTH: Bundle = {
   tr: {
+    'gift.ownedTitle': '{name} bu ürüne zaten sahip!',
+    'gift.ownedText': '{item} zaten {name} oyuncusunda var. Başka bir ürün ya da başka bir arkadaş seçebilirsin.',
+    'gift.waitingTitle': 'Bu hediye zaten yolda!',
+    'gift.waitingText': '{item} daha önce {name} oyuncusuna hediye edildi ve almasını bekliyor.',
+    'gift.notCharged': 'Ücret alınmadı',
+    'gift.pickOther': 'Tamam, başka seç',
     // sign-in screen
     'auth.perk.online': 'Canlı rakiplerle oyna',
     'auth.perk.leagues': 'Liglerde yüksel',
@@ -78,7 +84,7 @@ export const AUTH: Bundle = {
     'gift.send': 'Arkadaşına hediye et',
     'gift.title': '{item} hediye et',
     'gift.pick': 'Kime göndermek istiyorsun?',
-    'gift.note': '{name} hediyeyi Duyurular kutusundan alacak. Ödemeden sonra kalan: {n}',
+    'gift.note': 'Hediye hemen {name} oyuncusunun eşyalarına eklenir ve ona bildirim gider. Ödemeden sonra kalan: {n}',
     'gift.confirm': 'Hediyeyi gönder',
     'gift.sent': 'Hediyen {name} adlı oyuncuya gönderildi!',
     'gift.choose': 'Hediye etmek istediğin ürüne tıkla.',
@@ -123,6 +129,12 @@ export const AUTH: Bundle = {
     'chat.deleteMine': 'Mesajı iki taraftan da sil',
   },
   en: {
+    'gift.ownedTitle': '{name} already has this!',
+    'gift.ownedText': '{name} already owns {item}. Pick another item or another friend.',
+    'gift.waitingTitle': 'This gift is already on its way!',
+    'gift.waitingText': '{item} was already gifted to {name} and is waiting to be collected.',
+    'gift.notCharged': 'You were not charged',
+    'gift.pickOther': 'OK, pick another',
     // sign-in screen
     'auth.perk.online': 'Play live opponents',
     'auth.perk.leagues': 'Climb the leagues',
@@ -194,7 +206,7 @@ export const AUTH: Bundle = {
     'gift.send': 'Gift to a friend',
     'gift.title': 'Gift {item}',
     'gift.pick': 'Who do you want to send it to?',
-    'gift.note': '{name} gets the gift from their Announcements box. Left after paying: {n}',
+    'gift.note': 'The gift goes straight to the items of {name}, who gets a notification. Left after paying: {n}',
     'gift.confirm': 'Send gift',
     'gift.sent': 'Your gift was sent to {name}!',
     'gift.choose': 'Tap the item you want to gift.',

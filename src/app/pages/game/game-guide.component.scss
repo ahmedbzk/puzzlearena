@@ -270,7 +270,7 @@ kbd {
   }
 }
 
-@media (max-width: 900px) {
+@container app (max-width: 900px) {
   .layout { grid-template-columns: 1fr; }
   .cards.three, .compare { grid-template-columns: 1fr; }
   .tier-row { grid-template-columns: repeat(2, 1fr); }

@@ -14,7 +14,7 @@
     linear-gradient(135deg, #2b2476, #18184a 60%, #101536);
   h3 {
     margin: 0;
-    font-size: clamp(22px, 2.6vw, 30px);
+    font-size: clamp(22px, calc(var(--vw) * 2.6), 30px);
     font-weight: 900;
     color: #fff7d1;
     -webkit-text-stroke: 5px #2a1660;
@@ -103,13 +103,13 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-width: clamp(240px, 22vw, 320px);
+  min-width: clamp(240px, calc(var(--vw) * 22), 320px);
   padding: 12px 34px;
   border: 3px solid rgba(255, 255, 255, 0.5);
   border-bottom: 7px solid #2f7a12;
   border-radius: 999px;
   font: inherit;
-  font-size: clamp(20px, 3vh, 26px);
+  font-size: clamp(20px, calc(var(--vh) * 3), 26px);
   font-weight: 900;
   color: #fff;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
@@ -121,7 +121,7 @@
   &:disabled { filter: grayscale(0.85) brightness(0.8); cursor: not-allowed; }
 }
 @keyframes prIn { from { opacity: 0; transform: translateY(-4px); } }
-@media (max-width: 900px) { .pr-grid { grid-template-columns: 1fr; } }
+@container app (max-width: 900px) { .pr-grid { grid-template-columns: 1fr; } }
 
 // ============================================================ quick match: Normal / Dereceli + size
 
@@ -182,7 +182,7 @@
   small { margin-left: 4px; font-size: 12px; font-weight: 700; opacity: 0.8; }
   &.on { background: linear-gradient(180deg, #8be05a, #3f9e1f); border-color: #fff; }
 }
-@media (max-width: 700px) {
+@container app (max-width: 700px) {
   .qm-toggle { width: 100%; button { flex: 1; } }
 }
 :host { flex: 1; }
@@ -190,7 +190,60 @@
 .foot:has(.qm-bar) .join-wrap { flex: none; }
 .qm-bar { flex: 1; min-width: 0; justify-content: center; padding: 6px 12px; }
 .qm-toggle button { padding: 6px 12px 6px 8px; app-icon { font-size: 26px; } b { font-size: 15px; } }
-@media (max-width: 1100px) {
+@container app (max-width: 1100px) {
   .foot:has(.qm-bar) { flex-wrap: wrap; }
   .qm-bar { order: -1; flex-basis: 100%; }
 }
+
+/* ---------- Hızlı Maç: Normal / Dereceli choice screen ---------- */
+.qp-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(5, 8, 24, 0.72);
+  backdrop-filter: blur(4px);
+  animation: qp-fade 0.15s ease-out;
+}
+.qp-box {
+  position: relative;
+  width: min(620px, 100%);
+  padding: 26px 26px 28px;
+  border-radius: 26px;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-bottom-width: 6px;
+  background: linear-gradient(180deg, #232a63, #141a43);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  animation: qp-pop 0.2s cubic-bezier(0.2, 1.4, 0.4, 1);
+  h3 { margin: 0 0 18px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 26px; font-weight: 900; color: #fff; app-icon { font-size: 30px; } }
+}
+.qp-close { position: absolute; top: 12px; right: 12px; border: none; background: none; cursor: pointer; font-size: 30px; line-height: 0; padding: 4px; }
+.qp-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.qp-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 14px 18px;
+  border-radius: 22px;
+  border: 3px solid rgba(255, 255, 255, 0.18);
+  border-bottom-width: 7px;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s, filter 0.15s;
+  .qp-icon { font-size: 58px; line-height: 0; padding: 8px 0 6px; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45)); }
+  b { font-size: 24px; font-weight: 900; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
+  small { font-size: 13px; font-weight: 800; text-align: center; color: rgba(255, 255, 255, 0.85); }
+  &:hover:not(.locked) { transform: translateY(-4px) scale(1.02); }
+  &.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.25), 0 0 26px rgba(255, 255, 255, 0.25); }
+  &.locked { filter: grayscale(0.6) brightness(0.75); cursor: not-allowed; }
+}
+.qp-card.normal { background: linear-gradient(180deg, #4fd1ff, #2b8cf0 60%, #1d64c9); border-bottom-color: #123f86; }
+.qp-card.ranked { background: linear-gradient(180deg, #ffd34d, #f59e0b 60%, #d97706); border-bottom-color: #92400e; b, small { color: #3b1d00; text-shadow: none; } }
+.qp-bar { width: 80%; height: 8px; margin-top: 4px; border-radius: 99px; background: rgba(0, 0, 0, 0.3); overflow: hidden; i { display: block; height: 100%; background: #fff; border-radius: inherit; } }
+@keyframes qp-fade { from { opacity: 0; } }
+@keyframes qp-pop { from { transform: scale(0.85); opacity: 0; } }
+@container app (max-width: 560px) { .qp-cards { grid-template-columns: 1fr; } }

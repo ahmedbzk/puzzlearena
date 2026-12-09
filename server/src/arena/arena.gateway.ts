@@ -210,6 +210,12 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     if (u) this.arena.link(u.id, Number(b?.a), Number(b?.b));
   }
 
+  /** Memory: turn a card up; the ack carries its face (the deck stays on the server). */
+  @SubscribeMessage('play:flip')
+  flip(@ConnectedSocket() s: Socket, @MessageBody() b: { card?: number }) {
+    return this.run(s, (u) => this.arena.flip(u.id, Number(b?.card)));
+  }
+
   /** The player's own moves, relayed to anyone watching their board. */
   @SubscribeMessage('play:actions')
   async actions(@ConnectedSocket() s: Socket, @MessageBody() b: { items?: unknown }) {

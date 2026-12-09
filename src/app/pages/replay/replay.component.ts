@@ -11,6 +11,8 @@ import { IconsPipe } from '../../shared/icons.pipe';
 import { JigsawEngine } from '../../games/jigsaw/render/jigsaw-engine';
 import { OnlineSudokuComponent } from '../arena/online-sudoku.component';
 import { OnlineMemoryComponent } from '../arena/online-memory.component';
+import { localFaces } from '../../games/memory/memory-deck';
+import { GameIconComponent } from '../../shared/game-icon.component';
 
 const SPEEDS = [1, 2, 4, 8, 16];
 
@@ -18,7 +20,7 @@ const SPEEDS = [1, 2, 4, 8, 16];
 @Component({
   selector: 'app-replay',
   standalone: true,
-  imports: [FaceComponent, TranslatePipe, IconsPipe, OnlineSudokuComponent, OnlineMemoryComponent],
+  imports: [FaceComponent, TranslatePipe, IconsPipe, OnlineSudokuComponent, OnlineMemoryComponent, GameIconComponent],
   templateUrl: './replay.component.html',
   styleUrls: ['../play/play.component.scss', './replay.component.scss'],
 })
@@ -45,6 +47,15 @@ export class ReplayComponent implements OnInit, OnDestroy {
   readonly board = signal<{ game: string; seed: number; mode: number } | null>(null);
   readonly boardLinks = signal<[number, number][]>([]);
   private boardAll: [number, number, number][] = [];
+  /** Memory: the found pairs with their faces (the match is over, so its deck is known). */
+  readonly memoryPairs = computed(() => {
+    const b = this.board();
+    if (!b || b.game !== 'memory') return [];
+    const faces = localFaces(b.seed, b.mode);
+    return this.boardLinks()
+      .filter(([a, c]) => a !== c && faces[a] !== undefined && faces[a] === faces[c])
+      .map(([a, c]) => [a, c, faces[a]] as [number, number, number]);
+  });
   readonly progress = computed(() => this.connected() / Math.max(1, this.total()));
 
   private replay?: JigsawReplay;

@@ -118,16 +118,11 @@
           @if (savedResult(); as r) {
             @if (r.practice) {
               <span class="muted"><span class="itx" [innerHTML]="'play.practice' | t  | icons"></span></span>
-            } @else {
-              <span class="xp">+{{ r.xpGained }} XP</span>
-              <span class="coin">+{{ r.coinsGained }} <app-icon name="coin" /></span>
             }
             @if (r.personalBest) {
               <span class="pb"><span class="itx" [innerHTML]="'play.personalBest' | t  | icons"></span></span>
             }
-            @if (r.tierChanged; as t) {
-              <span class="tier-change" [style.--c]="tier(t.to).color"><app-icon [name]="tier(t.to).art" /> {{ tier(t.from).name }} → {{ tier(t.to).name }}</span>
-            }
+            <app-match-rewards [result]="r" [user]="r.user" [game]="r.gameType" />
           } @else if (saveError()) {
             <span class="err">{{ 'play.saveFailed' | t: { error: saveError() ?? '' } }}</span>
           } @else {

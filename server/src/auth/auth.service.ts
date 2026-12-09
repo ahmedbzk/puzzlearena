@@ -22,6 +22,7 @@ import { UsersService } from '../users/users.service';
 import { EmailDto, ForgotDto, LoginDto, PasswordDto, RegisterDto, ResetDto } from './auth.dto';
 import { SocialProfile, usernameBase } from './social';
 import { markActive } from '../users/activity';
+import { ipHash } from '../common/ip-hash';
 
 type CodePurpose = 'verify' | 'reset';
 
@@ -46,7 +47,7 @@ export class AuthService {
 
   // ------------------------------------------------------------ sign-up / sign-in
 
-  async register(dto: RegisterDto, lang = 'tr') {
+  async register(dto: RegisterDto, lang = 'tr', ip?: string) {
     if (!LIVE.flags.registration) throw new ForbiddenException('Yeni kayıtlar şu an kapalı.');
     // Names in ADMIN_USERNAMES are reserved: whoever registered one would be made admin at the next restart.
     if (reservedNames().includes(dto.username.trim().toLowerCase())) throw new BadRequestException('Bu kullanıcı adı alınamaz.');
@@ -57,14 +58,14 @@ export class AuthService {
       throw new ConflictException(existing.email === email ? 'Bu e-posta zaten kayıtlı.' : 'Bu kullanıcı adı alınmış.');
     }
     const passwordHash = await bcrypt.hash(dto.password, 10);
-    const user = await this.createUser({ username: dto.username, email, passwordHash, invite: dto.invite });
+    const user = await this.createUser({ username: dto.username, email, passwordHash, invite: dto.invite, ip });
     void markActive(this.prisma, user.id);
     // The confirmation code is sent right away; confirming is never required, only reminded.
     void this.sendCode(user.id, email, 'verify', lang).catch(() => undefined);
     return this.session(user);
   }
 
-  private async createUser(data: { username: string; email: string | null; passwordHash: string | null; invite?: string; googleId?: string; facebookId?: string; verified?: boolean }) {
+  private async createUser(data: { username: string; email: string | null; passwordHash: string | null; invite?: string; googleId?: string; facebookId?: string; verified?: boolean; ip?: string }) {
     try {
       return await this.insertUser(data);
     } catch (e) {
@@ -74,10 +75,13 @@ export class AuthService {
     }
   }
 
-  private async insertUser(data: { username: string; email: string | null; passwordHash: string | null; invite?: string; googleId?: string; facebookId?: string; verified?: boolean }) {
+  private async insertUser(data: { username: string; email: string | null; passwordHash: string | null; invite?: string; googleId?: string; facebookId?: string; verified?: boolean; ip?: string }) {
     const code = data.invite?.trim().toUpperCase();
-    const inviter = code ? await this.prisma.user.findUnique({ where: { inviteCode: code }, select: { id: true, bannedAt: true } }) : null;
+    const inviter = code ? await this.prisma.user.findUnique({ where: { inviteCode: code }, select: { id: true, bannedAt: true, signupIpHash: true, lastIpHash: true } }) : null;
     const referredById = inviter && !inviter.bannedAt ? inviter.id : null;
+    const ipKey = ipHash(data.ip);
+    // An invite from the same network is most likely the player's own second account: no gift.
+    const sameNetwork = !!ipKey && !!inviter && (inviter.signupIpHash === ipKey || inviter.lastIpHash === ipKey);
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
@@ -94,10 +98,12 @@ export class AuthService {
           frameItemId: STARTER_FRAME_ID,
           coins: 0,
           lastLoginAt: new Date(),
+          signupIpHash: ipKey,
+          lastIpHash: ipKey,
         },
       });
       await applyCoins(tx, created.id, LIVE.economy.signupCoins, 'signup', null, 'Hoş geldin hediyesi');
-      if (referredById && LIVE.economy.referral.inviteeCoins > 0) {
+      if (referredById && !sameNetwork && LIVE.economy.referral.inviteeCoins > 0) {
         await applyCoins(tx, created.id, LIVE.economy.referral.inviteeCoins, 'referral', referredById, 'Davet hediyesi');
       }
       return tx.user.findUniqueOrThrow({ where: { id: created.id } });
@@ -125,13 +131,13 @@ export class AuthService {
     this.failures.delete(accountKey);
     this.forgiveOne(ipKey);
     if (user.bannedAt) throw new ForbiddenException('Hesabın askıya alındı.');
-    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date(), lastIpHash: ipHash(ip) ?? undefined } });
     void markActive(this.prisma, user.id);
     return this.session(updated);
   }
 
   /** Google / Facebook: an existing link, else the same confirmed e-mail, else a new account. */
-  async socialLogin(p: SocialProfile, invite?: string) {
+  async socialLogin(p: SocialProfile, invite?: string, ip?: string) {
     const idField = p.provider === 'google' ? 'googleId' : 'facebookId';
     let user = await this.prisma.user.findFirst({ where: { [idField]: p.id } });
     if (!user && p.email && p.emailVerified) {
@@ -153,10 +159,11 @@ export class AuthService {
         invite,
         [idField]: p.id,
         verified: !!email,
+        ip,
       });
     }
     if (user.bannedAt) throw new ForbiddenException('Hesabın askıya alındı.');
-    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    const updated = await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date(), lastIpHash: ipHash(ip) ?? undefined } });
     void markActive(this.prisma, user.id);
     return this.session(updated);
   }
