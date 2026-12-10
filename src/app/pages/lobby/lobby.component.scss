@@ -166,6 +166,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* sit the hero a bit lower, away from the logo */
+  padding-top: calc(var(--vh) * 5);
 }
 .spot {
   position: absolute;
@@ -181,14 +183,57 @@
   filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.45));
   animation: bob 4s ease-in-out infinite;
 }
+/* The hero: breathes (soft squash & stretch), hops when tapped, a few twinkles around it. */
+.hero-tap {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.hero-tap.hop { animation: hero-hop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.hero-tap.hop2 { animation: hero-hop2 0.6s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.breathe { display: block; transform-origin: 50% 100%; animation: breathe-sq 3.2s ease-in-out infinite; }
+.heart {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  z-index: 3;
+  font-size: 26px;
+  pointer-events: none;
+  animation: heart-up var(--d) cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+.twinkle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: #fff7d1;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  filter: drop-shadow(0 0 6px #fde68a);
+  pointer-events: none;
+  animation: twk 2.8s ease-in-out infinite;
+}
+.t1 { top: 8%; left: 4%; }
+.t2 { top: 22%; right: 0; width: 14px; height: 14px; animation-delay: -1s; }
+.t3 { bottom: 18%; left: -4%; width: 8px; height: 8px; animation-delay: -1.9s; }
+/* A round podium the hero stands on (top face + side), not just a glow. */
 .pedestal {
   position: relative;
-  width: 260px;
-  height: 46px;
-  margin-top: -6px;
+  width: clamp(180px, calc(var(--vh) * 26), 270px);
+  height: clamp(34px, calc(var(--vh) * 5), 50px);
+  margin-top: -18px;
   border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(34, 211, 238, 0.55), rgba(124, 92, 255, 0.25) 55%, transparent 72%);
-  animation: pedestal 4s ease-in-out infinite;
+  background: linear-gradient(180deg, #6d5ae0, #3b2d9a);
+  box-shadow: 0 8px 0 #2a1f74, 0 18px 30px rgba(0, 0, 0, 0.45), 0 0 40px rgba(124, 92, 255, 0.35);
+}
+.pd-top {
+  position: absolute;
+  inset: 3px 8px 9px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 40%, rgba(103, 232, 249, 0.9), rgba(167, 139, 250, 0.75) 50%, #5b47d6 78%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25);
+  animation: pedestal 3.2s ease-in-out infinite;
 }
 .who {
   position: relative;
@@ -470,8 +515,24 @@
   }
   .play { min-width: clamp(200px, calc(var(--vw) * 18), 300px); padding-inline: 28px; }
 }
-@container app (max-width: 1400px) {
-  .reward { padding: 8px 12px; .r-text { display: none; } }
+/* Phones and small windows: the name goes under the picture instead of disappearing. */
+@container app (max-width: 1500px) {
+  .reward {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 88px;
+    padding: 6px 8px 7px;
+    .r-icon { width: 46px; height: 46px; font-size: 37px; }
+    .r-text { align-items: center; }
+    strong { font-size: 13px; -webkit-text-stroke-width: 4px; letter-spacing: 0.2px; }
+  }
+}
+/* Short screens (phones held sideways, laptops): Günün Oyunu beside OYNA, not on top of it. */
+@container app (max-height: 760px) {
+  .bottom .play-col { flex-direction: row; align-items: stretch; gap: 12px; }
+  .bottom .play-col .daily-game { align-self: stretch; max-width: 280px; }
+  .bottom .play-col .play { width: auto; min-width: clamp(190px, calc(var(--vw) * 17), 280px); }
 }
 
 /* Saturday tournament card: pulses while the tournament is live. */
@@ -510,4 +571,41 @@
 @keyframes dg-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
 
 /* Clan before level 5: faded, with the level it opens at. */
-.reward.clan.locked { filter: grayscale(0.55) brightness(0.8); opacity: 0.75; cursor: not-allowed; &:hover .r-icon { transform: none; } }
+.reward.clan.locked { filter: grayscale(0.55) brightness(0.8); opacity: 0.8; }
+.reward .r-icon app-clan-crest { --s: 100% !important; }
+.reward .r-icon { position: relative; }
+.reward .r-lock { position: absolute; right: -6px; bottom: -4px; font-size: 22px; line-height: 0; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
+
+.name-row { display: flex; align-items: center; justify-content: center; gap: 10px; max-width: 100%; }
+.name-row app-my-clan-tag.my-clan { flex: none; font-size: 15px; }
+
+@keyframes breathe-sq {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.03, 0.97); }
+}
+@keyframes hero-hop {
+  0% { transform: translateY(0) scale(1, 1); }
+  20% { transform: translateY(0) scale(1.08, 0.9); }
+  50% { transform: translateY(-30px) scale(0.95, 1.06); }
+  80% { transform: translateY(0) scale(1.05, 0.95); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+@keyframes hero-hop2 {
+  0% { transform: translateY(0) scale(1, 1); }
+  20% { transform: translateY(0) scale(1.08, 0.9); }
+  50% { transform: translateY(-30px) scale(0.95, 1.06) rotate(-4deg); }
+  80% { transform: translateY(0) scale(1.05, 0.95); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+@keyframes heart-up {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(0.4); }
+  15% { opacity: 1; transform: translate(calc(-50% + var(--x) * 0.3), -20px) scale(1.1) rotate(var(--r)); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--x)), -150px) scale(0.8) rotate(var(--r)); }
+}
+@keyframes twk {
+  0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1) rotate(45deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .breathe, .twinkle, .pd-top { animation: none !important; }
+}

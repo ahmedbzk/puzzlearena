@@ -1,8 +1,10 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseIntPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AdminGuard, AdminUser } from '../admin/admin.guard';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
-import { LocalText } from '../live/live-config';
+import { LIVE, LocalText, NoteRule } from '../live/live-config';
 import { PrismaService } from '../prisma/prisma.service';
+import { CLAN_UNLOCK_LEVEL } from '../clans/clan-rules';
+import { levelInfo } from '../users/progression';
 
 type Json = Record<string, unknown>;
 type AdminReq = { admin: AdminUser };
@@ -11,6 +13,31 @@ const DAY_MS = 86_400_000;
 const PAGE = 30;
 /** The bell shows this many at most (newest first). */
 const LIST_MAX = 40;
+
+/** The panel's rule for a kind; unknown kinds go 30 days after reading. */
+const ruleFor = (kind: string): NoteRule => LIVE.notifications.rules[kind] ?? { keep: 'days', days: 30 };
+
+/** Sent once, the first time a player at the clan level opens the app without a clan. */
+const CLAN_UNLOCK_NOTE = {
+  kind: 'clan_unlock',
+  route: '/?modal=clan',
+  title: {
+    tr: 'Klanlar açıldı! 🛡️',
+    en: 'Clans unlocked! 🛡️',
+    de: 'Clans freigeschaltet! 🛡️',
+    es: '¡Clanes desbloqueados! 🛡️',
+    it: 'Clan sbloccati! 🛡️',
+    ru: 'Кланы открыты! 🛡️',
+  },
+  body: {
+    tr: `${CLAN_UNLOCK_LEVEL}. seviyeye ulaştın. Artık bir klana katılabilir ya da kendi klanını kurabilirsin: klan sohbeti, haftalık sandık ve klan sıralaması seni bekliyor.`,
+    en: `You reached level ${CLAN_UNLOCK_LEVEL}. You can now join a clan or found your own: clan chat, the weekly chest and the clan ranking are waiting.`,
+    de: `Du hast Level ${CLAN_UNLOCK_LEVEL} erreicht. Jetzt kannst du einem Clan beitreten oder deinen eigenen gründen: Clan-Chat, Wochentruhe und Clan-Rangliste warten.`,
+    es: `Llegaste al nivel ${CLAN_UNLOCK_LEVEL}. Ya puedes unirte a un clan o fundar el tuyo: chat del clan, cofre semanal y clasificación de clanes.`,
+    it: `Hai raggiunto il livello ${CLAN_UNLOCK_LEVEL}. Ora puoi unirti a un clan o fondarne uno: chat del clan, forziere settimanale e classifica dei clan.`,
+    ru: `Ты достиг ${CLAN_UNLOCK_LEVEL} уровня. Теперь можно вступить в клан или основать свой: чат клана, недельный сундук и рейтинг кланов.`,
+  },
+};
 
 const parseText = (s: string): LocalText => {
   try {
@@ -60,9 +87,21 @@ export class NotificationsService {
     }
   }
 
+  /** A player who has reached the clan level (and has no clan yet) is told once that clans are open. */
+  private async syncUnlocks(userId: number): Promise<void> {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { xp: true, clanMember: { select: { clanId: true } } } });
+    if (!u || u.clanMember || levelInfo(u.xp).level < CLAN_UNLOCK_LEVEL || ruleFor(CLAN_UNLOCK_NOTE.kind).keep === 'off') return;
+    const sent = await this.prisma.notification.findFirst({ where: { userId, kind: CLAN_UNLOCK_NOTE.kind }, select: { id: true } });
+    if (sent) return;
+    await this.prisma.notification.create({
+      data: { userId, kind: CLAN_UNLOCK_NOTE.kind, title: JSON.stringify(CLAN_UNLOCK_NOTE.title), body: JSON.stringify(CLAN_UNLOCK_NOTE.body), route: CLAN_UNLOCK_NOTE.route },
+    });
+  }
+
   async list(userId: number) {
     await this.syncCampaigns();
-    const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { createdAt: true } });
+    await this.syncUnlocks(userId);
+    const me = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { createdAt: true, clanMember: { select: { clanId: true } } } });
     const now = new Date();
     const rows = await this.prisma.notification.findMany({
       where: {
@@ -76,7 +115,25 @@ export class NotificationsService {
       orderBy: { createdAt: 'desc' },
       take: LIST_MAX,
     });
-    const items = rows.map((n) => ({
+    // The panel's rules: a kind can be hidden, kept forever, kept until its condition is met,
+    // or dropped some days after it was read. The player's own rows are deleted for good.
+    const nowMs = now.getTime();
+    const drop: number[] = [];
+    const kept = rows.filter((n) => {
+      const rule = ruleFor(n.kind);
+      let gone = false;
+      if (rule.keep === 'off') gone = true;
+      else if (rule.keep === 'until') gone = n.kind === 'clan_unlock' && !!me.clanMember;
+      else if (rule.keep === 'days') {
+        const readAt = n.reads[0]?.readAt?.getTime();
+        gone = readAt !== undefined && nowMs - readAt > rule.days * DAY_MS;
+      }
+      // "Klanlar açıldı" stays as a hidden row: it marks the note as sent, so it is never sent again.
+      if (gone && n.userId === userId && rule.keep !== 'off' && n.kind !== CLAN_UNLOCK_NOTE.kind) drop.push(n.id);
+      return !gone;
+    });
+    if (drop.length) await this.prisma.notification.deleteMany({ where: { id: { in: drop }, userId } });
+    const items = kept.map((n) => ({
       id: n.id,
       kind: n.kind,
       title: parseText(n.title),
@@ -85,7 +142,7 @@ export class NotificationsService {
       createdAt: n.createdAt.getTime(),
       read: n.reads.length > 0,
     }));
-    return { items, unread: items.filter((i) => !i.read).length };
+    return { items, unread: items.filter((i) => !i.read).length, emailReminder: ruleFor('email').keep !== 'off' };
   }
 
   /** Opening the bell: everything listed counts as read. */

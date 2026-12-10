@@ -40,6 +40,7 @@
       <div class="qp-backdrop" (click)="askQuick.set(false)">
         <div class="qp-box" (click)="$event.stopPropagation()">
           <button class="qp-close" (click)="askQuick.set(false)" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
+          @if (quickStep() === 1) {
           <h3><app-icon name="energy" /> {{ 'hub.quickPick' | t }}</h3>
           <div class="qp-cards">
             <button class="qp-card normal" [class.on]="!ranked()" (click)="pickQuick(false)">
@@ -56,6 +57,27 @@
               }
             </button>
           </div>
+          } @else {
+          <!-- step 2: the size (pieces / cards / difficulty) -->
+          <span class="qp-mode" [class.ranked]="ranked()"><app-icon [name]="ranked() ? 'trophy' : 'flag-world'" /> {{ (ranked() ? 'hub.quickRanked' : 'hub.quickNormal') | t }}</span>
+          <h3>{{ sizeQuestion() }}</h3>
+          <div class="qp-sizes">
+            @for (s of quickSizes(); track s.pieces) {
+              <button class="qp-size" [class.on]="quickSize() === s.pieces" (click)="quickSize.set(s.pieces)">
+                @if (game() !== 'sudoku') {<b>{{ s.pieces }}</b>}
+                <span>{{ game() === 'jigsaw' ? ('hub.piecesWord' | t) : s.name }}</span>
+                <small>{{ s.hint }}</small>
+              </button>
+            }
+          </div>
+          @if (game() === 'jigsaw') {
+            <p class="qp-note"><app-icon name="jigsaw" /> {{ 'hub.quickPicNote' | t }}</p>
+          }
+          <div class="qp-foot">
+            <button class="qp-back" (click)="quickStep.set(1)"><app-icon name="arrow-left" /> {{ 'hub.quickBack' | t }}</button>
+            <button class="qp-go" (click)="findQuick()">{{ 'hub.findMatch' | t }}</button>
+          </div>
+          }
         </div>
       </div>
     }

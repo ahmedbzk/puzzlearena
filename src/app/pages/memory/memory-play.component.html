@@ -54,8 +54,8 @@
   }
 
   <!-- Card table -->
-  <div class="board" #board>
-    <div class="grid" [style.grid-template-columns]="'repeat(' + size().cols + ', ' + cardW() + 'px)'">
+  <div class="board" #board [class.solo]="daily" [class.attn]="phase() === 'countdown' && countdown() === 'HAZIR'">
+    <div class="grid" [style.grid-template-columns]="'repeat(' + cols() + ', ' + cardW() + 'px)'">
       @for (card of deck(); track card.index) {
         <button
           class="card"

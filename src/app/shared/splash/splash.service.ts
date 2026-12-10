@@ -10,7 +10,7 @@ export type SplashPhase = 'loading' | 'hello' | 'leaving' | 'off';
 
 /** Shortest time the loader stays up, so it never just flickers. */
 export const SPLASH_MIN_MS = 2800;
-export const HELLO_MS = 2600;
+export const HELLO_MS = 3000;
 export const LEAVE_MS = 1100;
 
 /**

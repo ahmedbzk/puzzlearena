@@ -49,6 +49,27 @@ export interface LanguageDef {
   rtl?: boolean;
 }
 
+/**
+ * How long a kind of bell notification stays:
+ *  days    – deleted this many days after the player read it (unread ones stay)
+ *  forever – never deleted
+ *  until   – stays until its condition is met (e-mail confirmed, joined a clan, campaign over)
+ *  off     – not shown at all
+ */
+export type NoteKeep = 'days' | 'forever' | 'until' | 'off';
+export interface NoteRule {
+  keep: NoteKeep;
+  days: number;
+}
+/** Which choices make sense for each kind (the panel offers only these). */
+export const NOTE_KEEP_CHOICES: Record<string, NoteKeep[]> = {
+  email: ['until', 'off'],
+  clan_unlock: ['until', 'days', 'forever', 'off'],
+  gift: ['days', 'forever'],
+  admin: ['days', 'forever'],
+  campaign: ['until', 'days'],
+};
+
 export const GAME_IDS_ALL = ['jigsaw', 'sudoku', 'memory'] as const;
 export const MODE_IDS_ALL = ['bots', 'quick', 'ranked', 'duel', 'royale', 'private', 'daily', 'rush', 'dailyChallenge'] as const;
 export const PLATFORMS = ['web', 'android', 'ios', 'steam'] as const;
@@ -110,6 +131,21 @@ function defaults() {
     },
     /** Icon name (src/assets/icons) or asset path → uploaded image URL that replaces it. */
     icons: {} as Record<string, string>,
+    /** Bell notifications: how long each kind stays (see NoteRule). */
+    notifications: {
+      rules: {
+        /** "Add / confirm your e-mail" reminder: until the address is confirmed. */
+        email: { keep: 'until', days: 0 },
+        /** "Clans unlocked": until the player is in a clan. */
+        clan_unlock: { keep: 'until', days: 14 },
+        /** A friend's gift. */
+        gift: { keep: 'days', days: 7 },
+        /** Sent from the panel (its own "last day" still applies). */
+        admin: { keep: 'days', days: 30 },
+        /** Running campaign: until it ends. */
+        campaign: { keep: 'until', days: 7 },
+      } as Record<string, NoteRule>,
+    },
     languages: {
       /** Languages added from the panel (texts come entirely from `translations`). */
       extra: [] as LanguageDef[],

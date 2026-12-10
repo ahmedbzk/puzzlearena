@@ -107,6 +107,9 @@ export const FRAME_FX_PREFIX = 'fx:';
       .fa-shine { animation: fa-glow-gold 2.4s ease-in-out infinite; }
       .fa-neon { animation: fa-neon 1.8s ease-in-out infinite; }
       .fa-glow { animation: fa-glow 2.6s ease-in-out infinite; }
+      .fa-spinslow { animation: fa-glow 3.2s ease-in-out infinite; }
+      .fa-spinslow img { animation: spin 26s linear infinite; }
+      .fa-spinslow::after { display: none; }
       @keyframes fa-sweep { 0%, 55% { background-position: 160% 0; } 85%, 100% { background-position: -60% 0; } }
       @keyframes fa-blaze {
         from { transform: scale(0.99); filter: brightness(1) drop-shadow(0 0 2px rgba(249, 115, 22, 0.4)); }

@@ -244,6 +244,67 @@
 .qp-card.normal { background: linear-gradient(180deg, #4fd1ff, #2b8cf0 60%, #1d64c9); border-bottom-color: #123f86; }
 .qp-card.ranked { background: linear-gradient(180deg, #ffd34d, #f59e0b 60%, #d97706); border-bottom-color: #92400e; b, small { color: #3b1d00; text-shadow: none; } }
 .qp-bar { width: 80%; height: 8px; margin-top: 4px; border-radius: 99px; background: rgba(0, 0, 0, 0.3); overflow: hidden; i { display: block; height: 100%; background: #fff; border-radius: inherit; } }
+.qp-mode {
+  display: flex;
+  width: fit-content;
+  margin: -6px auto 8px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 14px;
+  border-radius: 99px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(180deg, #4fd1ff, #1d64c9);
+  &.ranked { color: #3b1d00; background: linear-gradient(180deg, #ffd34d, #d97706); }
+}
+.qp-sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
+.qp-size {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 14px 8px 12px;
+  border-radius: 18px;
+  border: 3px solid rgba(255, 255, 255, 0.16);
+  border-bottom-width: 6px;
+  background: rgba(0, 0, 0, 0.28);
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.12s;
+  b { font-size: 30px; font-weight: 900; line-height: 1.1; }
+  span { font-size: 15px; font-weight: 900; }
+  small { font-size: 11px; font-weight: 700; opacity: 0.75; text-align: center; }
+  &:hover { transform: translateY(-3px); }
+  &.on { background: linear-gradient(180deg, #8be05a, #3f9e1f); border-color: #fff; border-bottom-color: #1f5c0c; }
+}
+.qp-note { margin: 14px 0 0; text-align: center; font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, 0.75); }
+.qp-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; }
+.qp-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 99px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-weight: 900;
+  cursor: pointer;
+}
+.qp-go {
+  padding: 14px 34px;
+  border-radius: 99px;
+  border: 3px solid #fff;
+  border-bottom-width: 6px;
+  border-bottom-color: #1f5c0c;
+  background: linear-gradient(180deg, #8be05a, #3f9e1f);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 900;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
 @keyframes qp-fade { from { opacity: 0; } }
 @keyframes qp-pop { from { transform: scale(0.85); opacity: 0; } }
 @container app (max-width: 560px) { .qp-cards { grid-template-columns: 1fr; } }

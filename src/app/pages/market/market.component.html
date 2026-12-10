@@ -4,24 +4,20 @@
     <span class="m-logo"><app-icon name="basket" /></span>
     <h1>{{ 'lobby.market' | t }}</h1>
   </div>
-  <span class="m-sub">{{ 'market.subtitle' | t }}</span>
+  <nav class="cats">
+    @for (c of cats; track c.id) {
+      <button class="cat" [class.on]="tab() === c.id" [style.--c]="c.color" (click)="tab.set(c.id)">
+        <span class="cat-ico"><app-icon [name]="c.icon" /></span>
+        <span class="cat-label">{{ c.label | t }}</span>
+      </button>
+      @if (c.id === 'emote') {
+        <span class="cat-sep"></span>
+      }
+    }
+  </nav>
 </header>
 
-<p class="cats-hint"><span class="itx" [innerHTML]="'market.catsHint' | t  | icons"></span></p>
-<nav class="cats">
-  @for (c of cats; track c.id) {
-    <button class="cat" [class.on]="tab() === c.id" [style.--c]="c.color" (click)="tab.set(c.id)">
-      <span class="cat-ico"><app-icon [name]="c.icon" /></span>
-      <span class="cat-label">{{ c.label | t }}</span>
-      @if (c.id !== 'gems' && c.id !== 'coins') {
-        <span class="cat-count">{{ count(c.id) }}</span>
-      }
-    </button>
-    @if (c.id === 'emote') {
-      <span class="cat-sep"></span>
-    }
-  }
-</nav>
+@if (tab() === 'gems' || tab() === 'coins') {
 <div class="content scroll">
   @if (tab() === 'gems') {
     @if (coinStore(); as store) {
@@ -136,116 +132,177 @@
         </ul>
       }
     }
-  } @else if (loadError()) {
-    <p class="empty-note">{{ loadError() }}</p>
-  } @else if (items() === null) {
-    <p class="empty-note">{{ 'market.loading' | t }}</p>
-  } @else {
-    <!-- One simple toolbar: what to show, and the order -->
-    <div class="toolbar">
-      <div class="seg">
-        <button [class.on]="show() === 'all'" (click)="show.set('all')">{{ 'market.show.all' | t }} <small>{{ tabItems().length }}</small></button>
-        <button [class.on]="show() === 'buy'" (click)="show.set('buy')"><span class="itx" [innerHTML]="'market.show.buy' | t  | icons"></span></button>
-        <button [class.on]="show() === 'owned'" (click)="show.set('owned')">{{ 'market.show.owned' | t }} <small>{{ count(tab(), true) }}</small></button>
-      </div>
-      <label class="sort">
-        <span>{{ 'market.sortBy' | t }}</span>
-        <select [value]="sort()" (change)="sort.set($any($event.target).value)">
-          @for (o of sorts; track o.id) {
-            <option [value]="o.id">{{ o.label | t }}</option>
-          }
-        </select>
-      </label>
-    </div>
-
-    @if (!visible().length) {
-      <p class="empty-note"><span class="itx" [innerHTML]="(show() === 'owned' ? 'market.emptyOwned' : 'market.allOwned') | t  | icons"></span></p>
-    }
-
-    @for (g of groups(); track g.rarity) {
-      @if (g.rarity; as r) {
-        <h3 class="group-title" [style.--r]="rarity[r].color">
-          <span class="g-ico">@if (rarityIcon[r]) {<app-icon [name]="rarityIcon[r]" />}</span> {{ rarity[r].label }} <small>{{ g.items.length }}</small>
-          @if (r === 'legendary') {
-            <em class="g-note"><span class="itx" [innerHTML]="'market.gemsOnly' | t  | icons"></span></em>
-          }
-        </h3>
-      }
-      <div class="grid">
-        @for (item of g.items; track item.id; let i = $index) {
-          <article
-            class="card"
-            [attr.data-rarity]="item.rarity"
-            [class.owned]="item.owned"
-            [class.equipped]="item.equipped"
-            [style.--r]="rarity[item.rarity].color"
-            [style.animation-delay.ms]="i * 30"
-            (click)="detail.set(item)"
-          >
-            <div class="stage-box" [class.table]="item.type === 'table'" [style.background]="item.type === 'table' ? tableCss(item.value) : null">
-              @switch (item.type) {
-                @case ('avatar') {
-                  <app-avatar [emoji]="item.value" [frame]="auth.user()?.frame?.value" [size]="78" />
-                }
-                @case ('frame') {
-                  <app-avatar [emoji]="auth.user()?.avatar" [frame]="item.value" [size]="78" />
-                }
-                @case ('table') {
-                  <app-table-bg [value]="item.value" />
-                }
-                @case ('emote') {
-                  <span class="emote-big"><app-face [value]="item.value" /></span>
-                }
-              }
-              @if (sort() !== 'rarity') {
-                <span class="tag-rarity">{{ rarity[item.rarity].label }}</span>
-              }
-              @if (item.premium) {
-                <span class="tag-premium"><span class="itx" [innerHTML]="'market.premium' | t  | icons"></span></span>
-              } @else if (isAnimated(item) && item.type !== 'avatar') {
-                <span class="tag-anim"><span class="itx" [innerHTML]="'market.animated' | t  | icons"></span></span>
-              }
-              @if (item.equipped) {
-                <span class="tag-on">{{ 'market.inUse' | t }}</span>
-              }
-              @if (item.salePct && !item.owned) {
-                <span class="tag-sale">{{ 'live.sale' | t: { n: item.salePct } }}</span>
-              }
-            </div>
-
-            <div class="card-body">
-              <strong class="name">{{ itemName(item) }}</strong>
-              <div class="buy-row" (click)="$event.stopPropagation()">
-                @if (item.type === 'emote' && item.owned) {
-                  <span class="have">{{ 'market.owned' | t }}</span>
-                } @else if (item.equipped) {
-                  @if (item.type !== 'avatar') {
-                    <button class="btn ghost" (click)="unequip(item)" [disabled]="busy() === item.id">{{ 'market.unequip' | t }}</button>
-                  } @else {
-                    <span class="have">{{ 'market.inUse' | t }}</span>
-                  }
-                } @else if (item.owned) {
-                  <button class="btn equip" (click)="equip(item)" [disabled]="busy() === item.id">{{ 'market.use' | t }}</button>
-                } @else {
-                  @if (item.price > 0) {
-                    <button class="btn gold" [class.short]="!canAfford(item)" (click)="buy(item)" [disabled]="busy() === item.id" [title]="(canAfford(item) ? 'market.buyGold' : 'market.notEnough') | t">
-                      <app-icon name="coin" /> {{ item.price }}
-                    </button>
-                  }
-                  @if (item.gemPrice !== null) {
-                    <button class="btn gem" [class.short]="!canAffordGems(item.gemPrice)" (click)="buy(item, 'gems')" [disabled]="busy() === item.id" [title]="(canAffordGems(item.gemPrice) ? 'market.buyGems' : 'market.notEnoughGems') | t">
-                      <app-icon name="gem" /> {{ item.gemPrice }}
-                    </button>
-                  }
-                }
-              </div>
-            </div>
-          </article>
-        }
-      </div>
-    }
   }
 </div>
+} @else if (loadError()) {
+  <p class="empty-note">{{ loadError() }}</p>
+} @else if (items() === null) {
+  <p class="empty-note">{{ 'market.loading' | t }}</p>
+} @else {
+  <!-- Fitting room: the character in the middle wears what is picked below. -->
+  <div class="ward">
+    <section class="stage" [style.background]="tableCss(look().table)">
+      @if (look().table) {
+        <app-table-bg [value]="look().table" />
+      }
+      <div class="spot"></div>
+      <div class="hero">
+        <app-avatar [emoji]="look().avatar" [frame]="look().frame" [size]="176" />
+        @if (look().emote; as e) {
+          <span class="bubble"><app-face [value]="e" /></span>
+        }
+      </div>
+      <span class="plate">{{ auth.user()?.username }}</span>
+      @if (picked().length) {
+        <button class="reset" (click)="resetLook()"><app-icon name="arrow-left" /> {{ 'market.try.reset' | t }}</button>
+      }
+    </section>
+
+    <aside class="kabin">
+      <h3><app-icon name="chest" /> {{ 'market.try.title' | t }}</h3>
+      <ul class="slots">
+        @for (s of slots; track s.type) {
+          <li [class.active]="tab() === s.type" [class.filled]="!!preview()[s.type]" (click)="tab.set(s.type)">
+            <span class="s-ico"><app-icon [name]="s.icon" /></span>
+            <span class="s-txt">
+              <small>{{ typeName(s.type) }}</small>
+              @if (preview()[s.type]; as item) {<b>{{ itemName(item) }}</b>} @else {<b class="muted">{{ (s.type === 'emote' ? 'market.try.none' : 'market.try.current') | t }}</b>}
+            </span>
+            @if (preview()[s.type]; as item) {
+              @if (item.equipped) {
+                <span class="chip use">{{ 'market.inUse' | t }}</span>
+              } @else if (item.owned) {
+                <span class="chip own">{{ 'market.owned' | t }}</span>
+              } @else {
+                <button class="chip pay" [class.gem]="currencyOf(item) === 'gems'" [class.both]="item.price > 0 && item.gemPrice !== null" (click)="$event.stopPropagation(); flipCurrency(item)" [title]="item.price > 0 && item.gemPrice !== null ? ('market.try.flip' | t) : ''">
+                  <app-icon [name]="currencyOf(item) === 'gems' ? 'gem' : 'coin'" /> {{ priceOf(item) }}
+                </button>
+              }
+              @if (item.price > 0 || item.gemPrice !== null) {
+                <button class="s-gift" (click)="$event.stopPropagation(); startGift(item)" [title]="'gift.send' | t"><app-icon name="gift" /></button>
+              }
+              <button class="s-x" (click)="$event.stopPropagation(); unpick(s.type)" aria-label="✕">✕</button>
+            }
+          </li>
+        }
+      </ul>
+      @if (!picked().length) {
+        <p class="k-hint">{{ 'market.try.hint' | t }}</p>
+      }
+      @if (cart().length) {
+        <div class="total">
+          <span>{{ 'market.try.total' | t }}</span>
+          @if (cartCost().coins) {
+            <b [class.short]="cartCost().coins > (auth.user()?.coins ?? 0)"><app-icon name="coin" /> {{ cartCost().coins }}</b>
+          }
+          @if (cartCost().gems) {
+            <b class="gem" [class.short]="cartCost().gems > (auth.user()?.gems ?? 0)"><app-icon name="gem" /> {{ cartCost().gems }}</b>
+          }
+        </div>
+      }
+      <div class="k-actions">
+        @if (toEquip().length) {
+          <button class="k-btn equip" (click)="equipPicked()" [disabled]="busy() !== null">{{ 'market.try.equip' | t: { n: toEquip().length } }}</button>
+        }
+        <button class="k-btn buy" (click)="buyCart()" [disabled]="!cart().length || busy() !== null">{{ 'market.try.buy' | t: { n: cart().length } }}</button>
+      </div>
+    </aside>
+
+    <section class="rail">
+      <div class="rail-top">
+        <div class="seg">
+          <button [class.on]="show() === 'all'" (click)="show.set('all')">{{ 'market.show.all' | t }} <small>{{ tabItems().length }}</small></button>
+          <button [class.on]="show() === 'buy'" (click)="show.set('buy')">{{ 'market.try.forSale' | t }} <small>{{ tabItems().length - count(tab(), true) }}</small></button>
+          <button [class.on]="show() === 'owned'" (click)="show.set('owned')">{{ 'market.show.owned' | t }} <small>{{ count(tab(), true) }}</small></button>
+        </div>
+        <span class="drag-hint">{{ 'market.try.drag' | t }}</span>
+        <div class="sort-dd" (click)="$event.stopPropagation()">
+          <button class="sort" [class.open]="sortOpen()" (click)="sortOpen.set(!sortOpen())" [title]="'market.sortBy' | t" aria-haspopup="listbox" [attr.aria-expanded]="sortOpen()">
+            <span>{{ sortLabel() | t }}</span>
+            <i class="chev"></i>
+          </button>
+          @if (sortOpen()) {
+            <ul class="sort-menu" role="listbox">
+              @for (o of sorts; track o.id) {
+                <li>
+                  <button role="option" [class.on]="sort() === o.id" [attr.aria-selected]="sort() === o.id" (click)="sort.set(o.id); sortOpen.set(false)">
+                    {{ o.label | t }}
+                    @if (sort() === o.id) {
+                      <b>✓</b>
+                    }
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      </div>
+      <div class="rail-row">
+        <button class="arrow" (click)="slide(track, -1)" aria-label="‹"><app-icon name="arrow-left" /></button>
+        <div
+          #track
+          class="track"
+          (pointerdown)="dragStart($event, track)"
+          (pointermove)="dragMove($event, track)"
+          (pointerup)="dragEnd($event, track)"
+          (pointercancel)="dragEnd($event, track)"
+          (wheel)="wheel($event, track)"
+        >
+          @for (item of visible(); track item.id; let i = $index) {
+            <button
+              class="sl"
+              [class.sel]="preview()[item.type]?.id === item.id"
+              [class.owned]="item.owned"
+              [style.--r]="rarity[item.rarity].color"
+              [style.animation-delay.ms]="i < 12 ? i * 25 : 0"
+              (click)="onCard(item)"
+            >
+              <span class="sl-pic" [class.table]="item.type === 'table'" [style.background]="item.type === 'table' ? tableCss(item.value) : null">
+                @switch (item.type) {
+                  @case ('avatar') {
+                    <app-avatar [emoji]="item.value" [size]="66" />
+                  }
+                  @case ('frame') {
+                    <app-avatar [emoji]="look().avatar" [frame]="item.value" [size]="66" />
+                  }
+                  @case ('table') {
+                    <app-table-bg [value]="item.value" />
+                  }
+                  @case ('emote') {
+                    <span class="sl-emote"><app-face [value]="item.value" /></span>
+                  }
+                }
+              </span>
+              <span class="sl-rar">{{ rarity[item.rarity].label }}</span>
+              @if (item.salePct && !item.owned) {
+                <span class="sl-sale">{{ 'live.sale' | t: { n: item.salePct } }}</span>
+              }
+              <b class="sl-name">{{ itemName(item) }}</b>
+              @if (item.equipped) {
+                <span class="sl-tag use">{{ 'market.inUse' | t }}</span>
+              } @else if (item.owned) {
+                <span class="sl-tag own">✓ {{ 'market.owned' | t }}</span>
+              } @else {
+                <span class="sl-price">
+                  @if (item.price > 0) {
+                    <span [class.short]="!canAfford(item)"><app-icon name="coin" /> {{ item.price }}</span>
+                  }
+                  @if (item.gemPrice !== null) {
+                    <span class="gem" [class.short]="!canAffordGems(item.gemPrice)"><app-icon name="gem" /> {{ item.gemPrice }}</span>
+                  }
+                </span>
+              }
+              <span class="sl-info" (click)="$event.stopPropagation(); detail.set(item)" [title]="'market.try.info' | t">i</span>
+            </button>
+          } @empty {
+            <p class="empty-note"><span class="itx" [innerHTML]="(show() === 'owned' ? 'market.emptyOwned' : 'market.allOwned') | t  | icons"></span></p>
+          }
+        </div>
+        <button class="arrow" (click)="slide(track, 1)" aria-label="›"><app-icon name="arrow-right" /></button>
+      </div>
+    </section>
+  </div>
+}
 
 <!-- Big preview of one item -->
 @if (detail(); as item) {
@@ -303,29 +360,29 @@
 }
 </div>
 
-@if (purchased(); as item) {
+@if (purchased(); as list) {
   <div class="modal-backdrop" (click)="purchased.set(null)">
-    <div class="modal bought" [style.--r]="rarity[item.rarity].color" (click)="$event.stopPropagation()">
+    <div class="modal bought" [style.--r]="rarity[list[0].rarity].color" (click)="$event.stopPropagation()">
       <div class="b-rays"></div>
-      <div class="b-stage" [style.background]="item.type === 'table' ? tableCss(item.value) : null">
-        @switch (item.type) {
-          @case ('avatar') {
-            <app-avatar [emoji]="item.value" [frame]="auth.user()?.frame?.value" [size]="110" />
-          }
-          @case ('frame') {
-            <app-avatar [emoji]="auth.user()?.avatar" [frame]="item.value" [size]="110" />
-          }
-          @case ('table') {
-            <app-table-bg [value]="item.value" />
-          }
-          @case ('emote') {
-            <span class="emote-big huge"><app-face [value]="item.value" /></span>
-          }
+      <div class="b-stage" [style.background]="tableCss(look().table)">
+        @if (look().table) {
+          <app-table-bg [value]="look().table" />
         }
+        <span class="b-hero">
+          <app-avatar [emoji]="look().avatar" [frame]="look().frame" [size]="110" />
+          @if (look().emote; as e) {
+            <span class="bubble small"><app-face [value]="e" /></span>
+          }
+        </span>
       </div>
       <h3><app-icon name="art/emotes/party" /> {{ 'market.purchasedTitle' | t }}</h3>
-      <p><strong>{{ itemName(item) }}</strong> {{ 'market.purchasedText' | t }}</p>
-      @if (item.type === 'emote') {
+      @if (list.length === 1) {
+        <p><strong>{{ itemName(list[0]) }}</strong> {{ 'market.purchasedText' | t }}</p>
+      } @else {
+        <p>{{ 'market.try.boughtN' | t: { n: list.length } }}</p>
+        <p class="m-note">{{ boughtNames(list) }}</p>
+      }
+      @if (!wearable(list).length) {
         <p class="m-note">{{ 'market.purchasedEmote' | t }}</p>
         <div class="m-actions">
           <button class="buy" (click)="purchased.set(null)">{{ 'market.great' | t }}</button>
@@ -336,6 +393,39 @@
           <button class="buy use" (click)="usePurchased()">{{ 'market.useNow' | t }}</button>
         </div>
       }
+    </div>
+  </div>
+}
+
+@if (confirmCart()) {
+  <div class="modal-backdrop" (click)="confirmCart.set(false)">
+    <div class="modal cart" (click)="$event.stopPropagation()">
+      <span class="m-icon"><app-icon name="basket" /></span>
+      <h3>{{ 'market.try.cartTitle' | t }}</h3>
+      <ul class="c-list">
+        @for (i of cart(); track i.id) {
+          <li>
+            <span class="c-type">{{ typeName(i.type) }}</span>
+            <b>{{ itemName(i) }}</b>
+            <span class="c-price" [class.gem]="currencyOf(i) === 'gems'"><app-icon [name]="currencyOf(i) === 'gems' ? 'gem' : 'coin'" /> {{ priceOf(i) }}</span>
+          </li>
+        }
+      </ul>
+      <p class="c-left">
+        {{ 'market.try.left' | t }}
+        @if (cartCost().coins) {
+          <b><app-icon name="coin" /> {{ (auth.user()?.coins ?? 0) - cartCost().coins }}</b>
+        }
+        @if (cartCost().gems) {
+          <b class="gem"><app-icon name="gem" /> {{ (auth.user()?.gems ?? 0) - cartCost().gems }}</b>
+        }
+      </p>
+      <div class="m-actions">
+        <button class="ghost" (click)="confirmCart.set(false)">{{ 'market.cancel' | t }}</button>
+        <button class="buy" (click)="payCart()" [disabled]="busy() !== null">
+          {{ (busy() ? 'market.processing' : 'market.buy') | t }}
+        </button>
+      </div>
     </div>
   </div>
 }

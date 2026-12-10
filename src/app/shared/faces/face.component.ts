@@ -47,6 +47,15 @@ const ART_CSS = `
 .pa-art.a-pop { transform-origin: 20% 90%; animation: pa-pop 1.2s ease-in-out infinite; }
 .pa-art.a-beat { transform-origin: 50% 50%; animation: pa-beat 1.1s ease-in-out infinite; }
 .pa-art.a-rocket { transform-origin: 50% 50%; animation: pa-rocket 0.9s ease-in-out infinite alternate; }
+/* Portrait collection: legendary ones glow, fiery ones flicker, cosmic/neon ones shimmer, cute ones hop. */
+.pa-art.a-glow { transform-origin: 50% 60%; animation: pa-breathe 3s ease-in-out infinite, pa-glow 2.4s ease-in-out infinite; }
+.pa-art.a-flame { transform-origin: 50% 90%; animation: pa-flame 1.6s ease-in-out infinite, pa-fireglow 0.9s ease-in-out infinite alternate; }
+.pa-art.a-cosmic { animation: pa-float 3.4s ease-in-out infinite, pa-cosmic 3s ease-in-out infinite; }
+.pa-art.a-neon { animation: pa-breathe 2.6s ease-in-out infinite, pa-neon 2.2s steps(1, end) infinite; }
+.pa-art.a-wobble { transform-origin: 50% 100%; animation: pa-wobble 1.8s ease-in-out infinite; }
+.pa-art.a-hop { transform-origin: 50% 100%; animation: pa-hop 2.4s ease-in-out infinite; }
+.pa-art.a-sway { transform-origin: 50% 100%; animation: pa-sway 3.2s ease-in-out infinite; }
+.pa-art.a-dizzy { animation: pa-dizzy 2.2s ease-in-out infinite; }
 
 @keyframes pa-breathe { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.045) rotate(-2deg); } }
 @keyframes pa-float { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-7%) rotate(3deg); } }
@@ -61,6 +70,15 @@ const ART_CSS = `
 @keyframes pa-pop { 0%, 100% { transform: scale(0.94) rotate(-4deg); } 40% { transform: scale(1.1) rotate(6deg); } 60% { transform: scale(1.02) rotate(2deg); } }
 @keyframes pa-beat { 0%, 45%, 100% { transform: scale(1); } 15% { transform: scale(1.16); } 28% { transform: scale(0.96); } 36% { transform: scale(1.08); } }
 @keyframes pa-rocket { from { transform: translate(-3%, 4%) rotate(-2deg); } to { transform: translate(4%, -6%) rotate(2deg); } }
+@keyframes pa-glow { 0%, 100% { filter: drop-shadow(0 0 0.04em rgba(253, 224, 71, 0.35)); } 50% { filter: drop-shadow(0 0 0.14em rgba(253, 224, 71, 0.95)) brightness(1.08); } }
+@keyframes pa-flame { 0%, 100% { transform: scale(1, 1) rotate(-1deg); } 30% { transform: scale(1.03, 1.05) rotate(1.5deg); } 60% { transform: scale(0.98, 1.01) rotate(-0.5deg); } }
+@keyframes pa-fireglow { from { filter: drop-shadow(0 0 0.05em rgba(251, 146, 60, 0.5)) brightness(1); } to { filter: drop-shadow(0 0 0.16em rgba(249, 115, 22, 0.95)) brightness(1.12); } }
+@keyframes pa-cosmic { 0%, 100% { filter: drop-shadow(0 0 0.05em rgba(167, 139, 250, 0.5)) hue-rotate(0deg); } 50% { filter: drop-shadow(0 0 0.15em rgba(192, 132, 252, 0.95)) hue-rotate(18deg) brightness(1.1); } }
+@keyframes pa-neon { 0%, 100% { filter: drop-shadow(0 0 0.08em rgba(34, 211, 238, 0.8)) brightness(1.05); } 46% { filter: drop-shadow(0 0 0.03em rgba(34, 211, 238, 0.3)) brightness(0.92); } 50% { filter: drop-shadow(0 0 0.14em rgba(34, 211, 238, 1)) brightness(1.15); } }
+@keyframes pa-wobble { 0%, 100% { transform: scale(1, 1); } 20% { transform: scale(1.07, 0.93); } 40% { transform: scale(0.95, 1.06); } 60% { transform: scale(1.03, 0.97); } 80% { transform: scale(0.99, 1.01); } }
+@keyframes pa-hop { 0%, 55%, 100% { transform: translateY(0) scale(1, 1); } 62% { transform: translateY(0) scale(1.06, 0.94); } 74% { transform: translateY(-10%) scale(0.97, 1.04); } 86% { transform: translateY(0) scale(1.04, 0.96); } 93% { transform: translateY(-3%) scale(1); } }
+@keyframes pa-dizzy { 0%, 100% { transform: rotate(0) translate(0, 0); } 25% { transform: rotate(-9deg) translate(-3%, 1%); } 50% { transform: rotate(0) translate(0, -2%); } 75% { transform: rotate(9deg) translate(3%, 1%); } }
+@keyframes pa-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
 @media (prefers-reduced-motion: reduce) { .pa-art, .pa-art::after { animation: none !important; } }
 `;
 

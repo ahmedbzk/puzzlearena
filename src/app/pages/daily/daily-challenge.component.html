@@ -85,7 +85,7 @@
 
       <!-- ============================================================ leaderboard -->
       <section class="board">
-        <h3 class="sec-title"><span class="itx" [innerHTML]="'dailyGame.board' | t  | icons"></span> <small>{{ 'dailyGame.finishers' | t: { n: s.total } }}</small></h3>
+        <h3 class="sec-title"><span class="itx" [innerHTML]="'dailyGame.board' | t  | icons"></span></h3>
         @if (s.rows.length) {
           <ol class="rows">
             @for (r of s.rows; track r.userId) {

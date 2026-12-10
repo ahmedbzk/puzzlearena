@@ -92,19 +92,31 @@ export class ModePickerComponent {
 
   readonly sizeLabel = computed(() => translate(this.game() === 'sudoku' ? 'hub.difficulty' : this.game() === 'memory' ? 'hub.deck' : 'arena.pieceCount'));
 
-  /** Hızlı Maç clicked: a choice screen asks Normal or Dereceli first. */
+  /** Hızlı Maç clicked: a choice screen asks Normal or Dereceli, then the size, then finds a match. */
   readonly askQuick = signal(false);
+  readonly quickStep = signal<1 | 2>(1);
+  /** Step 2 question: pieces, cards or difficulty. */
+  readonly sizeQuestion = computed(() => translate('hub.quickSizeQ.' + this.game()));
 
   selectPlayMode(mode: PlayMode): void {
     this.playMode.set(mode);
-    if (mode === 'quick') this.askQuick.set(true);
+    if (mode === 'quick') {
+      this.quickStep.set(1);
+      this.askQuick.set(true);
+    }
   }
 
   /** From the choice screen. A locked Dereceli stays closed (the card says why). */
   pickQuick(ranked: boolean): void {
     if (ranked && this.rankedLocked()) return;
     this.setRanked(ranked);
+    this.quickStep.set(2);
+  }
+
+  /** Step 2: the size is picked, straight into matchmaking. */
+  findQuick(): void {
     this.askQuick.set(false);
+    void this.quickMatch();
   }
 
   setRanked(on: boolean): void {

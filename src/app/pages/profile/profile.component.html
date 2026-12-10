@@ -10,6 +10,7 @@
 
       <div class="who">
         <h1>{{ u.username }}</h1>
+        <app-my-clan-tag class="my-clan" [size]="36" [full]="true" />
         <p class="since">{{ 'profile.since' | t: { date: dateTime(u.createdAt) } }}</p>
         <app-level-bar
           class="level"

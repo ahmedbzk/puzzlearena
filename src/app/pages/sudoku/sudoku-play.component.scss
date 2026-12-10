@@ -117,3 +117,13 @@
   .pad-grid { grid-template-columns: repeat(9, 1fr); }
   .pad-key { height: 48px; b { font-size: 20px; } }
 }
+
+/* "Get ready": the board shakes to pull the eye to it. */
+.sd-area.attn { animation: attn-shake 0.5s ease-in-out 3; }
+@keyframes attn-shake {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  20% { translate: -8px 0; rotate: -0.6deg; }
+  40% { translate: 7px 0; rotate: 0.5deg; }
+  60% { translate: -5px 0; rotate: -0.3deg; }
+  80% { translate: 3px 0; rotate: 0.2deg; }
+}

@@ -1,9 +1,9 @@
 import { mediaUrl } from '../../core/live/live.service';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { FaceComponent } from '../../shared/faces/face.component';
 import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
 import { ActivatedRoute } from '@angular/router';
-import { Observable } from 'rxjs';
+import { Observable, concatMap, from, last, tap } from 'rxjs';
 import {
   ApiService,
   CoinPackage,
@@ -25,8 +25,11 @@ import { FriendsService } from '../../core/services/friends.service';
 import { faceArt, frameArt } from '../../shared/faces/art';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
+import { viewScale } from '../../core/viewport';
 
 type SortMode = 'rarity' | 'cheap' | 'expensive' | 'name';
+type WearType = 'avatar' | 'frame' | 'table' | 'emote';
+type Currency = 'coins' | 'gems';
 
 @Component({
   selector: 'app-market',
@@ -77,6 +80,16 @@ export class MarketComponent implements OnInit {
   readonly cat = computed(() => this.cats.find((c) => c.id === this.tab()) ?? this.cats[0]);
   readonly show = signal<'all' | 'buy' | 'owned'>('all');
   readonly sort = signal<SortMode>('rarity');
+  /** The sort drop-down list is open. */
+  readonly sortOpen = signal(false);
+  readonly sortLabel = computed(() => this.sorts.find((o) => o.id === this.sort())?.label ?? 'market.sortBy');
+
+  /** A tap anywhere else (or Esc) closes the sort list. */
+  @HostListener('document:click')
+  @HostListener('document:keydown.escape')
+  closeSort(): void {
+    this.sortOpen.set(false);
+  }
   /** label = i18n key. */
   readonly sorts: { id: SortMode; label: string }[] = [
     { id: 'rarity', label: 'market.sort.rarity' },
@@ -86,8 +99,192 @@ export class MarketComponent implements OnInit {
   ];
   /** Item opened in the big preview. */
   readonly detail = signal<ShopItem | null>(null);
-  /** Just bought: the "it's yours, use it now?" pop-up. */
-  readonly purchased = signal<ShopItem | null>(null);
+  /** Just bought (one item or the whole fitting room): the "it's yours, use it now?" pop-up. */
+  readonly purchased = signal<ShopItem[] | null>(null);
+
+  // ---- fitting room: the character in the middle wears what is picked in the slider
+  readonly slots: { type: WearType; icon: string }[] = [
+    { type: 'avatar', icon: 'art/avatars/cosmocat' },
+    { type: 'frame', icon: 'art/frames/gold' },
+    { type: 'table', icon: 'jigsaw' },
+    { type: 'emote', icon: 'art/emotes/laugh' },
+  ];
+  /** Picked per type; null = what the player uses now (emote: none). */
+  readonly preview = signal<Record<WearType, ShopItem | null>>({ avatar: null, frame: null, table: null, emote: null });
+  /** Chosen currency per item id (items sold for both gold and gems). */
+  private readonly payWith = signal<Record<string, Currency>>({});
+  readonly confirmCart = signal(false);
+
+  readonly picked = computed(() => Object.values(this.preview()).filter((i): i is ShopItem => !!i));
+  /** The look on the stage: picked items over the equipped ones. */
+  readonly look = computed(() => {
+    const p = this.preview();
+    const u = this.auth.user();
+    return {
+      avatar: p.avatar?.value ?? u?.avatar ?? '😎',
+      frame: p.frame ? p.frame.value : (u?.frame?.value ?? null),
+      table: p.table ? p.table.value : (u?.table?.value ?? null),
+      emote: p.emote?.value ?? null,
+    };
+  });
+  /** Picked and not owned yet: bought together. */
+  readonly cart = computed(() => this.picked().filter((i) => !i.owned));
+  /** Picked, owned and not worn yet: put on together. */
+  readonly toEquip = computed(() => this.picked().filter((i) => i.owned && !i.equipped && i.type !== 'emote'));
+  readonly cartCost = computed(() => {
+    let coins = 0;
+    let gems = 0;
+    for (const i of this.cart()) {
+      if (this.currencyOf(i) === 'gems') gems += i.gemPrice ?? 0;
+      else coins += i.price;
+    }
+    return { coins, gems };
+  });
+
+  currencyOf(i: ShopItem): Currency {
+    const chosen = this.payWith()[i.id];
+    if (chosen === 'gems' && i.gemPrice !== null) return 'gems';
+    if (chosen === 'coins' && i.price > 0) return 'coins';
+    return i.price > 0 ? 'coins' : 'gems';
+  }
+  priceOf(i: ShopItem): number {
+    return this.currencyOf(i) === 'gems' ? (i.gemPrice ?? 0) : i.price;
+  }
+  /** Items sold for both: tap the price to pay the other way. */
+  flipCurrency(i: ShopItem): void {
+    if (!(i.price > 0 && i.gemPrice !== null)) return;
+    this.payWith.update((m) => ({ ...m, [i.id]: this.currencyOf(i) === 'gems' ? 'coins' : 'gems' }));
+  }
+
+  /** A card in the slider: try it on (tap again to take it off). */
+  onCard(item: ShopItem): void {
+    if (this.dragged) return;
+    const type = item.type as WearType;
+    this.preview.update((p) => ({ ...p, [type]: p[type]?.id === item.id ? null : item }));
+  }
+  unpick(type: WearType): void {
+    this.preview.update((p) => ({ ...p, [type]: null }));
+  }
+  resetLook(): void {
+    this.preview.set({ avatar: null, frame: null, table: null, emote: null });
+  }
+  /** After a reload of the shop: the picked items get their new owned/equipped state. */
+  private refreshPreview(items: ShopItem[]): void {
+    this.preview.update((p) => {
+      const next = { ...p };
+      for (const k of Object.keys(next) as WearType[]) {
+        const cur = next[k];
+        if (cur) next[k] = items.find((i) => i.id === cur.id) ?? null;
+      }
+      return next;
+    });
+  }
+
+  buyCart(): void {
+    const { coins, gems } = this.cartCost();
+    if (!this.cart().length) return;
+    if (coins && !this.shortfall.check({ currency: 'coins', price: coins, onRetry: () => this.buyCart() })) return;
+    if (gems && !this.shortfall.check({ currency: 'gems', price: gems, onRetry: () => this.buyCart() })) return;
+    this.confirmCart.set(true);
+  }
+
+  /** Buys the fitting room one item after the other; stops at the first error. */
+  payCart(): void {
+    const list = this.cart();
+    if (!list.length || this.busy()) return;
+    this.busy.set('cart');
+    const bought: ShopItem[] = [];
+    from(list)
+      .pipe(
+        concatMap((i) => {
+          const cur = this.currencyOf(i);
+          return this.api.buy(i.id, cur, this.priceOf(i)).pipe(tap(() => bought.push(i)));
+        }),
+        last(),
+      )
+      .subscribe({
+        next: (user) => {
+          this.auth.setUser(user);
+          this.confirmCart.set(false);
+          this.busy.set(null);
+          this.purchased.set(bought);
+          this.load();
+        },
+        error: (err) => {
+          this.confirmCart.set(false);
+          this.busy.set(null);
+          this.showToast(errorMessage(err), true);
+          if (bought.length) this.purchased.set(bought);
+          this.auth.refresh();
+          this.load();
+        },
+      });
+  }
+
+  /** Puts on everything picked that is owned. */
+  equipPicked(list: ShopItem[] = this.toEquip()): void {
+    if (!list.length || this.busy()) return;
+    this.busy.set('equip');
+    from(list)
+      .pipe(
+        concatMap((i) => this.api.equip(i.id)),
+        last(),
+      )
+      .subscribe({
+        next: (user) => {
+          this.auth.setUser(user);
+          this.busy.set(null);
+          this.showToast(translate('market.try.equipped'), false);
+          this.load();
+        },
+        error: (err) => {
+          this.busy.set(null);
+          this.showToast(errorMessage(err), true);
+          this.load();
+        },
+      });
+  }
+
+  wearable(list: ShopItem[]): ShopItem[] {
+    return list.filter((i) => i.type !== 'emote');
+  }
+  boughtNames(list: ShopItem[]): string {
+    return list.map((i) => this.itemName(i)).join(', ');
+  }
+
+  // ---- the slider: drag with mouse or finger, wheel, arrows
+  private drag: { x: number; left: number; id: number } | null = null;
+  private dragged = false;
+  dragStart(e: PointerEvent, el: HTMLElement): void {
+    if (e.pointerType === 'touch') return; // touch scrolls natively
+    this.drag = { x: e.clientX, left: el.scrollLeft, id: e.pointerId };
+    this.dragged = false;
+  }
+  dragMove(e: PointerEvent, el: HTMLElement): void {
+    if (!this.drag) return;
+    const dx = e.clientX - this.drag.x;
+    if (!this.dragged && Math.abs(dx) > 6) {
+      this.dragged = true;
+      el.setPointerCapture(this.drag.id);
+      el.classList.add('dragging');
+    }
+    if (this.dragged) el.scrollLeft = this.drag.left - dx / viewScale();
+  }
+  dragEnd(_e: PointerEvent, el: HTMLElement): void {
+    if (!this.drag) return;
+    this.drag = null;
+    el.classList.remove('dragging');
+    // The click that ends a drag must not pick the card under the pointer.
+    setTimeout(() => (this.dragged = false));
+  }
+  wheel(e: WheelEvent, el: HTMLElement): void {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    e.preventDefault();
+    el.scrollLeft += e.deltaY;
+  }
+  slide(el: HTMLElement, dir: 1 | -1): void {
+    el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' });
+  }
   /** Item purchase waiting for "Satın Al" (gold or gems), so a stray tap never spends. */
   readonly confirmingItem = signal<{ item: ShopItem; currency: 'coins' | 'gems' } | null>(null);
   /** Gift pop-up: the item, the chosen friend and how it is paid. */
@@ -239,7 +436,7 @@ export class MarketComponent implements OnInit {
     const { item, currency } = c;
     this.run(item, this.api.buy(item.id, currency, currency === 'gems' ? (item.gemPrice ?? undefined) : item.price), null, () => {
       this.confirmingItem.set(null);
-      this.purchased.set(item);
+      this.purchased.set([item]);
     });
   }
 
@@ -291,9 +488,10 @@ export class MarketComponent implements OnInit {
 
   /** "Use now" on the purchase pop-up. */
   usePurchased(): void {
-    const item = this.purchased();
+    const list = this.wearable(this.purchased() ?? []);
     this.purchased.set(null);
-    if (item && item.type !== 'emote') this.equip(item);
+    if (list.length === 1) this.equip(list[0]);
+    else if (list.length) this.equipPicked(list);
   }
 
   /** A gold pack the player cannot pay for: the gem shortfall pop-up. */
@@ -359,7 +557,10 @@ export class MarketComponent implements OnInit {
 
   private load(): void {
     this.api.shop().subscribe({
-      next: (items) => this.items.set(items),
+      next: (items) => {
+        this.items.set(items);
+        this.refreshPreview(items);
+      },
       error: (err) => this.loadError.set(errorMessage(err)),
     });
   }

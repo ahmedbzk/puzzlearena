@@ -1,5 +1,4 @@
 import { MatchTutorialComponent, TUTORIALS, TutorialStep, dailyTutorial, markTutorialSeen, needsTutorial } from '../../shared/match-tutorial.component';
-import { EnergyService } from '../../core/services/energy.service';
 import { MatchPauseComponent } from '../../shared/match-pause.component';
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -33,6 +32,9 @@ type SaveState = { kind: 'saving' } | { kind: 'saved'; res: SubmitMatchResponse 
 const PENALTY_MS = 10_000;
 
 /** Sudoku race: same board for everyone (same seed), fill it correctly first. */
+/** How long "Get ready" stays up (the board wiggles meanwhile) before 5-4-3-2-1. */
+const READY_MS = 1600;
+
 @Component({
   selector: 'app-sudoku-play',
   standalone: true,
@@ -41,7 +43,6 @@ const PENALTY_MS = 10_000;
   styleUrls: ['../play/play.component.scss', './sudoku-play.component.scss'],
 })
 export class SudokuPlayComponent implements OnInit, OnDestroy {
-  private energy = inject(EnergyService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private api = inject(ApiService);
@@ -53,7 +54,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   daily: DailyRunner | null = null;
 
   readonly phase = signal<Phase>('countdown');
-  readonly countdown = signal('5');
+  readonly countdown = signal('HAZIR');
   readonly level = signal(sudokuLevel(35));
   /** Givens + correct entries (0 = empty). */
   readonly values = signal<number[]>(new Array(81).fill(0));
@@ -125,7 +126,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
     this.level.set(sudokuLevel(this.daily?.challenge.size ?? (Number(q.get('zor')) || 35)));
     if (this.daily) this.seed = this.daily.challenge.seed;
     else {
-      // The server picks the board and keeps the bots' levels (energy is spent now).
+      // The server picks the board and keeps the bots' levels (bot matches are practice: no energy, no reward).
       const match = await startBotMatch(this.api, this.auth.loggedIn(), 'sudoku', this.level().empty, lobbyBots(q.get('rakip'), q.get('zorluk')), (r) => this.auth.setUser(r.user));
       if (this.destroyed) return;
       if (match.error) this.showToast(match.error);
@@ -294,7 +295,6 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   }
 
   async playAgain(): Promise<void> {
-    if (!(await this.energy.gate('sudoku'))) return;
     const { seed: _old, ...params } = this.route.snapshot.queryParams;
     this.router
       .navigateByUrl('/', { skipLocationChange: true })
@@ -316,7 +316,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
           if (i === 0) this.sound.matchIntro();
           else this.sound.countdown(i === steps.length - 1);
           if (i === steps.length - 1) this.begin();
-        }, i * 800),
+        }, i === 0 ? 0 : READY_MS + (i - 1) * 800),
       ),
     );
   }

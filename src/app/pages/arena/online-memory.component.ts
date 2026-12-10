@@ -1,7 +1,7 @@
 import { AfterViewInit, Component, ElementRef, OnChanges, SimpleChanges, OnDestroy, ViewChild, inject, input, output, signal } from '@angular/core';
 import { SoundService } from '../../core/services/sound.service';
 import { GameIconComponent } from '../../shared/game-icon.component';
-import { MemoryCard, deckSize, faceText, hiddenDeck } from '../../games/memory/memory-deck';
+import { MemoryCard, bestGrid, deckSize, faceText, hiddenDeck } from '../../games/memory/memory-deck';
 
 /** How long a wrong pair stays face up. */
 const MISS_MS = 750;
@@ -154,9 +154,9 @@ export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestro
   private fit(): void {
     const el = this.boardRef?.nativeElement;
     if (!el) return;
-    const gap = 10;
-    const w = (el.clientWidth - gap * (this.cols() - 1)) / this.cols();
-    const h = (el.clientHeight - gap * (this.rows - 1)) / this.rows;
-    this.cardW.set(Math.max(34, Math.floor(Math.min(w, h * 0.75, 130) * 0.94)));
+    const g = bestGrid(this.deck().length || this.cols() * this.rows, el.clientWidth, el.clientHeight, 10);
+    this.cols.set(g.cols);
+    this.rows = g.rows;
+    this.cardW.set(Math.max(34, Math.floor(Math.min(g.cardW, 130) * 0.94)));
   }
 }

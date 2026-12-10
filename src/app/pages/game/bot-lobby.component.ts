@@ -4,7 +4,6 @@ import { BOT_LEVELS, BotLevel, botLevel } from '../../core/play-modes';
 import { BotRace } from '../../core/race/bot-race';
 import { botLook } from '../../core/race/bot-looks';
 import { AuthService } from '../../core/services/auth.service';
-import { EnergyService } from '../../core/services/energy.service';
 import { LiveService } from '../../core/live/live.service';
 import { randomSeed } from '../../games/jigsaw/core/rng';
 import { AvatarComponent } from '../../shared/avatar.component';
@@ -119,7 +118,7 @@ export interface LobbyStart {
             <span><small>{{ 'hub.playersCaps' | t }}</small><strong><b>{{ rivals() + 1 }}</b> / 4</strong></span>
           </div>
           <button class="go" (click)="go()" [disabled]="closed()">@if (closed()) {<span class="itx">{{ 'live.closed' | t }}</span>} @else {<span class="itx" [innerHTML]="'hub.startRace' | t  | icons"></span>}</button>
-          <p class="foot-msg">{{ 'hub.pauseHint' | t }}</p>
+          <p class="foot-msg"><b>{{ 'hub.botPractice' | t }}</b> {{ 'hub.pauseHint' | t }}</p>
         </footer>
       </div>
     </div>
@@ -128,7 +127,6 @@ export interface LobbyStart {
 })
 export class BotLobbyComponent {
   private router = inject(Router);
-  private energy = inject(EnergyService);
   readonly auth = inject(AuthService);
 
   @Input() gameName = '';
@@ -193,7 +191,6 @@ export class BotLobbyComponent {
 
   async go(): Promise<void> {
     if (this.closed()) return;
-    if (!(await this.energy.gate(this.theme === 'mix' ? undefined : this.theme))) return;
     this.start.emit({ size: this.size(), rivals: this.rivals(), levels: this.levels().slice(0, this.rivals()), seed: this.seed });
   }
 }

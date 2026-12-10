@@ -8,6 +8,8 @@
   display: grid;
   place-items: center;
 }
+/* Günün Oyunu has no rivals panel: the cards get that side too. */
+.board.solo { right: 140px; }
 .grid { display: grid; gap: 10px; }
 
 .card {
@@ -65,5 +67,14 @@
 }
 
 @container app (max-width: 900px) {
-  .board { left: 24px; right: 24px; bottom: 300px; }
+  .board, .board.solo { left: 24px; right: 24px; bottom: 300px; }
+}
+
+/* "Get ready": the cards wiggle to pull the eye to the board. */
+.board.attn .card { animation: attn-wiggle 0.42s ease-in-out 3; }
+.board.attn .card:nth-child(odd) { animation-delay: 0.08s; }
+@keyframes attn-wiggle {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  25% { rotate: -5deg; translate: 0 -3px; }
+  75% { rotate: 5deg; translate: 0 -3px; }
 }

@@ -2,13 +2,13 @@ import { Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { AppNotification, NotificationsService } from '../../core/services/notifications.service';
 import { AuthService } from '../../core/services/auth.service';
-import { I18nService, TranslatePipe, currentLocale } from '../../core/i18n/i18n.service';
+import { I18nService, TranslatePipe } from '../../core/i18n/i18n.service';
 import { LocalText, pickText } from '../../core/live/live.service';
 import { GameIconComponent } from '../game-icon.component';
 import { MODAL_STYLES } from '../modals/modal.styles';
 
 /** Kind of notification → its picture. */
-const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce', system: 'bell', gift: 'gift' };
+const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce', system: 'bell', gift: 'gift', clan_unlock: 'clan' };
 
 /**
  * The bell's list: notifications from the team (to this player or everyone) and running
@@ -52,7 +52,6 @@ const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce'
                   @if (text(n.body); as body) {
                     <small class="body">{{ body }}</small>
                   }
-                  <small class="when">{{ when(n.createdAt) }}</small>
                 </span>
                 @if (n.route) {
                   <span class="go">{{ 'notif.open' | t }} ›</span>
@@ -94,7 +93,6 @@ const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce'
       .txt { flex: 1; min-width: 0; display: grid; gap: 3px; }
       .txt b { font-size: 15px; font-weight: 900; color: #fff; line-height: 1.3; }
       .body { font-size: 13px; color: #cbd5e1; line-height: 1.45; white-space: pre-line; }
-      .when { font-size: 11px; color: var(--text-dim); }
       .new, .tag {
         display: inline-block;
         margin-right: 6px;
@@ -127,10 +125,6 @@ export class NotificationsPanelComponent {
 
   text(t: LocalText): string {
     return pickText(t, this.i18n.lang()) ?? '';
-  }
-
-  when(ms: number): string {
-    return new Date(ms).toLocaleDateString(currentLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   }
 
   openItem(n: AppNotification): void {

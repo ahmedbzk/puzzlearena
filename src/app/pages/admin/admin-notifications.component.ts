@@ -20,6 +20,22 @@ interface NotifPage {
   items: NotifRow[];
 }
 
+type Keep = 'days' | 'forever' | 'until' | 'off';
+interface Rule {
+  keep: Keep;
+  days: number;
+}
+
+/** Kinds of bell notification, in the order the panel lists them, with the choices each allows. */
+const KINDS: { id: string; label: string; hint: string; until: string; choices: Keep[] }[] = [
+  { id: 'email', label: 'E-posta ekle / onayla hatırlatması', hint: 'Hesabında onaylı e-posta olmayan oyunculara listenin en üstünde gösterilir.', until: 'E-posta eklenip onaylanana kadar kalsın', choices: ['until', 'off'] },
+  { id: 'clan_unlock', label: 'Klanlar açıldı', hint: '5. seviyeye ulaşan, klanı olmayan oyuncuya bir kez gönderilir.', until: 'Oyuncu bir klana girene kadar kalsın', choices: ['until', 'days', 'forever', 'off'] },
+  { id: 'gift', label: 'Arkadaştan hediye', hint: 'Bir arkadaş market ürünü hediye edince gelir.', until: '', choices: ['days', 'forever'] },
+  { id: 'admin', label: 'Panelden gönderilen bildirim', hint: 'Bu sayfadan gönderdiklerin. Gönderirken seçtiğin "geçerlilik" ayrıca geçerlidir.', until: '', choices: ['days', 'forever'] },
+  { id: 'campaign', label: 'Kampanya', hint: 'Aktif kampanyalar zile kendiliğinden düşer.', until: 'Kampanya bitene kadar kalsın', choices: ['until', 'days'] },
+];
+const KEEP_LABEL: Record<Keep, string> = { days: 'Okunduktan … gün sonra silinsin', forever: 'Hiç silinmesin', until: '', off: 'Gösterilmesin' };
+
 const empty = () => ({
   audience: 'all' as 'all' | 'users',
   usernames: '',
@@ -55,6 +71,36 @@ const ROUTES = [
       Oyuncuların zil (🔔) listesine kısa bir bildirim gönder. Oyuncu zili açınca okunmuş sayılır ve kırmızı nokta kalkar.
       Aktif kampanyalar zile kendiliğinden düşer, ayrıca göndermen gerekmez. Hediye eklemek için "Duyurular & Hediye" sayfasını kullan.
     </p>
+
+    <div class="card">
+      <h2 style="margin-top: 0">Bildirimler ne zaman silinir?</h2>
+      <p class="note" style="margin-top: 0">Her bildirim türü için ayrı seç. Okunmamış bildirimler hiçbir zaman silinmez; "gün" sayısı oyuncunun zili açtığı andan itibaren sayılır.</p>
+      @if (rules(); as r) {
+        <table>
+          @for (k of kinds; track k.id) {
+            <tr>
+              <td style="width: 40%"><b>{{ k.label }}</b><br /><small class="muted">{{ k.hint }}</small></td>
+              <td>
+                <select [ngModel]="r[k.id].keep" (ngModelChange)="setKeep(k.id, $event)">
+                  @for (c of k.choices; track c) {
+                    <option [value]="c">{{ c === 'until' ? k.until : keepLabel[c] }}</option>
+                  }
+                </select>
+              </td>
+              <td style="width: 150px">
+                @if (r[k.id].keep === 'days') {
+                  <input type="number" min="1" max="365" style="width: 80px" [ngModel]="r[k.id].days" (ngModelChange)="setDays(k.id, $event)" /> gün
+                }
+              </td>
+            </tr>
+          }
+        </table>
+        <div class="row" style="margin-top: 12px">
+          <button class="primary" [disabled]="busy()" (click)="saveRules()">Kuralları kaydet</button>
+          <span class="note">Değişiklik hemen geçerli olur; oyuncular zili bir sonraki açışında görür.</span>
+        </div>
+      }
+    </div>
 
     <div class="card">
       <h2 style="margin-top: 0">Yeni bildirim</h2>
@@ -125,9 +171,36 @@ export class AdminNotificationsComponent implements OnInit {
   readonly page = signal(1);
   readonly busy = signal(false);
   readonly dt = dateTime;
+  readonly kinds = KINDS;
+  readonly keepLabel = KEEP_LABEL;
+  readonly rules = signal<Record<string, Rule> | null>(null);
 
   ngOnInit(): void {
     void this.load(1);
+    void this.loadRules();
+  }
+
+  async loadRules(): Promise<void> {
+    const r = await this.api.run(this.api.get<{ values: { notifications: { rules: Record<string, Rule> } } }>('live'));
+    if (r) this.rules.set({ ...r.values.notifications.rules });
+  }
+
+  setKeep(kind: string, keep: Keep): void {
+    const r = this.rules();
+    if (!r) return;
+    this.rules.set({ ...r, [kind]: { ...r[kind], keep, days: keep === 'days' && !(r[kind].days >= 1) ? 7 : r[kind].days } });
+  }
+
+  setDays(kind: string, days: number): void {
+    const r = this.rules();
+    if (r) this.rules.set({ ...r, [kind]: { ...r[kind], days: Math.round(Number(days) || 0) } });
+  }
+
+  async saveRules(): Promise<void> {
+    this.busy.set(true);
+    const r = await this.api.run(this.api.put<{ rules: Record<string, Rule> }>('live/notifications', { value: { rules: this.rules() } }), 'Bildirim kuralları kaydedildi.');
+    this.busy.set(false);
+    if (r) this.rules.set({ ...r.rules });
   }
 
   async load(page: number): Promise<void> {

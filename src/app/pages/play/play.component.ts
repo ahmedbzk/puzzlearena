@@ -1,6 +1,5 @@
 import { MatchTutorialComponent, TUTORIALS, TutorialStep, dailyTutorial, markTutorialSeen, needsTutorial } from '../../shared/match-tutorial.component';
 import { viewW } from '../../core/viewport';
-import { EnergyService } from '../../core/services/energy.service';
 import { MatchPauseComponent } from '../../shared/match-pause.component';
 import { botLook } from '../../core/race/bot-looks';
 import { AvatarComponent } from '../../shared/avatar.component';
@@ -50,6 +49,9 @@ type SaveState =
   | { kind: 'saved'; res: SubmitMatchResponse }
   | { kind: 'error'; message: string };
 
+/** How long "Get ready" stays up (the board wiggles meanwhile) before 5-4-3-2-1. */
+const READY_MS = 1600;
+
 @Component({
   selector: 'app-play',
   standalone: true,
@@ -58,7 +60,6 @@ type SaveState =
   styleUrl: './play.component.scss',
 })
 export class PlayComponent implements AfterViewInit, OnDestroy {
-  private energy = inject(EnergyService);
   @ViewChild('stage', { static: true }) stageRef!: ElementRef<HTMLDivElement>;
   @ViewChild('specStage', { static: true }) specStageRef!: ElementRef<HTMLDivElement>;
 
@@ -75,7 +76,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   daily: DailyRunner | null = null;
 
   readonly phase = signal<Phase>('loading');
-  readonly countdown = signal<string>('5');
+  readonly countdown = signal<string>('HAZIR');
   readonly elapsed = signal(0);
   readonly connected = signal(0);
   readonly totalSteps = signal(1);
@@ -183,7 +184,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    // The server picks the board and keeps the bots' levels (energy is spent now).
+    // The server picks the board and keeps the bots' levels (bot matches are practice: no energy, no reward).
     let match: BotMatch | null = null;
     if (today) this.seed = today.seed;
     else {
@@ -364,7 +365,6 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   }
 
   async playAgain(): Promise<void> {
-    if (!(await this.energy.gate('jigsaw'))) return;
     const { seed: _old, ...params } = this.route.snapshot.queryParams;
     // Leave and re-enter the route so a fresh component (and engine) is created.
     this.router
@@ -432,7 +432,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
           if (i === 0) this.sound.matchIntro();
           else this.sound.countdown(i === steps.length - 1);
           if (i === steps.length - 1) this.begin();
-        }, i * 800),
+        }, i === 0 ? 0 : READY_MS + (i - 1) * 800),
       );
     });
   }

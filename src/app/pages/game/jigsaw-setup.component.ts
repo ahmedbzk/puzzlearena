@@ -266,7 +266,7 @@ export class JigsawSetupComponent implements OnInit {
     const mode = this.playMode();
     // No energy left: buy more, or play as practice (no XP/gold). Private rooms are
     // friendly matches that cost no energy.
-    if (mode !== 'private' && !(await this.energy.gate(mode === 'bots' ? 'jigsaw' : undefined))) return;
+    if (mode !== 'private' && mode !== 'bots' && !(await this.energy.gate())) return;
     if (mode === 'bots') {
       this.router.navigate(['/play'], {
         queryParams: {

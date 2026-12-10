@@ -1,11 +1,14 @@
 import { ChatService } from '../../core/chat/chat.service';
+import { SoundService } from '../../core/services/sound.service';
+import { MyClanTagComponent } from '../../shared/clan/my-clan-tag.component';
 import { viewH } from '../../core/viewport';
 import { CampaignsComponent } from '../../shared/campaigns.component';
 import { LiveService } from '../../core/live/live.service';
 import { EnergyPillComponent } from '../../shared/energy/energy-pill.component';
 import { FriendsService } from '../../core/services/friends.service';
-import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, DestroyRef, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, RewardSummary } from '../../core/api/api.service';
 import { GAMES, gameInfo } from '../../core/games';
 import { DailyChallengeService } from '../../core/services/daily-challenge.service';
@@ -24,6 +27,8 @@ import { CurrencyFxService } from '../../core/services/currency-fx.service';
 import { LevelBarComponent } from '../../shared/level-bar.component';
 import { AchievementsModalComponent } from '../../shared/community/achievements-modal.component';
 import { ClanModalComponent } from '../../shared/clan/clan-modal.component';
+import { ClanLockedModalComponent } from '../../shared/clan/clan-locked-modal.component';
+import { ClanCrestComponent } from '../../shared/clan/clan-crest.component';
 import { ClanService } from '../../core/services/clan.service';
 import { TournamentModalComponent, TournamentView } from '../../shared/modals/tournament-modal.component';
 import { CLAN_UNLOCK_LEVEL, TOURNAMENT_ENABLED } from '../../core/features';
@@ -34,6 +39,8 @@ import { API_URL } from '../../core/api/api.service';
 import { CommunityService } from '../../core/services/community.service';
 import { NotificationsService } from '../../core/services/notifications.service';
 
+type LobbyModal = 'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 'tournament' | 'clan' | 'clanLocked';
+
 /**
  * Game-style lobby HUD: profile top-left, coins + menu top-right, side buttons,
  * the player's avatar on a stage in the middle, rewards + big OYNA at the bottom.
@@ -41,7 +48,7 @@ import { NotificationsService } from '../../core/services/notifications.service'
 @Component({
   selector: 'app-lobby',
   standalone: true,
-  imports: [LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent, AchievementsModalComponent, TournamentModalComponent, SeasonEndModalComponent, ClanModalComponent],
+  imports: [MyClanTagComponent, LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent, AchievementsModalComponent, TournamentModalComponent, SeasonEndModalComponent, ClanModalComponent, ClanLockedModalComponent, ClanCrestComponent],
   templateUrl: './lobby.component.html',
   styleUrl: './lobby.component.scss',
 })
@@ -59,7 +66,9 @@ export class LobbyComponent implements OnInit {
   readonly menuOpen = signal(false);
   private api = inject(ApiService);
   readonly summary = signal<RewardSummary | null>(null);
-  readonly modal = signal<'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 'tournament' | 'seasonEnd' | 'clan' | null>(null);
+  readonly modal = signal<LobbyModal | 'seasonEnd' | null>(null);
+  private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
   private http = inject(HttpClient);
   private seasons = inject(SeasonService);
   /** Saturday tournament: live now, or last week's reward waiting. */
@@ -99,6 +108,14 @@ export class LobbyComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    // A bell notification can open a window here ("/?modal=clan"), also while the lobby is
+    // already open (the page is not rebuilt then, only its query changes).
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((q) => {
+      if (q.get('modal') !== 'clan') return;
+      this.open(this.clanLocked() ? 'clanLocked' : 'clan');
+      void this.router.navigate([], { queryParams: { modal: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    });
+    this.notifications.refresh();
     this.loadSummary(true);
     void this.daily.load();
     if (TOURNAMENT_ENABLED) this.loadTournament();
@@ -142,12 +159,33 @@ export class LobbyComponent implements OnInit {
     this.modal.set(this.seasonEnd() ? 'seasonEnd' : null);
   }
 
-  open(modal: 'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 'tournament' | 'clan'): void {
+  open(modal: LobbyModal): void {
     this.menuOpen.set(false);
     this.modal.set(modal);
   }
   /** The centre avatar scales with the window height. */
+  private sound = inject(SoundService);
   readonly heroSize = signal(this.calcHeroSize());
+
+  /** Tapping the hero: a little hop and a puff of hearts/stars. */
+  readonly hop = signal(0);
+  readonly hearts = signal<{ id: number; x: number; r: number; d: number; c: string }[]>([]);
+  private heartId = 0;
+
+  poke(): void {
+    this.hop.update((n) => n + 1);
+    this.sound.ui();
+    const puff = Array.from({ length: 5 }, () => ({
+      id: ++this.heartId,
+      x: Math.round((Math.random() - 0.5) * 160),
+      r: Math.round((Math.random() - 0.5) * 50),
+      d: 900 + Math.round(Math.random() * 500),
+      c: ['💖', '⭐', '💜', '✨', '💛'][Math.floor(Math.random() * 5)],
+    }));
+    this.hearts.update((h) => [...h, ...puff].slice(-20));
+    const ids = new Set(puff.map((p) => p.id));
+    setTimeout(() => this.hearts.update((h) => h.filter((x) => !ids.has(x.id))), 1500);
+  }
 
   @HostListener('window:resize')
   onResize(): void {

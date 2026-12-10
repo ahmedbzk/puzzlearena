@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { unlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { LIVE_SECTIONS, LiveSection, LocalText } from '../live/live-config';
+import { LIVE_SECTIONS, LiveSection, LocalText, NOTE_KEEP_CHOICES, NoteKeep } from '../live/live-config';
 import { LiveService, UPLOAD_DIR } from '../live/live.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { applyCoins } from '../users/coin-ledger';
@@ -371,6 +371,16 @@ export class AdminService {
       for (const [name, url] of Object.entries(v)) {
         if (!/^[a-z0-9/_-]{2,80}$/.test(name)) throw new BadRequestException(`İkon adı geçersiz: ${name}`);
         if (url) imageUrl(url);
+      }
+    }
+    if (key === 'notifications') {
+      const rules = (v.rules ?? {}) as Record<string, { keep?: unknown; days?: unknown }>;
+      for (const [kind, r] of Object.entries(rules)) {
+        const choices = NOTE_KEEP_CHOICES[kind];
+        if (!choices) throw new BadRequestException(`Bilinmeyen bildirim türü: ${kind}`);
+        if (!choices.includes(r?.keep as NoteKeep)) throw new BadRequestException(`${kind}: bu seçenek kullanılamaz.`);
+        const days = Number(r?.days ?? 0);
+        if (r?.keep === 'days' && (!Number.isInteger(days) || days < 1 || days > 365)) throw new BadRequestException(`${kind}: gün 1-365 arası olmalı.`);
       }
     }
     if (key === 'languages' && Array.isArray(v.extra)) {

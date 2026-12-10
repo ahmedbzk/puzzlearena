@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, OnDestroy, OnInit, Output, ViewChild, computed, effect, inject, signal } from '@angular/core';
+import { Component, ElementRef, EventEmitter, OnDestroy, OnInit, Output, ViewChild, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { errorMessage } from '../../core/api/api.service';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
@@ -10,22 +10,24 @@ import { SoundService } from '../../core/services/sound.service';
 import { FaceComponent } from '../faces/face.component';
 import { GameIconComponent } from '../game-icon.component';
 import { MODAL_STYLES } from '../modals/modal.styles';
+import { CLAN_ART_BADGES } from '../../core/clan-badges';
+import { ClanCrestComponent } from './clan-crest.component';
 
 type Tab = 'members' | 'chat' | 'ranking' | 'settings' | 'find' | 'create';
 
-const BADGES = ['shieldlevel', 'crown', 'trophy', 'swords', 'gem', 'energy', 'tornado', 'freeze', 'dice', 'ghost', 'jigsaw', 'sudoku', 'memory', 'chest', 'bulb', 'key'];
+const BADGES: readonly string[] = CLAN_ART_BADGES;
 const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#94a3b8'];
 
 /** Clan window: find / found a clan, or your clan's members, chat, weekly ladder and settings. */
 @Component({
   selector: 'app-clan-modal',
   standalone: true,
-  imports: [GameIconComponent, TranslatePipe, FaceComponent, FormsModule],
+  imports: [GameIconComponent, TranslatePipe, FaceComponent, FormsModule, ClanCrestComponent],
   template: `
     <div class="backdrop" (click)="closed.emit()">
-      <div class="panel-box" style="--w: 660px" (click)="$event.stopPropagation(); menu.set(null)">
+      <div class="panel-box cm" style="--w: 780px" (click)="$event.stopPropagation(); menu.set(null); heirOpen.set(false)">
         <button class="close" (click)="closed.emit()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
-        <h2 class="title">{{ 'clan.title' | t }}</h2>
+        <h2 class="title"><app-icon class="t-ico" name="clan" [size]="56" /> {{ 'clan.title' | t }}</h2>
 
         @if (clans.chest(); as ch) {
           @if (ch.claimable) {
@@ -42,14 +44,14 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
 
         @if (clans.clan(); as c) {
           <header class="hero" [style.--c]="c.color">
-            <span class="crest"><app-icon [name]="c.badge" /></span>
+            <app-clan-crest [badge]="c.badge" [color]="c.color" [size]="84" />
             <div class="h-text">
               <strong>{{ c.name }} <em>[{{ c.tag }}]</em></strong>
               <small>{{ c.description || ('clan.noDesc' | t) }}</small>
               <span class="meta">
                 <span><app-icon name="friends" /> {{ c.members.length }}/{{ c.maxMembers }}</span>
                 <span>{{ (c.open ? 'clan.open' : 'clan.closed') | t }}</span>
-                @if (c.minLevel > 1) {
+                @if (c.minLevel > 5) {
                   <span>{{ 'clan.minLevelShort' | t: { n: c.minLevel } }}</span>
                 }
               </span>
@@ -88,6 +90,7 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
             }
           </nav>
 
+          <div class="tab-body">
           @switch (tab()) {
             @case ('members') {
               @if (c.requests.length) {
@@ -104,8 +107,15 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
                 </ul>
                 <h3>{{ 'clan.members' | t }}</h3>
               }
+              @if (pendingAct(); as pa) {
+                <div class="confirm" [class.gold]="pa.a === 'leader'">
+                  <span>{{ (pa.a === 'leader' ? 'clan.confirmLeader' : 'clan.confirmKick') | t: { name: pa.m.username } }}</span>
+                  <button class="chunky grey sm" (click)="pendingAct.set(null)">{{ 'clan.cancel' | t }}</button>
+                  <button class="chunky sm" [class.gold]="pa.a === 'leader'" [class.red]="pa.a === 'kick'" [disabled]="busy()" (click)="act(pa.a, pa.m)">{{ 'clan.act.' + pa.a | t }}</button>
+                </div>
+              }
               <ul class="rows">
-                @for (m of c.members; track m.id) {
+                @for (m of c.members; track m.id; let mi = $index) {
                   <li [class.me]="m.id === myId()">
                     <button class="who" (click)="community.openCard(m.id)">
                       <app-face [value]="m.avatar" />
@@ -118,9 +128,9 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
                       <span class="more-wrap">
                         <button class="more" (click)="$event.stopPropagation(); menu.set(menu() === m.id ? null : m.id)">⋯</button>
                         @if (menu() === m.id) {
-                          <span class="acts" (click)="$event.stopPropagation()">
+                          <span class="acts" [class.up]="mi > 2 && mi >= c.members.length - 3" (click)="$event.stopPropagation()">
                             @for (a of actions(c, m); track a) {
-                              <button [class.danger]="a === 'kick'" (click)="act(a, m)">{{ 'clan.act.' + a | t }}</button>
+                              <button [class.danger]="a === 'kick'" (click)="ask(a, m)">{{ 'clan.act.' + a | t }}</button>
                             }
                           </span>
                         }
@@ -171,7 +181,7 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
                 @for (r of ranking(); track r.id) {
                   <li [class.me]="r.id === c.id" [style.--c]="r.color">
                     <span class="pos">{{ r.rank }}</span>
-                    <span class="crest sm"><app-icon [name]="r.badge" /></span>
+                    <app-clan-crest [badge]="r.badge" [color]="r.color" [size]="46" />
                     <span class="nm"><b>{{ r.name }} <em>[{{ r.tag }}]</em></b><small>{{ r.members }}/{{ r.maxMembers }}</small></span>
                     <span class="pts">{{ r.weekPoints }}</span>
                   </li>
@@ -186,18 +196,10 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
                 <label>{{ 'clan.description' | t }}<textarea [(ngModel)]="form.description" name="d" maxlength="160" rows="2"></textarea></label>
                 <div class="pick">
                   <span class="lbl">{{ 'clan.badge' | t }}</span>
-                  <div class="badges">
-                    @for (b of badges; track b) {
-                      <button [class.on]="form.badge === b" [style.--c]="form.color" (click)="form.badge = b"><app-icon [name]="b" /></button>
-                    }
-                  </div>
-                </div>
-                <div class="pick">
-                  <span class="lbl">{{ 'clan.color' | t }}</span>
-                  <div class="colors">
-                    @for (col of colors; track col) {
-                      <button [class.on]="form.color === col" [style.background]="col" (click)="form.color = col"></button>
-                    }
+                  <div class="badge-field locked">
+                    <app-clan-crest [badge]="form.badge" [color]="form.color" [size]="60" />
+                    <span>{{ 'clan.badgeLocked' | t }}</span>
+                    <app-icon name="lock" />
                   </div>
                 </div>
                 <div class="row2">
@@ -210,9 +212,38 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
                   </span>
                 </div>
                 <button class="chunky gold big" [disabled]="busy()" (click)="save()">{{ 'clan.save' | t }}</button>
+                <div class="handover">
+                  <span class="lbl"><app-icon name="crown" /> {{ 'clan.handover' | t }}</span>
+                  <p>{{ 'clan.handoverHint' | t }}</p>
+                  <div class="ho-row">
+                    <span class="heir-dd">
+                      <button class="heir-btn" [class.open]="heirOpen()" (click)="$event.stopPropagation(); heirOpen.set(!heirOpen())">
+                        @if (heirOf(c); as h) {
+                          <app-face [value]="h.avatar" /> <b>{{ h.username }}</b> <small>{{ 'clan.role.' + h.role | t }}</small>
+                        } @else {
+                          <span class="ph">{{ 'clan.pickMember' | t }}</span>
+                        }
+                        <span class="chev">▾</span>
+                      </button>
+                      @if (heirOpen()) {
+                        <span class="heir-menu" (click)="$event.stopPropagation()">
+                          @for (m of c.members; track m.id) {
+                            @if (m.id !== myId()) {
+                              <button [class.on]="heir === m.id" (click)="heir = m.id; heirOpen.set(false)">
+                                <app-face [value]="m.avatar" /> <b>{{ m.username }}</b> <small>{{ 'rw.lv' | t: { n: m.level } }} · {{ 'clan.role.' + m.role | t }}</small>
+                              </button>
+                            }
+                          }
+                        </span>
+                      }
+                    </span>
+                    <button class="chunky sm gold" [disabled]="busy() || heir === null" (click)="askHeir(c)">{{ 'clan.act.leader' | t }}</button>
+                  </div>
+                </div>
               </div>
             }
           }
+          </div>
         } @else {
           <nav class="tabs">
             <button [class.on]="tab() === 'find'" (click)="setTab('find')">{{ 'clan.find' | t }}</button>
@@ -220,6 +251,7 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
             <button [class.on]="tab() === 'ranking'" (click)="setTab('ranking')">{{ 'clan.ranking' | t }}</button>
           </nav>
 
+          <div class="tab-body">
           @switch (tab()) {
             @case ('find') {
               <p class="intro">{{ 'clan.intro' | t }}</p>
@@ -230,15 +262,12 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
               <ul class="rows clans">
                 @for (k of list()?.clans ?? []; track k.id) {
                   <li [style.--c]="k.color">
-                    <span class="crest sm"><app-icon [name]="k.badge" /></span>
+                    <app-clan-crest [badge]="k.badge" [color]="k.color" [size]="50" />
                     <span class="nm">
                       <b>{{ k.name }} <em>[{{ k.tag }}]</em></b>
-                      <small>{{ k.description || ('clan.noDesc' | t) }}</small>
+                      <small class="ldr"><app-icon name="crown" /> {{ k.leader || '—' }}</small>
                     </span>
-                    <span class="facts">
-                      <span><app-icon name="friends" /> {{ k.members }}/{{ k.maxMembers }}</span>
-                      <span>{{ k.weekPoints }} {{ 'clan.pts' | t }}</span>
-                    </span>
+                    <span class="count" [class.full]="k.members >= k.maxMembers"><app-icon name="friends" /> <b>{{ k.members }}</b>/{{ k.maxMembers }}</span>
                     @switch (joinState(k)) {
                       @case ('full') {
                         <span class="state">{{ 'clan.full' | t }}</span>
@@ -269,11 +298,11 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
                 <label>{{ 'clan.description' | t }}<textarea [(ngModel)]="form.description" name="d" maxlength="160" rows="2"></textarea></label>
                 <div class="pick">
                   <span class="lbl">{{ 'clan.badge' | t }}</span>
-                  <div class="badges">
-                    @for (b of badges; track b) {
-                      <button [class.on]="form.badge === b" [style.--c]="form.color" (click)="form.badge = b"><app-icon [name]="b" /></button>
-                    }
-                  </div>
+                  <button class="badge-field" (click)="openBadges()">
+                    <app-clan-crest [badge]="form.badge" [color]="form.color" [size]="60" />
+                    <span>{{ 'clan.pickBadge' | t }}</span>
+                    <app-icon name="arrow-right" />
+                  </button>
                 </div>
                 <div class="pick">
                   <span class="lbl">{{ 'clan.color' | t }}</span>
@@ -292,8 +321,9 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
                     <button (click)="step(1)"><app-icon name="plus" /></button>
                   </span>
                 </div>
+                <p class="id-note">{{ 'clan.identityNote' | t }}</p>
                 <div class="preview" [style.--c]="form.color">
-                  <span class="crest"><app-icon [name]="form.badge" /></span>
+                  <app-clan-crest [badge]="form.badge" [color]="form.color" [size]="72" />
                   <b>{{ form.name || ('clan.name' | t) }} <em>[{{ form.tag || 'TAG' }}]</em></b>
                 </div>
                 <button class="chunky gold big" [disabled]="busy() || !form.name.trim() || form.tag.length < 2" (click)="create()">
@@ -307,7 +337,7 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
                 @for (r of ranking(); track r.id) {
                   <li [style.--c]="r.color">
                     <span class="pos">{{ r.rank }}</span>
-                    <span class="crest sm"><app-icon [name]="r.badge" /></span>
+                    <app-clan-crest [badge]="r.badge" [color]="r.color" [size]="46" />
                     <span class="nm"><b>{{ r.name }} <em>[{{ r.tag }}]</em></b><small>{{ r.members }}/{{ r.maxMembers }}</small></span>
                     <span class="pts">{{ r.weekPoints }}</span>
                   </li>
@@ -317,6 +347,7 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
               </ol>
             }
           }
+          </div>
         }
 
         @if (error()) {
@@ -326,30 +357,70 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
           <p class="notice">{{ notice() }}</p>
         }
       </div>
+      @if (badgeOpen()) {
+        <div class="backdrop bw-veil" (click)="$event.stopPropagation(); badgeOpen.set(false)">
+          <div class="panel-box bw" (click)="$event.stopPropagation()">
+            <button class="close" (click)="$event.stopPropagation(); badgeOpen.set(false)" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
+            <h2 class="title">{{ 'clan.badgeTitle' | t }}</h2>
+            <div class="bw-body">
+              <div class="bw-stage" [style.--c]="form.color">
+                <app-clan-crest [badge]="pending()" [color]="form.color" [size]="190" />
+                <b class="bw-name">{{ form.name || ('clan.name' | t) }} <em>[{{ form.tag || 'TAG' }}]</em></b>
+                <div class="colors">
+                  @for (col of colors; track col) {
+                    <button [class.on]="form.color === col" [style.background]="col" (click)="form.color = col"></button>
+                  }
+                </div>
+                <button class="chunky gold big" (click)="$event.stopPropagation(); useBadge()">{{ 'clan.useBadge' | t }}</button>
+              </div>
+              <div class="bw-grid">
+                @for (b of badges; track b) {
+                  <button [class.on]="pending() === b" [class.cur]="form.badge === b" [style.--c]="form.color" (click)="pending.set(b)" (dblclick)="$event.stopPropagation(); pending.set(b); useBadge()">
+                    <app-clan-crest [badge]="b" [color]="pending() === b ? form.color : null" [size]="70" />
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `,
   styles: [
     MODAL_STYLES,
     `
       .panel-box { display: flex; flex-direction: column; gap: 12px; }
-      .title { margin-bottom: 0; }
+      /* Fixed size whatever the tab: only the tab's own content scrolls (30 members fit fine). */
+      .panel-box.cm { height: min(calc(calc(var(--vh) * 100) - 32px), 740px); overflow: hidden; }
+      .tab-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; padding: 2px 6px 8px 2px; margin-right: -6px; }
+      .tab-body > .rows, .tab-body > .form { flex: none; }
+      /* Short (phone) screens: same fixed window, but the header scrolls away with the list so more rows fit. */
+      @container app (max-height: 700px) { .panel-box.cm { overflow-y: auto; } .tab-body { flex: none; overflow: visible; } }
+      .count { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 99px; background: rgba(0, 0, 0, 0.3); font-size: 14px; font-weight: 800; color: var(--text-dim); font-variant-numeric: tabular-nums; b { color: #fff; font-size: 16px; } app-icon { font-size: 18px; } }
+      .count.full { color: #fda4af; b { color: #fda4af; } }
+      .ldr { display: inline-flex; align-items: center; gap: 4px; color: #fde68a !important; font-weight: 700; app-icon { font-size: 13px; } }
+      .acts.up { top: auto; bottom: 34px; }
+      .confirm.gold { background: rgba(251, 191, 36, 0.14); }
+      .handover { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 12px; border-radius: 14px; background: rgba(251, 191, 36, 0.08); border: 2px dashed rgba(251, 191, 36, 0.3); p { margin: 0; font-size: 12px; color: var(--text-dim); } }
+      .ho-row { display: flex; gap: 8px; align-items: center; }
+      .confirm { color: var(--text); }
+      .heir-dd { position: relative; flex: 1; min-width: 0; }
+      .heir-btn, .heir-menu button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border: 2px solid rgba(255, 255, 255, 0.14); border-radius: 12px; background: #161a45; color: var(--text); font: inherit; text-align: left; cursor: pointer; app-face { font-size: 22px; line-height: 1; } b { font-weight: 900; } small { color: var(--text-dim); font-size: 11px; } }
+      .heir-btn .ph { flex: 1; color: var(--text-dim); font-weight: 700; }
+      .heir-btn b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .heir-btn small { flex: 1; }
+      .heir-btn .chev { transition: transform 0.15s; }
+      .heir-btn.open .chev { transform: rotate(180deg); }
+      .heir-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 6; display: flex; flex-direction: column; gap: 3px; max-height: 240px; overflow-y: auto; padding: 6px; border-radius: 14px; background: #262c6b; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55); }
+      .heir-menu button { border-color: transparent; background: none; padding: 6px 10px; }
+      .heir-menu button:hover, .heir-menu button.on { background: rgba(255, 255, 255, 0.1); }
+      .title { margin-bottom: 0; display: flex; align-items: center; justify-content: center; gap: 10px; }
+      .title .t-ico { margin: -14px 0; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.4)); }
+      .badge-field.locked { cursor: default; opacity: 0.92; span { font-size: 13px; font-weight: 700; color: var(--text-dim); } }
+      .badge-field.locked:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.14); }
+      .id-note { margin: -4px 0 0; font-size: 12px; color: #fcd34d; text-align: center; }
       h3 { margin: 6px 0 0; font-size: 14px; letter-spacing: 0.5px; color: var(--text-dim); }
       em { font-style: normal; color: var(--c, #fbbf24); }
-      .crest {
-        flex: none;
-        display: grid;
-        place-items: center;
-        width: 64px;
-        height: 64px;
-        border-radius: 18px;
-        font-size: 38px;
-        line-height: 0;
-        background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--c) 70%, #fff), var(--c) 60%, color-mix(in srgb, var(--c) 60%, #000));
-        border: 3px solid rgba(255, 255, 255, 0.85);
-        box-shadow: 0 4px 0 color-mix(in srgb, var(--c) 50%, #000), 0 8px 18px rgba(0, 0, 0, 0.4);
-        app-icon { vertical-align: 0; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); }
-      }
-      .crest.sm { width: 42px; height: 42px; border-radius: 12px; font-size: 24px; border-width: 2px; }
       .hero { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 18px; background: linear-gradient(135deg, color-mix(in srgb, var(--c) 30%, transparent), rgba(255, 255, 255, 0.04)); border: 2px solid color-mix(in srgb, var(--c) 45%, transparent); }
       .h-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; strong { font-size: 20px; font-weight: 900; } small { color: var(--text-dim); font-size: 12px; } }
       .meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; font-weight: 700; app-icon { font-size: 14px; } }
@@ -408,9 +479,25 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
       .form label.tag { flex: 0 0 110px; input { text-transform: uppercase; } }
       .lbl { font-size: 12px; font-weight: 800; color: var(--text-dim); }
       .pick { display: flex; flex-direction: column; gap: 6px; }
-      .badges { display: flex; flex-wrap: wrap; gap: 6px; }
-      .badges button { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; border: 2px solid transparent; background: rgba(255, 255, 255, 0.06); font-size: 22px; line-height: 0; cursor: pointer; }
-      .badges button.on { border-color: #fff; background: var(--c); }
+      .badge-field { display: flex; align-items: center; gap: 12px; padding: 6px 14px 6px 8px; border-radius: 16px; border: 2px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.06); color: var(--text); font: inherit; font-weight: 900; font-size: 15px; cursor: pointer; text-align: left; transition: background 0.15s, border-color 0.15s; }
+      .badge-field span { flex: 1; }
+      .badge-field:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.3); }
+      .bw-veil { z-index: 60; }
+      .bw { --w: 900px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+      .bw-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; }
+      .bw-stage { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 14px; border-radius: 20px; background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--c) 35%, #1d2257), #10143a 75%); border: 2px solid color-mix(in srgb, var(--c) 45%, transparent); overflow: hidden; }
+      .bw-stage app-clan-crest { animation: crest-in 0.25s ease-out; }
+      .bw-name { position: relative; font-size: 18px; font-weight: 900; text-align: center; }
+      .bw-stage .colors { position: relative; justify-content: center; }
+      .bw-stage .colors button { width: 26px; height: 26px; }
+      .bw-stage .chunky { position: relative; align-self: stretch; }
+      .bw-grid { min-height: 0; max-height: calc(calc(var(--vh) * 100) - 150px); overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; padding: 4px 6px 4px 2px; align-content: start; }
+      .bw-grid button { position: relative; display: grid; place-items: center; aspect-ratio: 1; padding: 0; border-radius: 16px; border: 2px solid transparent; background: rgba(255, 255, 255, 0.05); cursor: pointer; transition: transform 0.12s, background 0.15s, border-color 0.15s; }
+      .bw-grid button:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.1); }
+      .bw-grid button.on { border-color: #fde68a; background: color-mix(in srgb, var(--c) 28%, transparent); box-shadow: 0 0 0 3px rgba(253, 230, 138, 0.25); }
+      .bw-grid button.cur::after { content: '✓'; position: absolute; top: 4px; right: 6px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; font-size: 12px; font-weight: 900; color: #052e16; background: #4ade80; }
+      @keyframes crest-in { from { transform: scale(0.8); opacity: 0.4; } }
+      @container app (max-height: 700px) { .bw-body { grid-template-columns: 240px minmax(0, 1fr); } }
       .colors { display: flex; flex-wrap: wrap; gap: 8px; }
       .colors button { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
       .colors button.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4); }
@@ -422,7 +509,7 @@ const COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6'
       .c-txt { flex: 1; display: flex; flex-direction: column; strong { font-weight: 900; } small { font-size: 12px; color: var(--text-dim); } }
       .notice { margin: 0; text-align: center; color: #bbf7d0; font-size: 13px; font-weight: 700; }
       @keyframes glow { to { box-shadow: 0 0 22px rgba(251, 191, 36, 0.45); } }
-      @container app (max-width: 520px) { .facts { display: none; } .h-week b { font-size: 20px; } .crest { width: 52px; height: 52px; font-size: 30px; } }
+      @container app (max-width: 520px) { .facts { display: none; } .h-week b { font-size: 20px; } }
     `,
   ],
 })
@@ -439,6 +526,18 @@ export class ClanModalComponent implements OnInit, OnDestroy {
   readonly badges = BADGES;
   readonly colors = COLORS;
   readonly tab = signal<Tab>('find');
+  /** The clan can arrive after the window opened (e.g. from a notification): show the matching tabs. */
+  private readonly syncTab = effect(
+    () => {
+      const inClan = !!this.clans.clan();
+      untracked(() => {
+        const t = this.tab();
+        if (inClan && (t === 'find' || t === 'create')) this.setTab('members');
+        else if (!inClan && t !== 'find' && t !== 'create' && t !== 'ranking') this.setTab('find');
+      });
+    },
+    { allowSignalWrites: true },
+  );
   readonly list = signal<ClanList | null>(null);
   readonly ranking = signal<ClanSummary[]>([]);
   readonly busy = signal(false);
@@ -446,10 +545,13 @@ export class ClanModalComponent implements OnInit, OnDestroy {
   readonly notice = signal<string | null>(null);
   readonly menu = signal<number | null>(null);
   readonly confirmLeave = signal(false);
+  /** Badge window: open, and the crest looked at before it is taken. */
+  readonly badgeOpen = signal(false);
+  readonly pending = signal<string>(BADGES[0]);
   readonly myId = computed(() => this.auth.user()?.id ?? 0);
   query = '';
   draft = '';
-  form: ClanCreate = { name: '', tag: '', badge: BADGES[0], color: COLORS[0], description: '', open: true, minLevel: 1 };
+  form: ClanCreate = { name: '', tag: '', badge: BADGES[0], color: COLORS[0], description: '', open: true, minLevel: 5 };
 
   constructor() {
     // New chat lines: keep the view at the bottom.
@@ -481,7 +583,7 @@ export class ClanModalComponent implements OnInit, OnDestroy {
     if (t === 'ranking') this.clans.week().subscribe({ next: (r) => this.ranking.set(r.clans), error: (e) => this.error.set(errorMessage(e)) });
     if (t === 'settings') {
       const c = this.clans.clan();
-      if (c) this.form = { ...this.form, description: c.description, open: c.open, minLevel: c.minLevel, badge: c.badge, color: c.color };
+      if (c) this.form = { ...this.form, description: c.description, open: c.open, minLevel: Math.max(5, c.minLevel), badge: c.badge, color: c.color };
     }
     if (t === 'chat') setTimeout(() => this.scrollChat());
   }
@@ -529,7 +631,7 @@ export class ClanModalComponent implements OnInit, OnDestroy {
 
   async save(): Promise<void> {
     await this.run(async () => {
-      await this.clans.saveSettings({ description: this.form.description, open: this.form.open, minLevel: this.form.minLevel, badge: this.form.badge, color: this.form.color });
+      await this.clans.saveSettings({ description: this.form.description, open: this.form.open, minLevel: this.form.minLevel });
       this.notice.set(translate('clan.saved'));
     });
   }
@@ -549,11 +651,37 @@ export class ClanModalComponent implements OnInit, OnDestroy {
     return [];
   }
 
+  /** Hand-over and kick ask first; promote/demote go straight through. */
+  readonly pendingAct = signal<{ a: 'leader' | 'kick'; m: ClanMemberView } | null>(null);
+  /** Settings tab: who gets the lead. */
+  heir: number | null = null;
+  readonly heirOpen = signal(false);
+
+  heirOf(c: MyClan): ClanMemberView | null {
+    return c.members.find((m) => m.id === this.heir) ?? null;
+  }
+
+  ask(a: 'promote' | 'demote' | 'leader' | 'kick', m: ClanMemberView): void {
+    this.menu.set(null);
+    if (a === 'leader' || a === 'kick') this.pendingAct.set({ a, m });
+    else void this.act(a, m);
+  }
+
+  askHeir(c: MyClan): void {
+    const m = c.members.find((x) => x.id === this.heir);
+    if (!m) return;
+    this.setTab('members');
+    this.pendingAct.set({ a: 'leader', m });
+  }
+
   async act(a: 'promote' | 'demote' | 'leader' | 'kick', m: ClanMemberView): Promise<void> {
     this.menu.set(null);
+    this.pendingAct.set(null);
+    this.heir = null;
     await this.run(async () => {
       if (a === 'kick') await this.clans.kick(m.id);
       else await this.clans.setRole(m.id, (a === 'promote' ? 'officer' : a === 'demote' ? 'member' : 'leader') as ClanRole);
+      if (a === 'leader') this.setTab('members');
     });
   }
 
@@ -580,8 +708,18 @@ export class ClanModalComponent implements OnInit, OnDestroy {
     if (await this.clans.send(text)) this.draft = '';
   }
 
+  openBadges(): void {
+    this.pending.set(BADGES.includes(this.form.badge) ? this.form.badge : BADGES[0]);
+    this.badgeOpen.set(true);
+  }
+
+  useBadge(): void {
+    this.form.badge = this.pending();
+    this.badgeOpen.set(false);
+  }
+
   step(d: number): void {
-    this.form.minLevel = Math.min(50, Math.max(1, this.form.minLevel + d));
+    this.form.minLevel = Math.min(50, Math.max(5, this.form.minLevel + d));
   }
 
   chestPct(c: MyClan): number {

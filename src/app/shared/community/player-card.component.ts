@@ -8,6 +8,7 @@ import { AvatarComponent } from '../avatar.component';
 import { GameIconComponent } from '../game-icon.component';
 import { MODAL_STYLES } from '../modals/modal.styles';
 import { ACH_ICONS } from './achievements-modal.component';
+import { ClanCrestComponent } from '../clan/clan-crest.component';
 
 /**
  * Tap a player anywhere (friends, ladders, match results, rooms) → this card:
@@ -16,7 +17,7 @@ import { ACH_ICONS } from './achievements-modal.component';
 @Component({
   selector: 'app-player-card',
   standalone: true,
-  imports: [TranslatePipe, AvatarComponent, GameIconComponent],
+  imports: [TranslatePipe, AvatarComponent, GameIconComponent, ClanCrestComponent],
   template: `
     @if (community.card(); as open) {
       <div class="backdrop" (click)="close()">
@@ -29,7 +30,7 @@ import { ACH_ICONS } from './achievements-modal.component';
                 <h2>{{ c.username }}</h2>
                 <small><i class="dot" [class.on]="c.online"></i>{{ 'nav.level' | t }} {{ c.level }} · {{ 'comm.since' | t: { date: since(c.since) } }}</small>
                 @if (c.clan; as k) {
-                  <span class="clan-tag" [style.--c]="k.color"><app-icon [name]="k.badge" /> [{{ k.tag }}] {{ k.name }} · {{ 'clan.role.' + k.role | t }}</span>
+                  <span class="clan-tag" [style.--c]="k.color"><app-clan-crest [badge]="k.badge" [color]="k.color" [size]="24" /> [{{ k.tag }}] {{ k.name }} · {{ 'clan.role.' + k.role | t }}</span>
                 }
                 @if (c.banned) {
                   <span class="banned">{{ 'comm.banned' | t }}</span>

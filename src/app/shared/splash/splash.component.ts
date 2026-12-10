@@ -54,7 +54,7 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
         </div>
 
         <div class="center">
-          <div class="logo"><app-logo [size]="58" /></div>
+          <div class="logo"><app-logo [size]="84" /></div>
 
           <div class="slot">
             <div class="loading">
@@ -102,7 +102,8 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
         user-select: none;
       }
       /* Opaque from the first frame (no fade), so the form never shows through; only the content pops in. */
-      .splash.enter .center { animation: pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+      /* In turn: the logo glows in, then the loader, then (when signed in) the greeting. */
+      .splash.enter .loading { animation: rise 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) 0.55s both; }
 
       /* Background: drifting pieces and twinkles. */
       .bg { position: absolute; inset: 0; pointer-events: none; }
@@ -122,37 +123,35 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
         animation: twinkle 3s ease-in-out var(--delay) infinite;
       }
 
-      .center { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px; }
-      .logo { pointer-events: none; animation: bob 2.6s ease-in-out infinite; transition: transform 0.6s cubic-bezier(0.3, 1.4, 0.5, 1); }
-      .enter .logo { animation: pop 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) both, bob 2.6s ease-in-out 0.6s infinite; }
-      [data-phase='hello'] .logo,
-      [data-phase='leaving'] .logo { transform: scale(0.72) translateY(-10px); }
+      .center { position: relative; display: flex; flex-direction: column; align-items: center; gap: clamp(18px, calc(var(--vh) * 5), 48px); padding: 16px; }
+      .logo { pointer-events: none; animation: bob 2.6s ease-in-out infinite; }
+      .enter .logo { animation: logoIn 0.8s cubic-bezier(0.2, 1.2, 0.4, 1) both, bob 2.6s ease-in-out 0.8s infinite; }
 
-      .slot { position: relative; display: grid; width: min(560px, calc(var(--vw) * 92)); min-height: 270px; }
+      .slot { position: relative; display: grid; width: min(560px, calc(var(--vw) * 92)); min-height: 300px; }
       .slot > * { grid-area: 1 / 1; }
 
       /* Loading: four pieces snapping together, again and again. */
       .loading { display: grid; justify-items: center; align-content: center; gap: 12px; transition: opacity 0.3s, transform 0.4s; }
       [data-phase='hello'] .loading,
       [data-phase='leaving'] .loading { opacity: 0; transform: scale(0.85); }
-      .pieces { position: relative; width: 84px; height: 84px; }
+      .pieces { position: relative; width: 120px; height: 120px; }
       .pieces svg {
         position: absolute;
-        width: 52px;
-        height: 52px;
+        width: 74px;
+        height: 74px;
         filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.3));
         animation: snap 2.2s cubic-bezier(0.3, 1.5, 0.5, 1) calc(var(--i) * 0.18s) infinite;
       }
-      .pieces svg:nth-child(1) { left: 0; top: 0; --fx: -26px; --fy: -26px; }
-      .pieces svg:nth-child(2) { right: 0; top: 0; --fx: 26px; --fy: -26px; transform: rotate(90deg); }
-      .pieces svg:nth-child(3) { right: 0; bottom: 0; --fx: 26px; --fy: 26px; }
-      .pieces svg:nth-child(4) { left: 0; bottom: 0; --fx: -26px; --fy: 26px; }
-      .text { margin: 6px 0 0; font-size: 20px; font-weight: 900; color: #fff7d1; -webkit-text-stroke: 4px #3b1d6e; paint-order: stroke fill; animation: breathe 1.4s ease-in-out infinite; }
-      .tagline { margin: 0; color: #c7d2fe; letter-spacing: 3px; text-transform: uppercase; font-size: 12px; font-weight: 700; opacity: 0.8; }
+      .pieces svg:nth-child(1) { left: 0; top: 0; --fx: -36px; --fy: -36px; }
+      .pieces svg:nth-child(2) { right: 0; top: 0; --fx: 36px; --fy: -36px; transform: rotate(90deg); }
+      .pieces svg:nth-child(3) { right: 0; bottom: 0; --fx: 36px; --fy: 36px; }
+      .pieces svg:nth-child(4) { left: 0; bottom: 0; --fx: -36px; --fy: 36px; }
+      .text { margin: 10px 0 0; font-size: 30px; font-weight: 900; color: #fff7d1; -webkit-text-stroke: 4px #3b1d6e; paint-order: stroke fill; animation: breathe 1.4s ease-in-out infinite; }
+      .tagline { margin: 0; color: #c7d2fe; letter-spacing: 3px; text-transform: uppercase; font-size: 15px; font-weight: 700; opacity: 0.8; }
 
       /* Greeting. */
-      .hello { display: grid; justify-items: center; align-content: center; gap: 6px; text-align: center; }
-      .av { position: relative; display: grid; place-items: center; animation: pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+      .hello { display: grid; justify-items: center; align-content: center; gap: 10px; text-align: center; }
+      .av { position: relative; display: grid; place-items: center; animation: pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) 0.15s both; }
       .bit {
         position: absolute;
         left: calc(50% - 13px);
@@ -160,7 +159,7 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
         width: 26px;
         height: 26px;
         opacity: 0;
-        animation: burst 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) 0.1s both;
+        animation: burst 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) 0.25s both;
       }
       .hello h1 {
         margin: 10px 0 0;
@@ -170,7 +169,7 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
         -webkit-text-stroke: 6px #3b1d6e;
         paint-order: stroke fill;
         text-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
-        animation: rise 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.15s both;
+        animation: rise 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) 0.5s both;
       }
       .lvl {
         padding: 4px 14px;
@@ -180,7 +179,7 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
         font-size: 16px;
         font-weight: 800;
         color: #c4b5fd;
-        animation: rise 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.3s both;
+        animation: rise 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.8s both;
       }
 
       /* Leaving: a round hole grows from the middle and the content zooms through it. */
@@ -194,6 +193,7 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
 
       @keyframes fadeIn { from { opacity: 0; } }
       @keyframes pop { from { opacity: 0; transform: scale(0.6); } }
+      @keyframes logoIn { from { opacity: 0; transform: scale(0.85); filter: blur(8px) brightness(1.8); } }
       @keyframes rise { from { opacity: 0; transform: translateY(16px) scale(0.9); } }
       @keyframes bob { 50% { translate: 0 -8px; } }
       @keyframes breathe { 50% { opacity: 0.55; } }

@@ -81,12 +81,21 @@
   <section class="stage">
     <div class="spot"></div>
     <div class="hero">
-      <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="heroSize()" />
+      <button class="hero-tap" [class.hop]="hop() % 2 === 1" [class.hop2]="hop() > 0 && hop() % 2 === 0" (click)="poke()" [attr.aria-label]="u.username">
+        <span class="breathe"><app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="heroSize()" /></span>
+      </button>
+      @for (h of hearts(); track h.id) {
+        <span class="heart" [style.--x.px]="h.x" [style.--r.deg]="h.r" [style.--d.ms]="h.d">{{ h.c }}</span>
+      }
+      <i class="twinkle t1"></i><i class="twinkle t2"></i><i class="twinkle t3"></i>
     </div>
-    <div class="pedestal"></div>
+    <div class="pedestal"><span class="pd-top"></span></div>
 
     <div class="who">
-      <h1>{{ u.username }}</h1>
+      <div class="name-row">
+        <app-my-clan-tag class="my-clan" [size]="32" />
+        <h1>{{ u.username }}</h1>
+      </div>
       <app-level-bar
         class="level"
         [label]="('lobby.level' | t) + ' ' + u.level"
@@ -160,8 +169,17 @@
         }
       </button>
       }
-      <button class="reward clan" [class.locked]="clanLocked()" (click)="clanLocked() || open('clan')" [style.--cc]="clans.clan()?.color" [title]="clanLocked() ? ('clan.lockedLevel' | t: { level: clanUnlockLevel }) : ''">
-        <span class="r-icon"><app-icon [name]="clanLocked() ? 'lock' : (clans.clan()?.badge ?? 'swords')" /></span>
+      <button class="reward clan" [class.locked]="clanLocked()" (click)="clanLocked() ? open('clanLocked') : open('clan')" [style.--cc]="clans.clan()?.color">
+        <span class="r-icon">
+          @if (clans.clan(); as myClan) {
+            <app-clan-crest [badge]="myClan.badge" [color]="myClan.color" [size]="52" />
+          } @else {
+            <app-icon name="clan" />
+            @if (clanLocked()) {
+              <span class="r-lock"><app-icon name="lock" /></span>
+            }
+          }
+        </span>
         <span class="r-text">
           <strong>{{ 'clan.title' | t }}</strong>
           <small>{{ clanLocked() ? ('clan.lockedLevel' | t: { level: clanUnlockLevel }) : clans.clan() ? '[' + clans.clan()!.tag + '] ' + clans.clan()!.name : ('clan.lobbyHint' | t) }}</small>
@@ -224,6 +242,9 @@
   }
   @case ('settings') {
     <app-settings-modal (closed)="modal.set(null)" />
+  }
+  @case ('clanLocked') {
+    <app-clan-locked-modal (closed)="modal.set(null)" />
   }
   @case ('achievements') {
     <app-achievements-modal (closed)="modal.set(null)" />

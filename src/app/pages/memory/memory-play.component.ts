@@ -1,5 +1,4 @@
 import { MatchTutorialComponent, TUTORIALS, TutorialStep, dailyTutorial, markTutorialSeen, needsTutorial } from '../../shared/match-tutorial.component';
-import { EnergyService } from '../../core/services/energy.service';
 import { MatchPauseComponent } from '../../shared/match-pause.component';
 import { firstValueFrom } from 'rxjs';
 import { lobbyBots, serverStandings, startBotMatch } from '../../core/race/bot-match';
@@ -17,7 +16,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { SoundService } from '../../core/services/sound.service';
 import { tierStyle } from '../../core/tiers';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
-import { MemoryCard, deckSize, faceText, hiddenDeck, localFaces } from '../../games/memory/memory-deck';
+import { MemoryCard, deckSize, bestGrid, faceText, hiddenDeck, localFaces } from '../../games/memory/memory-deck';
 import { CurtainService } from '../../shared/curtain/curtain.service';
 import { DailyChallengeService, DailyRunner } from '../../core/services/daily-challenge.service';
 import { DailyResultComponent } from '../../shared/daily-result.component';
@@ -36,6 +35,9 @@ const MISMATCH_MS = 750;
 const GAP = 10;
 
 /** Memory cards race: same shuffled deck for everyone, find all pairs first. */
+/** How long "Get ready" stays up (the board wiggles meanwhile) before 5-4-3-2-1. */
+const READY_MS = 1600;
+
 @Component({
   selector: 'app-memory-play',
   standalone: true,
@@ -44,7 +46,6 @@ const GAP = 10;
   styleUrls: ['../play/play.component.scss', './memory-play.component.scss'],
 })
 export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
-  private energy = inject(EnergyService);
   @ViewChild('board', { static: true }) boardRef!: ElementRef<HTMLDivElement>;
 
   private route = inject(ActivatedRoute);
@@ -59,7 +60,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private destroyed = false;
 
   readonly phase = signal<Phase>('countdown');
-  readonly countdown = signal('5');
+  readonly countdown = signal('HAZIR');
   readonly deck = signal<MemoryCard[]>([]);
   readonly open = signal<number[]>([]);
   readonly matched = signal<Set<number>>(new Set());
@@ -70,6 +71,8 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly result = signal<{ placement: number; timeMs: number; standings: Racer[] } | null>(null);
   readonly save = signal<SaveState>({ kind: 'saving' });
   readonly cardW = signal(100);
+  /** Grid columns, chosen to fit the screen (see bestGrid). */
+  readonly cols = signal(4);
 
   readonly ranked = signal(false);
   readonly emotes = new EmoteChannel();
@@ -129,7 +132,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
       // Günün Oyunu: the server times the run and reveals every card.
       this.dealer = (card) => firstValueFrom(this.api.flipDailyCard(card)).then((r) => r.face);
     } else {
-      // The server picks the board and keeps the bots' levels (energy is spent now).
+      // The server picks the board and keeps the bots' levels (bot matches are practice: no energy, no reward).
       const match = await startBotMatch(this.api, this.auth.loggedIn(), 'memory', cards, lobbyBots(q.get('rakip'), q.get('zorluk')), (r) => this.auth.setUser(r.user));
       if (this.destroyed) return;
       if (match.error) this.showToast(match.error);
@@ -245,11 +248,10 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private fitCards(): void {
     const el = this.boardRef?.nativeElement;
     if (!el) return;
-    const { cols, rows } = this.size();
-    const w = (el.clientWidth - (cols - 1) * GAP) / cols;
-    const h = (el.clientHeight - (rows - 1) * GAP) / rows;
+    const g = bestGrid(this.size().cards, el.clientWidth, el.clientHeight, GAP);
+    this.cols.set(g.cols);
     // Never edge to edge: at most 92% of the space, and never huge.
-    this.cardW.set(Math.max(40, Math.floor(Math.min(w, h * 0.75, 130) * 0.92)));
+    this.cardW.set(Math.max(40, Math.floor(Math.min(g.cardW, 130) * 0.92)));
   }
 
   // ------------------------------------------------------------ match flow
@@ -263,7 +265,6 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async playAgain(): Promise<void> {
-    if (!(await this.energy.gate('memory'))) return;
     const { seed: _old, ...params } = this.route.snapshot.queryParams;
     this.router
       .navigateByUrl('/', { skipLocationChange: true })
@@ -285,7 +286,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
           if (i === 0) this.sound.matchIntro();
           else this.sound.countdown(i === steps.length - 1);
           if (i === steps.length - 1) this.begin();
-        }, i * 800),
+        }, i === 0 ? 0 : READY_MS + (i - 1) * 800),
       ),
     );
   }

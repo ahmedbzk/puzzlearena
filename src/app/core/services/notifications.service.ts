@@ -19,6 +19,8 @@ export interface AppNotification {
 interface NotificationList {
   items: AppNotification[];
   unread: number;
+  /** The panel can switch the e-mail reminder off. */
+  emailReminder?: boolean;
 }
 
 /** Checked this often while signed in (the bell's red dot). */
@@ -37,10 +39,12 @@ export class NotificationsService {
   readonly unread = signal(0);
   readonly open = signal(false);
   readonly loaded = signal(false);
+  /** Panel rule: the e-mail reminder is on. */
+  private readonly emailRule = signal(true);
   /** The e-mail reminder sits at the top of the list until the address is confirmed. */
   readonly emailReminder = computed(() => {
     const u = this.auth.user();
-    return !!u && !u.emailVerified;
+    return this.emailRule() && !!u && !u.emailVerified;
   });
   /** Number on the bell: unread notifications, plus the e-mail reminder while it stands. */
   readonly badge = computed(() => this.unread() + (this.emailReminder() ? 1 : 0));
@@ -87,6 +91,7 @@ export class NotificationsService {
   }
 
   private apply(r: NotificationList): void {
+    this.emailRule.set(r.emailReminder !== false);
     this.items.set(r.items);
     this.unread.set(r.unread);
     this.loaded.set(true);

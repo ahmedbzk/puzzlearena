@@ -3,10 +3,9 @@ import { randomInt, randomUUID } from 'crypto';
 import { flagCheat } from '../common/cheat-flag';
 import { createSudoku, deckFaces, isSolvedSudoku } from '../daily-challenge/board-gen';
 import { plausibleJoins } from '../daily-challenge/daily-challenge.rules';
-import { takeEnergy } from '../users/energy-store';
 import { lockUser } from '../users/lock';
 import { PrismaService } from '../prisma/prisma.service';
-import { UNRANKED_REQUIRED, gameById } from '../users/progression';
+import { gameById } from '../users/progression';
 import { BotRace, OFFLINE_BOT_LEVELS, OFFLINE_BOT_SPEED, OfflineBotLevel, botRewardScale } from './bot-race';
 import { MatchRecorder, RecordPlayer } from './match-recorder.service';
 import { addFlip, boardCleared, flipState, parseFlips } from './memory-flips';
@@ -46,13 +45,12 @@ export class MatchesService {
   ) {}
 
   /**
-   * Starts a bot match: takes one energy and hands out a single-use ticket for the result.
+   * Starts a bot match and hands out a single-use ticket for the result.
    * The server picks the board (seed) and keeps the bots' levels on the ticket: the client
    * plays that board against those bots, and the result is checked against both.
    *
-   * The warm-up matches of a game (the UNRANKED_REQUIRED unranked ones that unlock ranked)
-   * cost no energy and still pay XP and gold. Open tickets count too, so starting several
-   * matches at once can't make more than that many free.
+   * Bot matches are practice: they cost no energy and pay no XP or gold (the result is still
+   * saved, and it counts toward the unranked matches that unlock ranked).
    */
   async start(userId: number, gameType: string, mode?: number, bots?: OfflineBotLevel[]) {
     const game = gameById(gameType);
@@ -60,18 +58,7 @@ export class MatchesService {
     if (mode === undefined || !(game.modes as readonly number[]).includes(mode)) throw new BadRequestException('Bu oyunda böyle bir mod yok.');
     const levels = bots?.length ? bots : DEFAULT_BOTS;
     const seed = randomInt(1, 2 ** 31);
-    const ticket = await this.prisma.$transaction(async (tx) => {
-      // One start at a time per player: otherwise parallel starts all see the same energy and warm-up count.
-      await lockUser(tx, userId);
-      const now = new Date();
-      const [played, open] = await Promise.all([
-        tx.matchPlayer.count({ where: { userId, match: { gameType, ranked: false } } }),
-        tx.matchTicket.count({ where: { userId, gameType, usedAt: null, createdAt: { gte: new Date(now.getTime() - TICKET_TTL_MS) } } }),
-      ]);
-      const warmUp = played + open < UNRANKED_REQUIRED;
-      const rewarded = warmUp || (await takeEnergy(tx, userId, now));
-      return tx.matchTicket.create({ data: { id: randomUUID(), userId, gameType, rewarded, mode, seed, bots: levels.join(',') } });
-    });
+    const ticket = await this.prisma.matchTicket.create({ data: { id: randomUUID(), userId, gameType, rewarded: false, mode, seed, bots: levels.join(',') } });
     return { ticketId: ticket.id, rewarded: ticket.rewarded, seed, bots: levels, user: await this.users.publicProfile(userId) };
   }
 

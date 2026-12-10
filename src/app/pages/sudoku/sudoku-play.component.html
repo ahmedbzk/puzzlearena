@@ -53,7 +53,7 @@
   }
 
   <!-- Board + number pad -->
-  <div class="sd-area">
+  <div class="sd-area" [class.attn]="phase() === 'countdown' && countdown() === 'HAZIR'">
     <div class="sd-board">
       @for (i of cells; track i) {
         <button class="sd-cell" [class]="cellClass(i)" (click)="select(i)">

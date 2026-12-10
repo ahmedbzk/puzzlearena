@@ -10,8 +10,11 @@ export const CLAN_UNLOCK_LEVEL = 5;
 /** Clan chat lines kept per clan. */
 export const CLAN_CHAT_KEEP = 100;
 
-/** Drawn icons a clan can wear as its badge. */
-export const CLAN_BADGES = ['shieldlevel', 'crown', 'trophy', 'swords', 'gem', 'energy', 'tornado', 'freeze', 'dice', 'ghost', 'jigsaw', 'sudoku', 'memory', 'chest', 'bulb', 'key'] as const;
+/** Drawn crests (assets/art/clan) offered when founding a clan or changing its badge. */
+export const CLAN_ART_BADGES = ['sun', 'moon', 'star', 'phoenix', 'galaxy', 'guard', 'storm', 'crystal', 'hourglass', 'compass', 'dragon', 'royal', 'snowflake', 'flame', 'rune', 'puzzlekey', 'owl', 'meteor', 'laurel', 'anchor', 'eagle', 'pegasus', 'lotus', 'kraken', 'gauntlet', 'hammer', 'eye', 'harp', 'bear', 'crosskeys', 'wolf', 'tree', 'egg', 'lion', 'griffin', 'sword', 'helmet', 'book', 'grail', 'tiger'] as const;
+/** The first badges were game icons: clans that picked one keep it. */
+export const CLAN_ICON_BADGES = ['shieldlevel', 'crown', 'trophy', 'swords', 'gem', 'energy', 'tornado', 'freeze', 'dice', 'ghost', 'jigsaw', 'sudoku', 'memory', 'chest', 'bulb', 'key'] as const;
+export const CLAN_BADGES = [...CLAN_ART_BADGES, ...CLAN_ICON_BADGES] as const;
 export const CLAN_COLORS = ['#f59e0b', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#94a3b8'] as const;
 
 /**

@@ -603,3 +603,13 @@
   &.ranked { color: #fde68a; }
 }
 .side .rivals h3 { margin-bottom: 10px; font-size: 13px; color: #c7d2fe; }
+
+/* "Get ready": the board shakes to pull the eye to it. */
+.stage.attn { animation: attn-shake 0.5s ease-in-out 3; }
+@keyframes attn-shake {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  20% { translate: -8px 0; rotate: -0.6deg; }
+  40% { translate: 7px 0; rotate: 0.5deg; }
+  60% { translate: -5px 0; rotate: -0.3deg; }
+  80% { translate: 3px 0; rotate: 0.2deg; }
+}

@@ -29,15 +29,9 @@ import { MedalComponent } from './medal.component';
             <p class="time">{{ 'dailyGame.yourTime' | t }} <strong>{{ format(saved()!.run.timeMs ?? clientTimeMs) }}</strong>
               @if (saved()!.run.mistakes) { · ❌ {{ 'dailyGame.mistakes' | t: { n: saved()!.run.mistakes } }} }
             </p>
-            <div class="rank-box">
-              <span class="r-label">{{ 'dailyGame.todayRank' | t }}</span>
-              <strong class="r-value">#{{ saved()!.run.rank }}</strong>
-              <span class="r-of">{{ 'dailyGame.finishers' | t: { n: saved()!.run.total ?? 0 } }}</span>
-            </div>
             <div class="save">
               <span class="coin"><span class="itx" [innerHTML]="'dailyGame.finishBonus' | t: { n: saved()!.coins }  | icons"></span></span>
             </div>
-            <p class="hint" [innerHTML]="'dailyGame.resultHint' | t"></p>
           }
           @default {
             <div class="medal"><app-icon name="hourglass" /></div>

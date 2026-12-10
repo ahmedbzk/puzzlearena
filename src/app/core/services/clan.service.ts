@@ -21,6 +21,8 @@ export interface ClanSummary {
   maxMembers: number;
   weekPoints: number;
   rank?: number | null;
+  /** Leader's name (clan search list only). */
+  leader?: string | null;
 }
 
 export interface ClanMemberView {

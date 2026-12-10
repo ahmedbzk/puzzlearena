@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { ApiService, GameId, errorMessage } from '../api/api.service';
+import { ApiService, errorMessage } from '../api/api.service';
 import { AuthService } from './auth.service';
 
 /**
@@ -52,19 +52,13 @@ export class EnergyService {
   /**
    * Before a match: resolves true to play. With energy left it resolves at once;
    * with none it asks (buy more / play as practice / cancel).
-   * Pass the game for a bot match: its warm-up matches (before ranked unlocks) are free.
+   * Bot matches are practice and never ask.
    */
-  gate(botGame?: GameId): Promise<boolean> {
-    if (!this.auth.user() || this.current() > 0 || (botGame && this.isWarmUp(botGame))) return Promise.resolve(true);
+  gate(): Promise<boolean> {
+    if (!this.auth.user() || this.current() > 0) return Promise.resolve(true);
     this.error.set(null);
     this.modal.set('gate');
     return new Promise((resolve) => (this.resolveGate = resolve));
-  }
-
-  /** The game's first unranked matches (until ranked unlocks) cost no energy against bots. */
-  isWarmUp(game: GameId): boolean {
-    const g = this.auth.user()?.games[game];
-    return !!g && g.unrankedPlayed < g.unrankedRequired;
   }
 
   buy(offer: 'coins' | 'gems'): void {

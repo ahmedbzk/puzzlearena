@@ -69,12 +69,12 @@ export class ClansService {
     const week = clanWeek().key;
     const clans = await this.prisma.clan.findMany({
       where: q ? { OR: [{ name: { contains: q } }, { tag: { contains: q.toLocaleUpperCase('en') } }] } : undefined,
-      include: { _count: { select: { members: true } } },
+      include: { _count: { select: { members: true } }, members: { where: { role: 'leader' }, take: 1, select: { user: { select: { username: true } } } } },
       take: 200,
     });
     const points = await this.weekTotals(clans.map((c) => c.id), week);
     const rows = clans
-      .map((c) => ({ ...this.summary(c, c._count.members), weekPoints: points.get(c.id) ?? 0 }))
+      .map((c) => ({ ...this.summary(c, c._count.members), leader: c.members[0]?.user.username ?? null, weekPoints: points.get(c.id) ?? 0 }))
       .sort((a, b) => b.weekPoints - a.weekPoints || b.members - a.members || a.id - b.id)
       .slice(0, 50);
     const [mine, requests] = await Promise.all([
@@ -166,7 +166,7 @@ export class ClansService {
   }
 
   private summary(c: { id: number; name: string; tag: string; badge: string; color: string; description: string; open: boolean; minLevel: number }, members: number) {
-    return { id: c.id, name: c.name, tag: c.tag, badge: c.badge, color: c.color, description: c.description, open: c.open, minLevel: c.minLevel, members, maxMembers: CLAN_MAX_MEMBERS };
+    return { id: c.id, name: c.name, tag: c.tag, badge: c.badge, color: c.color, description: c.description, open: c.open, minLevel: Math.max(CLAN_UNLOCK_LEVEL, c.minLevel), members, maxMembers: CLAN_MAX_MEMBERS };
   }
 
   private async weekTotals(ids: number[], week: string): Promise<Map<number, number>> {
@@ -341,8 +341,7 @@ export class ClansService {
     if (b.description !== undefined) data.description = this.rule(() => cleanClanDescription(b.description));
     if (b.open !== undefined) data.open = b.open !== false;
     if (b.minLevel !== undefined) data.minLevel = this.minLevel(b.minLevel);
-    if (b.badge !== undefined && CLAN_BADGES.includes(b.badge as (typeof CLAN_BADGES)[number])) data.badge = String(b.badge);
-    if (b.color !== undefined && CLAN_COLORS.includes(b.color as (typeof CLAN_COLORS)[number])) data.color = String(b.color);
+    // Badge and colour are the clan's identity: chosen once when it is founded, never changed.
     await this.prisma.clan.update({ where: { id: actor.clanId }, data });
     // Opened up: whoever was waiting gets in, as long as there is room.
     if (data.open === true) {
@@ -394,8 +393,8 @@ export class ClansService {
   }
 
   private minLevel(raw: unknown): number {
-    const n = Math.round(Number(raw ?? 1));
-    return Number.isFinite(n) ? Math.min(50, Math.max(1, n)) : 1;
+    const n = Math.round(Number(raw ?? CLAN_UNLOCK_LEVEL));
+    return Number.isFinite(n) ? Math.min(50, Math.max(CLAN_UNLOCK_LEVEL, n)) : CLAN_UNLOCK_LEVEL;
   }
 
   private rule<T>(fn: () => T): T {

@@ -688,3 +688,5 @@ app-avatar.tap:hover { transform: scale(1.06); }
 .conn-bars[data-bars='3'] i { background: #4ade80; }
 .conn-bars[data-bars='2'] i:nth-child(-n + 2) { background: #facc15; }
 .conn-bars[data-bars='1'] i:nth-child(1) { background: #f87171; }
+
+.seat-clan, .rs-clan { font-size: 12px; margin: 2px auto; }

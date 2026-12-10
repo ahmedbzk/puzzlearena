@@ -221,6 +221,7 @@
                 <div class="seat filled" [class.me]="s.me" [style.--c]="s.me ? '#7c5cff' : '#38bdf8'" [style.animation-delay.ms]="$index * 60">
                   <span class="seat-avatar"><app-face [value]="s.avatar" /></span>
                   <span class="seat-name">{{ s.name }}</span>
+                  @if (s.me) {<app-my-clan-tag class="seat-clan" [size]="22" />}
                   <span class="seat-sub">{{ (s.me ? 'play.you' : 'arena.matched') | t }}</span>
                   <span class="seat-ready">✓</span>
                 </div>
@@ -339,6 +340,7 @@
                         }
                         <app-avatar [emoji]="p.avatar" [frame]="p.frame" [size]="r.settings.maxPlayers > 4 ? 46 : 56" [class.tap]="!p.isBot && !p.isMe" (click)="!p.isBot && !p.isMe && community.openCard(userIdOf(p.id), 'room:' + r.code)" />
                         <b class="rs-name">{{ p.name }}</b>
+                        @if (p.isMe) {<app-my-clan-tag class="rs-clan" [size]="20" />}
                         <small class="rs-sub"><span class="itx" [innerHTML]="(p.isMe ? 'arena.youSuffix' : p.id === r.hostId ? 'arena.host' : p.isBot ? 'arena.bot' : p.away ? 'arena.awaitingConn' : 'arena.player') | t | icons"></span></small>
                         @if (p.isBot) {
                           <select class="lvl-select" [style.--lc]="levelOf(p.botLevel).color" [disabled]="!isHost()" [value]="p.botLevel ?? 'normal'" (change)="setBotLevelTo(p, $any($event.target).value)" [title]="'arena.botLevel' | t">

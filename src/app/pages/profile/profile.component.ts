@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { MyClanTagComponent } from '../../shared/clan/my-clan-tag.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService, GameId, ItemType, MatchSummary, PlayerStats, ShopItem, errorMessage } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
@@ -29,7 +30,7 @@ const TABS: { id: ProfileTab; icon: string; label: string }[] = [
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [LevelBarComponent, GameIconComponent, RouterLink, AvatarComponent, FaceComponent, TranslatePipe, IconsPipe, MedalComponent, AccountPanelComponent],
+  imports: [MyClanTagComponent, LevelBarComponent, GameIconComponent, RouterLink, AvatarComponent, FaceComponent, TranslatePipe, IconsPipe, MedalComponent, AccountPanelComponent],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss',
 })

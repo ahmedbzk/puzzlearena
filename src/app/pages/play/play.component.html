@@ -1,6 +1,6 @@
 <div class="play" [style.background]="tableCss(tableBackground())" [class.watching]="watchId()">
   <app-table-bg [value]="tableBackground()" />
-  <div #stage class="stage"></div>
+  <div #stage class="stage" [class.attn]="phase() === 'countdown' && countdown() === 'HAZIR'"></div>
 
   <app-match-exit [confirm]="phase() === 'countdown' || phase() === 'playing'" (exit)="home()" />
   <app-match-pause [enabled]="phase() === 'playing' && !daily" [paused]="paused()" (toggle)="togglePause()" (exit)="home()" />

@@ -44,6 +44,25 @@ export function deckSize(cards: number): DeckSize {
   return DECK_SIZES.find((d) => d.cards === cards) ?? DECK_SIZES[0];
 }
 
+/**
+ * Columns, rows and card width (cards are 3:4) that give the biggest cards in a box.
+ * Every full grid of the deck is tried (36: 4x9, 6x6, 9x4, 12x3 …), so a wide phone screen
+ * gets a wide grid instead of small cards in a square.
+ */
+export function bestGrid(cards: number, boxW: number, boxH: number, gap: number): { cols: number; rows: number; cardW: number } {
+  let best = { cols: 1, rows: cards, cardW: 0 };
+  for (let cols = 2; cols <= cards; cols++) {
+    if (cards % cols) continue;
+    const rows = cards / cols;
+    if (rows < 2) continue;
+    const w = (boxW - gap * (cols - 1)) / cols;
+    const h = (boxH - gap * (rows - 1)) / rows;
+    const cardW = Math.min(w, h * 0.75);
+    if (cardW > best.cardW) best = { cols, rows, cardW };
+  }
+  return best;
+}
+
 export function createDeck(seed: number, cards: number): MemoryCard[] {
   const size = deckSize(cards);
   const pairs = size.cards / 2;
