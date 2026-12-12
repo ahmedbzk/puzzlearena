@@ -44,6 +44,18 @@ export class GameHubComponent implements OnInit, OnDestroy {
   });
 
   readonly ladder = signal<RatingRow[] | null>(null);
+  /** League tab on the ladder: all, or one league (Bronz … Elmas). */
+  readonly ladderTier = signal<string>('all');
+  readonly ladderTiers = ['all', 'Bronz', 'Gümüş', 'Altın', 'Platin', 'Elmas'];
+  private loadingLadder?: Subscription;
+  setLadderTier(t: string): void {
+    const game = this.game()?.id as GameId | undefined;
+    this.ladderTier.set(t);
+    if (!game) return;
+    this.loadingLadder?.unsubscribe();
+    this.ladder.set(null);
+    this.loadingLadder = this.api.ratingLadder(game, t === 'all' ? 20 : 50, t === 'all' ? undefined : t).subscribe({ next: (r) => this.ladder.set(r), error: () => this.ladder.set([]) });
+  }
   readonly fastest = signal<LeaderboardRow[] | null>(null);
   readonly fastestMode = signal(48);
   readonly stats = signal<PlayerStats | null>(null);
@@ -115,7 +127,7 @@ export class GameHubComponent implements OnInit, OnDestroy {
     this.ladder.set(null);
     this.stats.set(null);
     this.loading.add(
-      this.api.ratingLadder(game, 20).subscribe({ next: (r) => this.ladder.set(r), error: () => this.ladder.set([]) }),
+      this.api.ratingLadder(game, this.ladderTier() === 'all' ? 20 : 50, this.ladderTier() === 'all' ? undefined : this.ladderTier()).subscribe({ next: (r) => this.ladder.set(r), error: () => this.ladder.set([]) }),
     );
     this.loading.add(this.api.stats(game).subscribe({ next: (s) => this.stats.set(s) }));
     this.dailyBoard.set(null);

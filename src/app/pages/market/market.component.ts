@@ -27,6 +27,7 @@ import { faceArt, frameArt } from '../../shared/faces/art';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { viewScale } from '../../core/viewport';
+import { BundleShowcaseComponent } from './bundle-showcase.component';
 
 type SortMode = 'rarity' | 'cheap' | 'expensive' | 'name';
 type WearType = 'avatar' | 'frame' | 'table' | 'emote';
@@ -36,7 +37,7 @@ type Tab = ItemType | 'coins' | 'gems' | 'deals';
 @Component({
   selector: 'app-market',
   standalone: true,
-  imports: [GameIconComponent, FaceComponent, TableBgComponent, AvatarComponent, TranslatePipe, IconsPipe],
+  imports: [BundleShowcaseComponent, GameIconComponent, FaceComponent, TableBgComponent, AvatarComponent, TranslatePipe, IconsPipe],
   templateUrl: './market.component.html',
   styleUrls: ['./market.component.scss', './market-deals.scss'],
 })
@@ -52,12 +53,14 @@ export class MarketComponent implements OnInit {
   private readonly i18n = inject(I18nService);
   /** Bundles on sale (Kampanyalar tab), null while loading. */
   readonly bundles = signal<ShopBundle[] | null>(null);
-  /** Bundle waiting for "Satın Al". */
+  /** Bundle opened big (showcase); bought from there with "Satın Al". */
   readonly confirmingBundle = signal<ShopBundle | null>(null);
   /** Ticks every second for the "ends in" countdowns. */
   readonly now = signal(Date.now());
   /** The player (or a link) picked a tab: the market no longer opens on Kampanyalar by itself. */
   private tabChosen = false;
+  /** "?paket=<id>" (from the lobby offer): open that bundle once the list arrives. */
+  private openBundle: string | null = null;
   readonly coinStore = signal<CoinStore | null>(null);
   /** Real-money package waiting for confirmation (gold or gems). */
   readonly confirming = signal<CoinPackage | GemPackage | null>(null);
@@ -81,7 +84,7 @@ export class MarketComponent implements OnInit {
   // ---- categories, sorting, details
   /** One simple row of categories; each has its own colour. label = i18n key. */
   readonly cats: { id: Tab; label: string; icon: string; color: string }[] = [
-    { id: 'deals', label: 'market.cat.deals', icon: 'chest', color: '#f43f5e' },
+    { id: 'deals', label: 'market.cat.deals', icon: 'campaign', color: '#f43f5e' },
     { id: 'avatar', label: 'market.tab.avatar', icon: 'art/avatars/cosmocat', color: '#a855f7' },
     { id: 'frame', label: 'market.tab.frame', icon: 'art/frames/gold', color: '#22d3ee' },
     { id: 'table', label: 'market.cat.table', icon: 'jigsaw', color: '#22c55e' },
@@ -375,6 +378,7 @@ export class MarketComponent implements OnInit {
         this.tabChosen = true;
       }
     });
+    this.openBundle = this.route.snapshot.queryParamMap.get('paket');
     const to = Number(this.route.snapshot.queryParamMap.get('hediye'));
     if (to > 0) {
       this.giftFriend = to;
@@ -586,6 +590,12 @@ export class MarketComponent implements OnInit {
         this.bundles.set(list);
         // Something on sale: the market opens on Kampanyalar.
         if (list.length && !this.tabChosen && this.tab() === 'avatar') this.tab.set('deals');
+        const want = this.openBundle && list.find((b) => b.id === this.openBundle);
+        this.openBundle = null;
+        if (want) {
+          this.tab.set('deals');
+          this.confirmingBundle.set(want);
+        }
       },
       error: () => this.bundles.set([]),
     });
@@ -624,9 +634,22 @@ export class MarketComponent implements OnInit {
     this.pickTab(next.avatar ? 'avatar' : next.frame ? 'frame' : next.table ? 'table' : 'emote');
   }
 
+  /** Opens the bundle big. */
   pickBundle(b: ShopBundle): void {
-    if (!b.price) return;
-    if (this.shortfall.check({ currency: 'gems', price: b.price, onRetry: () => this.pickBundle(b) })) this.confirmingBundle.set(b);
+    this.confirmingBundle.set(b);
+  }
+
+  /** "Satın Al" in the showcase: the gem shortfall pop-up first if the balance is short. */
+  buyShowcase(): void {
+    const b = this.confirmingBundle();
+    if (!b || !b.price) return;
+    if (this.shortfall.check({ currency: 'gems', price: b.price, onRetry: () => this.buyShowcase() })) this.confirmBundle();
+  }
+
+  tryShowcase(): void {
+    const b = this.confirmingBundle();
+    this.confirmingBundle.set(null);
+    if (b) this.tryBundle(b);
   }
 
   confirmBundle(): void {

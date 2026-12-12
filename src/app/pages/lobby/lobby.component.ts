@@ -1,4 +1,5 @@
 import { ChatService } from '../../core/chat/chat.service';
+import { OfferCardComponent } from './offer-card.component';
 import { SoundService } from '../../core/services/sound.service';
 import { MyClanTagComponent } from '../../shared/clan/my-clan-tag.component';
 import { viewH } from '../../core/viewport';
@@ -50,7 +51,7 @@ type LobbyModal = 'daily' | 'quests' | 'season' | 'settings' | 'support' | 'achi
 @Component({
   selector: 'app-lobby',
   standalone: true,
-  imports: [MyClanTagComponent, LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, SupportModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent, AchievementsModalComponent, TournamentModalComponent, SeasonEndModalComponent, ClanModalComponent, ClanLockedModalComponent, ClanCrestComponent],
+  imports: [OfferCardComponent, MyClanTagComponent, LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, SupportModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent, AchievementsModalComponent, TournamentModalComponent, SeasonEndModalComponent, ClanModalComponent, ClanLockedModalComponent, ClanCrestComponent],
   templateUrl: './lobby.component.html',
   styleUrl: './lobby.component.scss',
 })

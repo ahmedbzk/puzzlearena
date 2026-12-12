@@ -103,6 +103,8 @@ export class UsersService {
         LEFT JOIN user_ratings r ON r.user_id = u.id AND r.game_type = ${gameType}
         GROUP BY u.id, r.rating
         HAVING SUM(m.ranked = 0) >= ${UNRANKED_REQUIRED} AND SUM(m.ranked = 1) > 0
+        UNION ALL
+        SELECT u.id, r.rating FROM users u JOIN user_ratings r ON r.user_id = u.id AND r.game_type = ${gameType} WHERE u.role = 'bot'
       ) ladder
       WHERE ladder.rating > ${rating}
     `;

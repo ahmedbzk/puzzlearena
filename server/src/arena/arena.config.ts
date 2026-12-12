@@ -80,6 +80,15 @@ export const PARTY_KINDS = ['private', 'quick', 'ranked', 'duel', 'royale', 'tea
 /** Takım maçı (2v2): two teams of two in a room; a team wins when both of its players finish first. */
 export const TEAM_SIZE = 2;
 export const ROOM_NAME_MAX = 24;
+/** Hızlı Oyun can search this many games at once. */
+export const MAX_SEARCHES = 3;
+
+/** Rooms that are always open on the Oyun Odaları list (hosted by league accounts). */
+export const SHOWCASE_ROOMS: { game: string; party: 'private' | 'teams'; mode: number; maxPlayers: number; name: string }[] = [
+  { game: 'jigsaw', party: 'private', mode: 48, maxPlayers: 4, name: 'Akşam Yapbozu' },
+  { game: 'sudoku', party: 'teams', mode: 35, maxPlayers: 4, name: 'Sudoku Takımları' },
+  { game: 'memory', party: 'private', mode: 24, maxPlayers: 6, name: 'Hafıza Kulübü' },
+];
 export type PartyKind = (typeof PARTY_KINDS)[number];
 export const PRIVATE_MODES = [24, 48, 100, 150, 300, 500];
 

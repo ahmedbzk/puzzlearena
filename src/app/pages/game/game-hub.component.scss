@@ -196,3 +196,11 @@ td.player, td.tier { white-space: nowrap; }
 // Ladder rows open the player card.
 .tap:not(.me) { cursor: pointer; }
 .tap:not(.me):hover { filter: brightness(1.15); }
+.tier-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 800;
+  app-icon { font-size: 16px; }
+  &.active { border-color: var(--tc, #fff); color: var(--tc, #fff); background: color-mix(in srgb, var(--tc, #6366f1) 22%, transparent); }
+}

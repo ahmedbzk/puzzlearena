@@ -16,6 +16,28 @@ export class UpdateSettingsDto {
   @IsOptional() @Matches(LANG_CODE) language?: string;
 }
 
+const QUICK_GAMES = ['jigsaw', 'sudoku', 'memory'];
+
+/** What Hızlı Oyun remembers: the games ticked and each game's mode and size. */
+export interface QuickPrefs {
+  games: string[];
+  cfg: Record<string, { ranked: boolean; size: number }>;
+}
+
+/** Keeps only known games and sane values; anything else is dropped, never stored. */
+export function cleanQuickPrefs(raw: unknown): QuickPrefs {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { games?: unknown; cfg?: unknown };
+  const games = Array.isArray(r.games) ? [...new Set(r.games.filter((g): g is string => QUICK_GAMES.includes(g as string)))] : [];
+  const cfg: QuickPrefs['cfg'] = {};
+  const rc = (r.cfg && typeof r.cfg === 'object' ? r.cfg : {}) as Record<string, { ranked?: unknown; size?: unknown }>;
+  for (const g of QUICK_GAMES) {
+    const c = rc[g];
+    const size = Number(c?.size);
+    if (c && Number.isInteger(size) && size >= 4 && size <= 400) cfg[g] = { ranked: c.ranked === true, size };
+  }
+  return { games, cfg };
+}
+
 const DEFAULTS = { masterVolume: 80, sfxVolume: 80, uiVolume: 60, musicVolume: 45, muted: false, language: 'tr' };
 
 /** Player preferences stored on the server so they follow the account. */
@@ -36,6 +58,23 @@ export class SettingsService {
     });
     return pick(s);
   }
+
+  async quick(userId: number): Promise<QuickPrefs> {
+    const s = await this.prisma.userSettings.findUnique({ where: { userId }, select: { quickPrefs: true } });
+    if (!s?.quickPrefs) return { games: [], cfg: {} };
+    try {
+      return cleanQuickPrefs(JSON.parse(s.quickPrefs));
+    } catch {
+      return { games: [], cfg: {} };
+    }
+  }
+
+  async saveQuick(userId: number, raw: unknown): Promise<QuickPrefs> {
+    const prefs = cleanQuickPrefs(raw);
+    const quickPrefs = JSON.stringify(prefs);
+    await this.prisma.userSettings.upsert({ where: { userId }, create: { userId, ...DEFAULTS, quickPrefs }, update: { quickPrefs } });
+    return prefs;
+  }
 }
 
 function pick(s: typeof DEFAULTS) {
@@ -50,6 +89,16 @@ export class SettingsController {
   @Get()
   get(@CurrentUser() user: AuthUser) {
     return this.settings.get(user.id);
+  }
+
+  @Get('quick')
+  quick(@CurrentUser() user: AuthUser) {
+    return this.settings.quick(user.id);
+  }
+
+  @Put('quick')
+  saveQuick(@CurrentUser() user: AuthUser, @Body() body: unknown) {
+    return this.settings.saveQuick(user.id, body);
   }
 
   @Put()

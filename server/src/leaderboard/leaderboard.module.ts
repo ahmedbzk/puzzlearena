@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, DefaultValuePipe, Get, Injectable, Module, ParseIntPipe, Query } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { START_RATING, UNRANKED_REQUIRED, gameById, levelInfo, tierFor } from '../users/progression';
+import { START_RATING, TIERS, UNRANKED_REQUIRED, gameById, levelInfo, tierFor } from '../users/progression';
 
 @Injectable()
 export class LeaderboardService {
@@ -33,25 +33,40 @@ export class LeaderboardService {
   }
 
   /** Ranked ladder of one game: players who finished that game's unranked placement matches. */
-  async rating(game: string, limit: number) {
+  /** tier: one league only (Bronz … Elmas); positions stay the overall ladder positions. */
+  async rating(game: string, limit: number, tier?: string) {
+    const t = TIERS.findIndex((x) => x.name === tier);
+    const lo = t >= 0 ? TIERS[t].min : -1;
+    const hi = t >= 0 && TIERS[t + 1] ? TIERS[t + 1].min : 1_000_000;
     const rows = await this.prisma.$queryRaw<
-      { userId: number; username: string; avatar: string; rating: number | null; ranked: bigint }[]
+      { userId: number; username: string; avatar: string; rating: number | null; ranked: bigint; pos: bigint }[]
     >`
-      SELECT u.id AS userId, u.username, u.avatar, r.rating,
-             SUM(m.ranked = 1) AS ranked
-      FROM users u
-      JOIN match_players mp ON mp.user_id = u.id
-      JOIN matches m ON m.id = mp.match_id AND m.game_type = ${game}
-      LEFT JOIN user_ratings r ON r.user_id = u.id AND r.game_type = ${game}
-      GROUP BY u.id, u.username, u.avatar, r.rating
-      HAVING SUM(m.ranked = 0) >= ${UNRANKED_REQUIRED} AND SUM(m.ranked = 1) > 0
-      ORDER BY COALESCE(r.rating, ${START_RATING}) DESC, ranked DESC
+      SELECT * FROM (
+      SELECT ladder.*, ROW_NUMBER() OVER (ORDER BY COALESCE(rating, ${START_RATING}) DESC, ranked DESC) AS pos FROM (
+        SELECT u.id AS userId, u.username, u.avatar, r.rating,
+               SUM(m.ranked = 1) AS ranked
+        FROM users u
+        JOIN match_players mp ON mp.user_id = u.id
+        JOIN matches m ON m.id = mp.match_id AND m.game_type = ${game}
+        LEFT JOIN user_ratings r ON r.user_id = u.id AND r.game_type = ${game}
+        GROUP BY u.id, u.username, u.avatar, r.rating
+        HAVING SUM(m.ranked = 0) >= ${UNRANKED_REQUIRED} AND SUM(m.ranked = 1) > 0
+        UNION ALL
+        -- League players (role bot): on the ladder with their rating, no match rows needed.
+        SELECT u.id, u.username, u.avatar, r.rating, 8 + (u.id * 37) % 160 AS ranked
+        FROM users u
+        JOIN user_ratings r ON r.user_id = u.id AND r.game_type = ${game}
+        WHERE u.role = 'bot'
+      ) ladder
+      ) ranked_ladder
+      WHERE COALESCE(rating, ${START_RATING}) >= ${lo} AND COALESCE(rating, ${START_RATING}) < ${hi}
+      ORDER BY pos
       LIMIT ${limit}
     `;
-    return rows.map((r, i) => {
+    return rows.map((r) => {
       const rating = r.rating ?? START_RATING;
       return {
-        position: i + 1,
+        position: Number(r.pos),
         userId: r.userId,
         username: r.username,
         avatar: r.avatar,
@@ -97,8 +112,9 @@ export class LeaderboardController {
   rating(
     @Query('game', new DefaultValuePipe('jigsaw')) game: string,
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @Query('tier') tier?: string,
   ) {
-    return this.leaderboard.rating(checkGame(game), clampLimit(limit));
+    return this.leaderboard.rating(checkGame(game), clampLimit(limit), tier);
   }
 
   @Get('xp')

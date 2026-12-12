@@ -88,9 +88,9 @@ export class AdminService {
     const online = new Date(now - 2 * 60_000);
     const [users, newDay, newWeek, activeDay, activeWeek, onlineNow, matchesDay, matchesWeek, revenue, revenueWeek, byKind, topItems, banned] =
       await Promise.all([
-        this.prisma.user.count(),
-        this.prisma.user.count({ where: { createdAt: { gte: day } } }),
-        this.prisma.user.count({ where: { createdAt: { gte: week } } }),
+        this.prisma.user.count({ where: { role: { not: 'bot' } } }),
+        this.prisma.user.count({ where: { createdAt: { gte: day }, role: { not: 'bot' } } }),
+        this.prisma.user.count({ where: { createdAt: { gte: week }, role: { not: 'bot' } } }),
         this.prisma.user.count({ where: { lastSeenAt: { gte: day } } }),
         this.prisma.user.count({ where: { lastSeenAt: { gte: week } } }),
         this.prisma.user.count({ where: { lastSeenAt: { gte: online } } }),

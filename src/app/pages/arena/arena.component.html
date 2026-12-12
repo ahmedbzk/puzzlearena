@@ -219,6 +219,17 @@
             </div>
           </header>
 
+          @if (multiQueues().length > 1) {
+            <div class="multi-q">
+              <small>{{ 'arena.searchingIn' | t }}</small>
+              @for (m of multiQueues(); track m.game) {
+                <span class="mq" [class.ranked]="m.ranked" [class.lead]="queue()?.game === m.game">
+                  <app-icon [name]="m.game" /> <b>{{ 'game.' + m.game + '.short' | t }}</b>
+                  <em>{{ m.status?.waiting ?? 1 }}/{{ m.status?.maxPlayers ?? '–' }}</em>
+                </span>
+              }
+            </div>
+          }
           <section class="pc-seats">
             @for (s of queueSeats(); track $index) {
               @if (s) {

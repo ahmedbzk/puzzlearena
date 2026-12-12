@@ -20,7 +20,7 @@ import {
   speedSlackMs,
 } from './arena.config';
 import type { PartyKind } from './arena.config';
-import { BOT_PROFILES, BOT_SKILLS, BotSim, Rng, randomSeed, subSeed } from './shared';
+import { BOT_PROFILES, BOT_SKILLS, BotSim, PLAYER_COLORS, Rng, randomSeed, subSeed } from './shared';
 import { GameRules, MemorySteps, StepTracker, rulesOf } from './games';
 import { deckFaces } from '../daily-challenge/board-gen';
 
@@ -179,6 +179,8 @@ export class Room {
   chat: RoomChatLine[] = [];
   private chatSeq = 1;
   hostId: string | null = null;
+  /** Showcase room on the Oyun Odaları list: a league account holds it until a real player joins. */
+  showcase = false;
   spec: RoundSpec | null = null;
   roundStartsAt = 0;
   startedAt = new Date();
@@ -245,8 +247,27 @@ export class Room {
     this.participants.push(p);
     if (this.isTeams) p.team = this.openTeam();
     if (!this.hostId) this.hostId = p.id;
+    // The first real player takes over a showcase room: it is their room from now on.
+    if (this.showcase) {
+      this.showcase = false;
+      this.hostId = p.id;
+    }
     this.emitRoom();
     if (this.chat.length) this.host.send(p, 'room:chatlog', this.chat);
+    return p;
+  }
+
+  /** Showcase room: its host is a league account (played as a bot once a real player starts the match). */
+  addHostBot(name: string, avatar: string, frame: string | null): Participant {
+    const n = this.botCounter++;
+    const p = this.blank(`b${n}`, null, name, avatar, PLAYER_COLORS[1 % PLAYER_COLORS.length], true);
+    p.botSkill = BOT_SKILLS[n % BOT_SKILLS.length];
+    p.frame = frame;
+    this.participants.push(p);
+    if (this.isTeams) p.team = this.openTeam();
+    this.hostId = p.id;
+    this.showcase = true;
+    this.emitRoom();
     return p;
   }
 

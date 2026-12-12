@@ -1,4 +1,7 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { API_URL } from '../../core/api/api.service';
+import { QuickMatchDialogComponent } from '../../shared/quick-match/quick-match-dialog.component';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
@@ -16,7 +19,7 @@ import { tierStyle } from '../../core/tiers';
 @Component({
   selector: 'app-games',
   standalone: true,
-  imports: [TranslatePipe, GameIconComponent, IconsPipe],
+  imports: [TranslatePipe, GameIconComponent, IconsPipe, QuickMatchDialogComponent],
   templateUrl: './games.component.html',
   styleUrl: './games.component.scss',
 })
@@ -27,6 +30,22 @@ export class GamesComponent {
   readonly selected = inject(SelectedGameService);
   readonly games = GAMES;
   readonly tier = tierStyle;
+
+  readonly quickOpen = signal(false);
+  /** Open rooms of every game (shown on the Oyun Odaları button). */
+  readonly roomCount = signal(0);
+  private http = inject(HttpClient);
+
+  constructor() {
+    const load = () => this.http.get<{ rooms: { full: boolean }[] }>(`${API_URL}/arena/rooms`).subscribe({ next: (r) => this.roomCount.set(r.rooms.filter((x) => !x.full).length), error: () => undefined });
+    load();
+    const t = setInterval(load, 10000);
+    inject(DestroyRef).onDestroy(() => clearInterval(t));
+  }
+
+  openRooms(): void {
+    void this.router.navigate(['/odalar']);
+  }
 
   readonly learn = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('hedef') === 'egitim')), { initialValue: false });
 

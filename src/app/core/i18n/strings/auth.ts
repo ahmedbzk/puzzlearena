@@ -55,8 +55,6 @@ export const AUTH: Bundle = {
     'acc.addEmail': 'E-posta ekle',
     'acc.emailSent': 'Kodu e-postana gönderdik.',
     'acc.emailVerified': 'E-postan onaylandı.',
-    'acc.remindVerify': 'E-postanı onayla',
-    'acc.remindAdd': 'Hesabına e-posta ekle',
 
     // welcome
     'welcome.newTitle': 'Oyuna hoş geldin, {name}!',
@@ -126,7 +124,6 @@ export const AUTH: Bundle = {
     'chat.clearAsk': 'Sohbet senden silinsin mi?',
     'chat.clearYes': 'Sil',
     'chat.clearNo': 'Vazgeç',
-    'chat.deleteMine': 'Mesajı iki taraftan da sil',
   },
   en: {
     'gift.ownedTitle': '{name} already has this!',
@@ -177,8 +174,6 @@ export const AUTH: Bundle = {
     'acc.addEmail': 'Add e-mail',
     'acc.emailSent': 'We sent the code to your e-mail.',
     'acc.emailVerified': 'Your e-mail is confirmed.',
-    'acc.remindVerify': 'Confirm your e-mail',
-    'acc.remindAdd': 'Add an e-mail to your account',
 
     // welcome
     'welcome.newTitle': 'Welcome to the game, {name}!',
@@ -248,6 +243,5 @@ export const AUTH: Bundle = {
     'chat.clearAsk': 'Clear this chat for you?',
     'chat.clearYes': 'Clear',
     'chat.clearNo': 'Cancel',
-    'chat.deleteMine': 'Delete for both sides',
   },
 };

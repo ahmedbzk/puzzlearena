@@ -21,9 +21,9 @@
       </div>
 
       <div class="stats">
-        <div class="stat"><app-icon name="swords" /><strong>{{ stats()?.played ?? '–' }}</strong><small>{{ 'profile.matches' | t }}</small></div>
-        <div class="stat"><app-icon name="trophy" /><strong>{{ stats()?.wins ?? '–' }}</strong><small>{{ 'profile.wins' | t }}</small></div>
-        <div class="stat"><app-icon name="tier-gold" /><strong>{{ 'profile.percent' | t: { n: winRate() } }}</strong><small>{{ 'profile.winRate' | t }}</small></div>
+        <div class="stat"><app-icon name="matches" /><strong>{{ stats()?.played ?? '–' }}</strong><small>{{ 'profile.matches' | t }}</small></div>
+        <div class="stat"><app-icon name="wins" /><strong>{{ stats()?.wins ?? '–' }}</strong><small>{{ 'profile.wins' | t }}</small></div>
+        <div class="stat"><app-icon name="winrate" /><strong>{{ 'profile.percent' | t: { n: winRate() } }}</strong><small>{{ 'profile.winRate' | t }}</small></div>
         <div class="stat"><app-icon name="hourglass" /><strong>{{ stats() ? duration(stats()!.totalPlayMs) : '–' }}</strong><small>{{ 'profile.time' | t }}</small></div>
       </div>
 
@@ -64,14 +64,19 @@
 
           <section class="panel">
             <h3 class="sec-title"><app-icon name="hourglass" /> {{ 'profile.records' | t }}</h3>
-            <div class="records">
-              @for (mode of modes; track mode.pieces) {
-                <div class="rec" [class.has]="!!jigsawBest()?.bestByMode?.[mode.pieces]">
-                  <small><app-icon name="jigsaw" /> {{ mode.pieces }}</small>
-                  <strong>{{ jigsawBest()?.bestByMode?.[mode.pieces] ? format(jigsawBest()!.bestByMode[mode.pieces]) : '–' }}</strong>
+            @for (g of recordGames(); track g.id) {
+              <div class="rec-game">
+                <span class="rg-name"><app-icon [name]="'rec-' + g.id" /> {{ 'game.' + g.id + '.short' | t }}</span>
+                <div class="records" [style.--n]="g.sizes.length">
+                  @for (z of g.sizes; track z.n) {
+                    <div class="rec" [class.has]="z.ms !== null">
+                      <small>{{ z.label }}</small>
+                      <strong>{{ z.ms !== null ? format(z.ms) : '–' }}</strong>
+                    </div>
+                  }
                 </div>
-              }
-            </div>
+              </div>
+            }
           </section>
         }
 

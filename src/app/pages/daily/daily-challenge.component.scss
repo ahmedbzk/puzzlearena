@@ -154,7 +154,7 @@ section:nth-child(3) { animation-delay: 120ms; }
   gap: 6px;
   li {
     display: grid;
-    grid-template-columns: 34px 34px 1fr auto;
+    grid-template-columns: 30px 28px 34px 1fr auto;
     align-items: center;
     gap: 8px;
     padding: 6px 10px;
@@ -164,6 +164,8 @@ section:nth-child(3) { animation-delay: 120ms; }
     &.me { background: rgba(56, 189, 248, 0.22); outline: 2px solid rgba(56, 189, 248, 0.7); }
     &.gap { margin-top: 8px; }
   }
+  .num { text-align: right; font-weight: 900; font-size: 15px; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.85); }
+  .top .num { color: #fde047; }
   .pos { text-align: center; font-weight: 900; font-size: 18px; }
   .av { width: 34px; height: 34px; display: grid; place-items: center; font-size: 24px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }

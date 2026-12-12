@@ -689,3 +689,17 @@ app-avatar.tap:hover { transform: scale(1.06); }
 .conn-bars[data-bars='1'] i:nth-child(1) { background: #f87171; }
 
 .seat-clan, .rs-clan { font-size: 12px; margin: 2px auto; }
+
+/* Hızlı Oyun in several games: one chip per search. */
+.multi-q {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 0 16px 10px;
+  small { width: 100%; text-align: center; font-size: 12px; font-weight: 800; color: rgba(255, 255, 255, 0.7); text-transform: uppercase; letter-spacing: 0.04em; }
+}
+.mq {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 99px; font-size: 14px;
+  background: rgba(255, 255, 255, 0.1); border: 2px solid rgba(255, 255, 255, 0.15);
+  app-icon { font-size: 22px; }
+  em { font-style: normal; font-weight: 900; color: #a5f3fc; }
+  &.ranked { border-color: rgba(251, 191, 36, 0.6); }
+  &.lead { background: rgba(56, 189, 248, 0.25); border-color: #38bdf8; }
+}

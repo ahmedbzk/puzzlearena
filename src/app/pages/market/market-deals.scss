@@ -35,6 +35,9 @@
     var(--panel);
   border: 2px solid rgba(244, 63, 94, 0.45);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3), inset 0 -4px 0 rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+  &:hover { transform: translateY(-3px); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.4), 0 0 0 2px rgba(244, 63, 94, 0.5), inset 0 -4px 0 rgba(0, 0, 0, 0.2); }
   animation: dealIn 0.4s ease-out both;
   animation-delay: calc(var(--i) * 60ms);
   &.done { border-color: rgba(74, 222, 128, 0.45); opacity: 0.85; }

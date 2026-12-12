@@ -5,6 +5,23 @@
   </div>
 </header>
 
+@if (!learn()) {
+  <!-- Without picking a game first: quick match (game → Normal/Dereceli → size) or every open room. -->
+  <nav class="quick-bar">
+    <button class="qb quick" (click)="quickOpen.set(true)">
+      <span class="qb-ico"><app-icon name="quickplay" /></span>
+      <span class="qb-text"><strong>{{ 'games.quick' | t }}</strong><small>{{ 'games.quickSub' | t }}</small></span>
+    </button>
+    <button class="qb rooms" (click)="openRooms()">
+      <span class="qb-ico"><app-icon name="rooms" /></span>
+      <span class="qb-text"><strong>{{ 'games.rooms' | t }}</strong><small>{{ 'games.roomsSub' | t }}</small></span>
+      @if (roomCount() > 0) {
+        <span class="qb-count">{{ roomCount() }}</span>
+      }
+    </button>
+  </nav>
+}
+
 <section class="games">
   @for (g of games; track g.id; let i = $index) {
     <button class="game" [class.soon]="!g.available" [style.--g]="g.gradient" [style.--a]="g.accent" [style.animation-delay.ms]="i * 80" (click)="choose(g)">
@@ -36,3 +53,7 @@
     </button>
   }
 </section>
+
+@if (quickOpen()) {
+  <app-quick-match-dialog (closed)="quickOpen.set(false)" />
+}

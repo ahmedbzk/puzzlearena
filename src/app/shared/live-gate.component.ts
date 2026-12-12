@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Router } from '@angular/router';
 import { LiveService, pickText } from '../core/live/live.service';
 import { AuthService } from '../core/services/auth.service';
 import { I18nService, TranslatePipe } from '../core/i18n/i18n.service';
@@ -91,7 +90,6 @@ export class LiveGateComponent {
   readonly live = inject(LiveService);
   private auth = inject(AuthService);
   private i18n = inject(I18nService);
-  private router = inject(Router);
 
   readonly isAdmin = computed(() => this.auth.user()?.role === 'admin');
   readonly message = computed(() => pickText(this.live.flags()?.maintenance.message, this.i18n.lang()) || this.i18n.t('live.maintenanceText'));

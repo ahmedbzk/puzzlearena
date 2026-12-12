@@ -1,7 +1,7 @@
 <div class="screen">
   <header class="titlebar">
     <button class="tb-back" (click)="back()" [title]="'nav.backToLobby' | t"><app-icon class="bk" name="arrow-left" /></button>
-    <h2><span class="tb-icon"><app-icon name="calendar" /></span> {{ 'lobby.dailyGame' | t }}</h2>
+    <h2><span class="tb-icon"><app-icon [name]="game()?.id ?? 'calendar'" /></span> {{ 'lobby.dailyGame' | t }}</h2>
     <span class="tb-side reset" [title]="'dailyGame.resetTitle' | t"><app-icon name="hourglass" /> {{ resetIn() }}</span>
   </header>
 
@@ -85,12 +85,13 @@
 
       <!-- ============================================================ leaderboard -->
       <section class="board">
-        <h3 class="sec-title"><span class="itx" [innerHTML]="'dailyGame.board' | t  | icons"></span></h3>
+        <h3 class="sec-title"><app-icon name="todayrank" /> {{ 'dailyGame.board' | t | noEmoji }}</h3>
         @if (s.rows.length) {
           <ol class="rows">
             @for (r of s.rows; track r.userId) {
               <li [class.me]="r.userId === auth.user()?.id" [class.top]="r.position <= 3">
-                <span class="pos"><app-medal [place]="r.position" other="number" /></span>
+                <span class="num">{{ r.position }}.</span>
+                <span class="pos">@if (r.position <= 3) { <app-medal [place]="r.position" /> }</span>
                 <span class="av"><app-face [value]="r.avatar" /></span>
                 <span class="name">{{ r.username }}</span>
                 <span class="time">{{ format(r.timeMs) }}</span>
@@ -98,7 +99,8 @@
             }
             @if (myRowOutside() && s.me; as me) {
               <li class="me gap">
-                <span class="pos">{{ me.rank }}</span>
+                <span class="num">{{ me.rank }}.</span>
+                <span class="pos"></span>
                 <span class="av"><app-face [value]="auth.user()?.avatar" /></span>
                 <span class="name">{{ auth.user()?.username }}</span>
                 <span class="time">{{ format(me.timeMs ?? 0) }}</span>

@@ -1,0 +1,109 @@
+<div class="rooms-page">
+  <!-- ============================================================ hero -->
+  <header class="rm-hero">
+    <button class="back" (click)="back()" [title]="'hub.backToGames' | t"><app-icon name="arrow-left" /></button>
+    <span class="hero-art"><app-icon name="rooms" /></span>
+    <div class="hero-text">
+      <h1>{{ 'rooms.title' | t }}</h1>
+      <p>{{ 'rooms.sub' | t }}</p>
+      <div class="stats">
+        <span class="stat"><b>{{ counts()['all'] }}</b> {{ 'rooms.statRooms' | t }}</span>
+        <span class="stat"><b>{{ waiting() }}</b> {{ 'rooms.statPlayers' | t }}</span>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <button class="create" (click)="creating.set(true)"><span class="c-plus">＋</span> {{ 'rooms.create' | t }}</button>
+      <div class="code">
+        <small>{{ 'rooms.joinByCode' | t }}</small>
+        <div class="code-row">
+          <input maxlength="8" [placeholder]="'hub.roomCode' | t" [value]="joinCode()" (input)="joinCode.set($any($event.target).value.toUpperCase())" (keydown.enter)="joinByCode()" />
+          <button [disabled]="joinCode().trim().length < 4" (click)="joinByCode()">{{ 'hub.join' | t }}</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- ============================================================ filters -->
+    <aside class="side">
+      <h4>{{ 'rooms.filterGame' | t }}</h4>
+      <button class="f-game" [class.on]="game() === 'all'" style="--g: linear-gradient(135deg, #6366f1, #8b5cf6)" (click)="game.set('all')">
+        <span class="f-ico"><app-icon name="rooms" /></span>
+        <span class="f-name">{{ 'rooms.allGames' | t }}</span>
+        <b class="f-count">{{ counts()['all'] }}</b>
+      </button>
+      @for (g of games; track g.id) {
+        <button class="f-game" [class.on]="game() === g.id" [style.--g]="g.gradient" (click)="game.set($any(g.id))">
+          <span class="f-ico"><app-icon [name]="g.id" /></span>
+          <span class="f-name">{{ 'game.' + g.id + '.short' | t }}</span>
+          <b class="f-count">{{ counts()[g.id] }}</b>
+        </button>
+      }
+      <h4>{{ 'rooms.filterType' | t }}</h4>
+      <div class="f-modes">
+        @for (m of modes; track m) {
+          <button [class.on]="mode() === m" (click)="mode.set(m)">{{ modeName(m) }}</button>
+        }
+      </div>
+      <label class="f-toggle">
+        <input type="checkbox" [checked]="hideFull()" (change)="hideFull.set($any($event.target).checked)" />
+        <span class="sw"></span> {{ 'rooms.hideFull' | t }}
+      </label>
+    </aside>
+
+    <!-- ============================================================ rooms -->
+    <section class="list">
+      <div class="list-head">
+        <h3>{{ game() === 'all' ? ('rooms.allGames' | t) : ('game.' + game() + '.name' | t) }} <small>{{ shown().length }}</small></h3>
+        <button class="refresh" [class.spin]="loading()" (click)="load()" [title]="'rooms.refresh' | t">↻</button>
+      </div>
+      @if (rooms() === null) {
+        <p class="empty-line">{{ 'market.loading' | t }}</p>
+      } @else {
+        <div class="grid">
+          @for (r of shown(); track r.code; let i = $index) {
+            <article class="room" [class.full]="r.full" [style.--g]="gradient(r.game)" [style.--i]="i">
+              <div class="r-top">
+                <span class="r-tag">{{ modeName(r.party) }}</span>
+                @if (r.locked) {
+                  <span class="r-lock"><app-icon name="lock" /></span>
+                }
+                <span class="r-art"><app-icon [name]="r.game" /></span>
+                <b class="r-name">{{ title(r) }}</b>
+                <small class="r-meta">{{ 'game.' + r.game + '.short' | t }} · {{ size(r) }}</small>
+              </div>
+              <div class="r-mid">
+                <span class="r-host">
+                  <span class="r-face"><app-face [value]="r.host.avatar" /></span>
+                  <span><small>{{ 'hub.roomHost' | t }}</small><b>{{ r.host.name }}</b></span>
+                </span>
+                <span class="r-seats">
+                  <span class="r-dots">
+                    @for (s of seats(r.maxPlayers); track $index) {
+                      <i [class.on]="$index < r.players"></i>
+                    }
+                  </span>
+                  <b>{{ r.players }}/{{ r.maxPlayers }}</b>
+                </span>
+              </div>
+              <button class="r-join" [disabled]="r.full" (click)="join(r)">
+                @if (r.locked && !r.full) {<app-icon name="lock" />}
+                {{ (r.full ? 'hub.roomFull' : 'hub.roomJoin') | t }}
+              </button>
+            </article>
+          } @empty {
+            <div class="empty">
+              <span class="e-art"><app-icon name="rooms" /></span>
+              <p>{{ (rooms()!.length ? 'rooms.noMatch' : 'hub.openRoomsEmpty') | t }}</p>
+              <button class="create" (click)="creating.set(true)"><span class="c-plus">＋</span> {{ 'rooms.create' | t }}</button>
+            </div>
+          }
+        </div>
+      }
+    </section>
+  </div>
+</div>
+
+@if (creating()) {
+  <app-create-room-dialog [startGame]="game() === 'all' ? null : game()" (closed)="creating.set(false)" />
+}

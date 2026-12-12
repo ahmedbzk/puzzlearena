@@ -64,6 +64,13 @@
     <div class="body ranks" [class.single]="g.id !== 'jigsaw'">
       <section class="panel col ladder">
         <h3 class="panel-title">{{ 'hub.ladder' | t: { game: g.short } }}</h3>
+        <div class="mode-chips tier-chips">
+          @for (t of ladderTiers; track t) {
+            <button [class.active]="ladderTier() === t" [style.--tc]="t === 'all' ? null : tier(t).color" (click)="setLadderTier(t)">
+              @if (t === 'all') {{{ 'hub.allLeagues' | t }}} @else {<app-icon [name]="tier(t).art" /> {{ tier(t).name }}}
+            </button>
+          }
+        </div>
         <div class="scroll">
           @if (ladder(); as rows) {
             @if (rows.length === 0) {

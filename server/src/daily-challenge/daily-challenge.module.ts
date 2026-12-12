@@ -33,7 +33,6 @@ const START_ALLOWANCE_MS = 8_000;
 /** The play screen calls start again when its countdown ends: the open run is reused, not restarted. */
 const START_REUSE_MS = 10 * 60_000;
 
-const GAME_LABEL: Record<DailyChallengeGame, string> = { jigsaw: 'Puzzle', sudoku: 'Sudoku', memory: 'Hafıza Kartları' };
 
 export class FlipChallengeDto {
   @Type(() => Number)
@@ -233,11 +232,11 @@ export class DailyChallengeService {
     const done = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.dailyChallengeRun.updateMany({
         where: { userId, day: run.day, finishedAt: null },
-        data: { finishedAt: now, timeMs, mistakes, moves, finishCoins: FINISH_COINS },
+        // Nothing is paid now: the finish coins come with the rank reward once the day is over
+        // and its ranking is final (finishCoins stays 0 until then = not paid yet).
+        data: { finishedAt: now, timeMs, mistakes, moves },
       });
-      if (updated.count === 0) return false;
-      await applyCoins(tx, userId, FINISH_COINS, 'daily_challenge', run.day, `Günün Oyunu · ${GAME_LABEL[run.gameType as DailyChallengeGame] ?? run.gameType} bitirildi`);
-      return true;
+      return updated.count > 0;
     });
     if (!done) throw new BadRequestException('Bu deneme zaten kaydedildi.');
 
@@ -264,7 +263,7 @@ export class DailyChallengeService {
       const ok = await this.prisma.$transaction(async (tx) => {
         const marked = await tx.dailyChallengeRun.updateMany({
           where: { userId, day: run.day, claimedAt: null },
-          data: { claimedAt: new Date(), finalRank: reward.rank, rewardCoins: reward.coins, rewardGems: reward.gems },
+          data: { claimedAt: new Date(), finalRank: reward.rank, rewardCoins: reward.coins - reward.finishCoins, rewardGems: reward.gems, finishCoins: run.finishCoins || reward.finishCoins },
         });
         if (marked.count === 0) return false;
         const note = `Günün Oyunu ${run.day} · ${reward.rank}. sıra`;
@@ -317,9 +316,12 @@ export class DailyChallengeService {
     };
   }
 
-  private async rewardOf(run: RankedRun & { gameType: string }): Promise<PendingReward> {
+  private async rewardOf(run: RankedRun & { gameType: string; finishCoins: number }): Promise<PendingReward> {
     const [rank, total] = await Promise.all([this.rankOf(run), this.finishedCount(run.day)]);
-    return { day: run.day, game: run.gameType, timeMs: run.timeMs!, rank, total, ...rankReward(rank, total) };
+    const r = rankReward(rank, total);
+    // Runs from before this rule got their finish coins on the spot (finishCoins > 0).
+    const finishCoins = run.finishCoins > 0 ? 0 : FINISH_COINS;
+    return { day: run.day, game: run.gameType, timeMs: run.timeMs!, rank, total, coins: r.coins + finishCoins, gems: r.gems, finishCoins };
   }
 
   /** Finished runs of the last 30 days whose rank reward wasn't collected yet. */
@@ -344,8 +346,11 @@ interface PendingReward {
   timeMs: number;
   rank: number;
   total: number;
+  /** All coins of the day: rank reward + finish coins. */
   coins: number;
   gems: number;
+  /** The finish coins inside coins (0 for runs paid at finish under the old rule). */
+  finishCoins: number;
 }
 
 /** What the client shows in the reward list (same rules as rankReward). */

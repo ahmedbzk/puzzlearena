@@ -28,7 +28,7 @@
   } @else {
     <div class="deals">
       @for (b of bundles(); track b.id; let i = $index) {
-        <article class="deal" [class.done]="!b.price" [style.--i]="i">
+        <article class="deal" [class.done]="!b.price" [style.--i]="i" (click)="pickBundle(b)">
           <header class="dl-head">
             <div class="dl-title">
               <strong>{{ text(b.name) }}</strong>
@@ -84,9 +84,9 @@
               }
             </div>
             <div class="dl-actions">
-              <button class="dl-try" (click)="tryBundle(b)">{{ 'market.deal.try' | t }}</button>
+              <button class="dl-try" (click)="$event.stopPropagation(); tryBundle(b)">{{ 'market.deal.try' | t }}</button>
               @if (b.price) {
-                <button class="gem-btn dl-buy" [class.short]="!canAffordGems(b.price)" (click)="pickBundle(b)" [disabled]="busy() !== null">{{ 'market.buy' | t }}</button>
+                <button class="gem-btn dl-buy" [class.short]="!canAffordGems(b.price)" (click)="$event.stopPropagation(); pickBundle(b)" [disabled]="busy() !== null">{{ 'market.buy' | t }}</button>
               }
             </div>
           </footer>
@@ -594,30 +594,7 @@
 }
 
 @if (confirmingBundle(); as b) {
-  <div class="modal-backdrop" (click)="confirmingBundle.set(null)">
-    <div class="modal cart" (click)="$event.stopPropagation()">
-      <span class="m-icon"><app-icon name="chest" /></span>
-      <h3>{{ text(b.name) }}</h3>
-      <ul class="c-list">
-        @for (e of b.items; track e.id) {
-          @if (!e.owned) {
-            <li>
-              <span class="c-type">{{ typeName(e.type) }}</span>
-              <b>{{ itemName(e) }}</b>
-            </li>
-          }
-        }
-      </ul>
-      <p><strong><app-icon name="gem" /> {{ b.price }}</strong></p>
-      <p class="m-note">{{ 'market.confirmLeft' | t: { n: (auth.user()?.gems ?? 0) - b.price } }}</p>
-      <div class="m-actions">
-        <button class="ghost" (click)="confirmingBundle.set(null)">{{ 'market.cancel' | t }}</button>
-        <button class="buy gem-btn" (click)="confirmBundle()" [disabled]="busy() !== null">
-          {{ (busy() ? 'market.processing' : 'market.buy') | t }}
-        </button>
-      </div>
-    </div>
-  </div>
+  <app-bundle-showcase [value]="b" [busy]="busy() !== null" [endsIn]="endsIn(b.endsAt)" (closed)="confirmingBundle.set(null)" (buy)="buyShowcase()" (tryOn)="tryShowcase()" />
 }
 
 @if (confirmingGold(); as o) {

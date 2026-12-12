@@ -116,6 +116,12 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     );
   }
 
+  /** Hızlı Oyun with several games: waits in each queue, the first match wins. */
+  @SubscribeMessage('queue:joinMany')
+  queueJoinMany(@ConnectedSocket() s: Socket, @MessageBody() b: { entries?: unknown }) {
+    return this.run(s, (u) => this.arena.joinQueues(u, s.id, b?.entries));
+  }
+
   @SubscribeMessage('room:create')
   roomCreate(@ConnectedSocket() s: Socket, @MessageBody() b: { game?: string; settings?: Record<string, unknown>; password?: string }) {
     return this.run(s, (u) => this.arena.createRoom(u, s.id, String(b?.game ?? 'jigsaw'), b?.settings ?? {}, b?.password));

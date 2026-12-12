@@ -148,3 +148,36 @@
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }
 }
+
+// ---- Hızlı Oyun / Oyun Odaları: playing without picking a game first
+.quick-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(760px, 100%); margin-top: -10px; }
+.qb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  border: none;
+  border-radius: 22px;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(255, 255, 255, 0.16), 0 6px 0 var(--lip), 0 14px 24px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s, filter 0.15s;
+  &:hover { transform: translateY(-2px); filter: brightness(1.08); }
+  &:active { transform: translateY(4px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 2px 0 var(--lip); }
+  &.quick { --lip: #92400e; background: linear-gradient(180deg, #fbbf24, #f97316); }
+  &.rooms { --lip: #312e81; background: linear-gradient(180deg, #818cf8, #4f46e5); }
+  .qb-ico { flex: none; font-size: 44px; line-height: 0; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35)); }
+  .qb-text { display: flex; flex-direction: column; gap: 2px; }
+  strong { font-size: 22px; font-weight: 900; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); }
+  small { font-size: 12px; font-weight: 800; opacity: 0.9; }
+  .qb-count {
+    position: absolute; top: -8px; right: -8px; min-width: 26px; height: 26px; padding: 0 7px; display: grid; place-items: center;
+    border-radius: 99px; font-size: 13px; font-weight: 900; background: #ef4444; box-shadow: 0 0 0 3px #1a1840;
+  }
+}
+@media (max-height: 560px) {
+  .quick-bar { margin-top: -18px; gap: 10px; }
+  .qb { padding: 8px 14px; .qb-ico { font-size: 32px; } strong { font-size: 17px; } small { display: none; } }
+}

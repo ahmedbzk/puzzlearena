@@ -386,6 +386,12 @@ export interface ShopItem {
 }
 
 /** A market bundle (Kampanyalar): items sold together for gems. */
+/** Hızlı Oyun: the games ticked and each game's mode and size. */
+export interface QuickPrefs {
+  games: GameId[];
+  cfg: Partial<Record<GameId, { ranked: boolean; size: number }>>;
+}
+
 export interface ShopBundle {
   id: string;
   name: Record<string, string>;
@@ -678,8 +684,9 @@ export class ApiService {
     return this.http.get<LeaderboardRow[]>(`${API_URL}/leaderboard`, { params: { game, mode, limit } });
   }
 
-  ratingLadder(game: GameId, limit = 10): Observable<RatingRow[]> {
-    return this.http.get<RatingRow[]>(`${API_URL}/leaderboard/rating`, { params: { game, limit } });
+  /** tier: one league (Bronz … Elmas); positions stay the overall ones. */
+  ratingLadder(game: GameId, limit = 10, tier?: string): Observable<RatingRow[]> {
+    return this.http.get<RatingRow[]>(`${API_URL}/leaderboard/rating`, { params: { game, limit, ...(tier ? { tier } : {}) } });
   }
 
   coinStore(): Observable<CoinStore> {
@@ -734,6 +741,15 @@ export class ApiService {
 
   settings(): Observable<AudioSettings> {
     return this.http.get<AudioSettings>(`${API_URL}/settings`);
+  }
+
+  /** Hızlı Oyun choices saved on the account. */
+  quickPrefs(): Observable<QuickPrefs> {
+    return this.http.get<QuickPrefs>(`${API_URL}/settings/quick`);
+  }
+
+  saveQuickPrefs(prefs: QuickPrefs): Observable<QuickPrefs> {
+    return this.http.put<QuickPrefs>(`${API_URL}/settings/quick`, prefs);
   }
 
   saveSettings(patch: Partial<AudioSettings>): Observable<AudioSettings> {

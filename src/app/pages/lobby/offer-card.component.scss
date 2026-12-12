@@ -1,0 +1,114 @@
+:host { display: block; }
+.offer {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px 12px;
+  overflow: hidden;
+  border: none;
+  border-radius: 20px;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  background: linear-gradient(150deg, #e11d48, #9333ea 65%, #4f46e5);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.18),
+    0 5px 0 #4c0d3a,
+    0 14px 24px rgba(0, 0, 0, 0.4);
+  transition: transform 0.12s, filter 0.15s;
+  animation: offerIn 0.45s cubic-bezier(0.2, 1.3, 0.4, 1);
+  &:hover { transform: translateY(-2px); filter: brightness(1.08); }
+  &:active { transform: translateY(3px); }
+}
+@keyframes offerIn {
+  from { opacity: 0; transform: translateX(24px) scale(0.96); }
+}
+.o-shine {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.28) 50%, transparent 65%);
+  background-size: 250% 100%;
+  animation: offerShine 3.2s ease-in-out infinite;
+}
+@keyframes offerShine {
+  0% { background-position: 150% 0; }
+  60%, 100% { background-position: -100% 0; }
+}
+.o-top { display: flex; align-items: center; justify-content: space-between; }
+.o-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px 2px 4px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  background: rgba(0, 0, 0, 0.3);
+  app-icon { font-size: 20px; }
+}
+.o-save {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #1c1203;
+  background: #facc15;
+  transform: rotate(6deg);
+  box-shadow: 0 3px 0 #b45309;
+  animation: offerPulse 1.6s ease-in-out infinite;
+}
+@keyframes offerPulse {
+  50% { transform: rotate(6deg) scale(1.12); }
+}
+.o-name { font-size: 16px; font-weight: 900; line-height: 1.1; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); }
+.o-items { display: flex; gap: 5px; }
+.o-pic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  &.table { overflow: hidden; app-table-bg { position: absolute; inset: 0; } }
+}
+.o-emote { display: grid; place-items: center; width: 34px; height: 34px; font-size: 28px; app-face { display: grid; place-items: center; width: 100%; height: 100%; } }
+.o-more { display: grid; place-items: center; width: 30px; font-size: 13px; font-weight: 900; opacity: 0.85; }
+.o-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.o-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 18px;
+  font-weight: 900;
+  s { font-size: 12px; opacity: 0.7; font-weight: 700; }
+}
+.o-ends { font-size: 11px; font-weight: 800; color: #fde68a; }
+.o-dots {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  display: flex;
+  gap: 3px;
+  i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); &.on { background: #fff; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offer, .o-shine, .o-save { animation: none; }
+}
+/* Short (phone, landscape) screens: name and price only, so it fits above OYNA. */
+@media (max-height: 560px) {
+  .offer { gap: 2px; padding: 6px 10px 7px; border-radius: 16px; }
+  .o-tag { font-size: 9px; app-icon { font-size: 15px; } }
+  .o-save { font-size: 11px; padding: 1px 6px; }
+  .o-name { font-size: 13px; }
+  .o-items, .o-dots, .o-ends { display: none; }
+  .o-price { font-size: 14px; }
+  .o-foot { position: absolute; right: 10px; bottom: 7px; }
+}

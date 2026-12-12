@@ -23,9 +23,16 @@ export type ProfileTab = 'genel' | 'maclar' | 'esyalar' | 'hesap';
 const TABS: { id: ProfileTab; icon: string; label: string }[] = [
   { id: 'genel', icon: 'profile', label: 'profile.tab.overview' },
   { id: 'maclar', icon: 'scroll', label: 'profile.tab.matches' },
-  { id: 'esyalar', icon: 'chest', label: 'profile.tab.items' },
+  { id: 'esyalar', icon: 'items', label: 'profile.tab.items' },
   { id: 'hesap', icon: 'account', label: 'comm.account' },
 ];
+
+/** Sizes shown on the profile records (jigsaw: pieces, sudoku: level, memory: cards). */
+const RECORD_SIZES: Record<string, number[]> = {
+  jigsaw: GAME_MODES.map((m) => m.pieces),
+  sudoku: [35, 45, 52],
+  memory: [16, 24, 36, 64],
+};
 
 @Component({
   selector: 'app-profile',
@@ -53,7 +60,16 @@ export class ProfileComponent {
   readonly stats = signal<PlayerStats | null>(null);
   readonly history = signal<MatchSummary[] | null>(null);
   readonly filter = signal<GameId | null>(null);
-  readonly jigsawBest = signal<PlayerStats | null>(null);
+  /** Best times of every game, keyed "game:size". */
+  readonly allBest = signal<PlayerStats | null>(null);
+  /** Records per game: every size a race can be played at. */
+  readonly recordGames = computed(() => {
+    const best = this.allBest()?.bestByMode ?? {};
+    return GAMES.map((g) => ({
+      id: g.id,
+      sizes: (RECORD_SIZES[g.id] ?? []).map((n) => ({ n, label: g.id === 'jigsaw' ? String(n) : sizeLabel(g.id, n), ms: best[`${g.id}:${n}`] ?? null })),
+    }));
+  });
 
   // ------------------------------------------------------------ owned items ("Eşyalarım")
   readonly owned = signal<ShopItem[] | null>(null);
@@ -113,7 +129,7 @@ export class ProfileComponent {
         // untracked: the filter must not become a dependency (setFilter loads on its own).
         untracked(() => {
           this.load();
-          this.api.stats('jigsaw').subscribe({ next: (s) => this.jigsawBest.set(s) });
+          this.api.stats().subscribe({ next: (s) => this.allBest.set(s) });
           this.api.shop().subscribe({ next: (items) => this.owned.set(items.filter((i) => i.owned)) });
         });
       },

@@ -17,17 +17,17 @@ import {
   PICTURES,
   DAILY_PICTURES,
   PRIVATE_MAX_PLAYERS,
-  PRIVATE_MODES,
   QUEUES,
   QUEUE_KINDS,
   QueueKind,
-  ROYALE_ROUNDS,
   RUSH_DURATION_MS,
   SoloKind,
   Variant,
   PARTY_KINDS,
   ROOM_NAME_MAX,
   TEAM_SIZE,
+  MAX_SEARCHES,
+  SHOWCASE_ROOMS,
   PartyKind,
   BOT_LEVELS,
   BotLevel,
@@ -99,7 +99,8 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   /** Player → their last finished match (for "Rövanş"). */
   private lastMatch = new Map<number, string>();
   private queues = new Map<string, Waiting[]>();
-  private userQueue = new Map<number, string>();
+  /** Player → the queues they wait in (Hızlı Oyun may search several games at once). */
+  private userQueue = new Map<number, string[]>();
   /** Started rooms whose energy was spent but not yet settled (match recorded, or refunded). */
   private owed = new Set<Room>();
   /** "userId|game|day": a paid daily attempt was started today (the first one is the one that counts). */
@@ -116,10 +117,56 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
 
   attach(io: Namespace): void {
     this.io = io;
+    void this.keepShowcase();
+  }
+
+  // ------------------------------------------------------------ showcase rooms
+
+  /** Slot → its showcase room (rebuilt when a player takes it over or it closes). */
+  private showcase = new Map<number, Room>();
+  private showcaseTimer = setInterval(() => void this.keepShowcase(), 10_000);
+  private showcaseBusy = false;
+
+  /**
+   * Keeps SHOWCASE_ROOMS open on the room list, each hosted by a league account. A player who
+   * joins becomes the host (a normal friendly room: no energy, no rewards) and a new showcase
+   * room takes the slot. SHOWCASE_ROOMS=0 in the environment turns them off.
+   */
+  private async keepShowcase(): Promise<void> {
+    if (process.env.SHOWCASE_ROOMS === '0' || this.showcaseBusy || !this.io) return;
+    this.showcaseBusy = true;
+    try {
+      const missing = SHOWCASE_ROOMS.map((_, i) => i).filter((i) => {
+        const room = this.showcase.get(i);
+        return !room || !room.showcase || room.phase !== 'lobby' || !this.rooms.has(room.id);
+      });
+      if (!missing.length) return;
+      const busy = new Set([...this.showcase.values()].filter((r) => r.showcase).flatMap((r) => r.participants.map((p) => p.name)));
+      const hosts = (await this.prisma.user.findMany({ where: { role: 'bot' }, select: { username: true, avatar: true }, take: 300 })).filter((h) => !busy.has(h.username));
+      if (!hosts.length) return;
+      for (const i of missing) {
+        const def = SHOWCASE_ROOMS[i];
+        if (closedReason(def.game, def.party)) continue;
+        const host = hosts.splice(Math.floor(Math.random() * hosts.length), 1)[0];
+        if (!host) break;
+        const settings = this.cleanSettings({ party: def.party, mode: def.mode, maxPlayers: def.maxPlayers, name: def.name }, { party: 'private', mode: rulesOf(def.game).defaultMode, variant: 'classic', picture: 'random', sabotage: false, maxPlayers: 4 }, def.game);
+        let code = '';
+        do code = Array.from(randomBytes(5), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
+        while (this.byCode.has(code));
+        const room = this.newRoom('private', def.game, settings, false, code);
+        room.addHostBot(host.username, host.avatar, null);
+        this.showcase.set(i, room);
+      }
+    } catch (e) {
+      this.log.warn(`Vitrin odaları kurulamadı: ${e instanceof Error ? e.message : e}`);
+    } finally {
+      this.showcaseBusy = false;
+    }
   }
 
   async onModuleDestroy(): Promise<void> {
     clearInterval(this.matchmaker);
+    clearInterval(this.showcaseTimer);
     this.rooms.forEach((r) => r.dispose());
     // Matches cut short by the shutdown never pay out: give their energy back.
     await Promise.all([...this.owed].map((r) => this.refundRoom(r)));
@@ -166,6 +213,38 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   // ------------------------------------------------------------ queues
 
   async joinQueue(user: ArenaUser, socketId: string, game: string, kind: QueueKind, mode: number | null, variant: Variant, rawPlayers?: number) {
+    const r = await this.joinQueues(user, socketId, [{ game, kind, mode, variant, players: rawPlayers }]);
+    return { key: r.keys[0] };
+  }
+
+  /**
+   * Waits in several queues at once (Hızlı Oyun with more than one game): the first one that
+   * forms a match wins and the player leaves the others. Every entry is checked first; one bad
+   * entry (e.g. ranked still locked) refuses the whole search.
+   */
+  async joinQueues(user: ArenaUser, socketId: string, raw: unknown) {
+    if (!Array.isArray(raw) || !raw.length || raw.length > MAX_SEARCHES) throw new ArenaError('Geçersiz arama.');
+    const entries: { key: string; rating?: number }[] = [];
+    for (const e of raw as { game?: unknown; kind?: unknown; mode?: unknown; variant?: unknown; players?: unknown }[]) {
+      const players = e?.players === undefined || e?.players === null ? undefined : Number(e.players);
+      entries.push(await this.queueEntry(user, String(e?.game ?? ''), e?.kind as QueueKind, e?.mode === undefined ? null : Number(e.mode), (e?.variant as Variant) ?? 'classic', players));
+    }
+    this.leave(user.id);
+    const keys: string[] = [];
+    for (const { key, rating } of entries) {
+      if (keys.includes(key)) continue;
+      keys.push(key);
+      const list = this.queues.get(key) ?? [];
+      list.push({ user, socketId, joinedAt: Date.now(), rating });
+      this.queues.set(key, list);
+    }
+    this.userQueue.set(user.id, keys);
+    keys.forEach((k) => this.queueUpdate(k));
+    return { keys };
+  }
+
+  /** Checks one queue entry and gives its key (and the ranked rating). */
+  private async queueEntry(user: ArenaUser, game: string, kind: QueueKind, mode: number | null, variant: Variant, rawPlayers?: number): Promise<{ key: string; rating?: number }> {
     this.checkGame(game);
     if (!QUEUE_KINDS.includes(kind)) throw new ArenaError('Bilinmeyen mod.');
     this.checkOpen(game, kind);
@@ -185,41 +264,41 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
       // Ranked is classic only, so every ladder point means the same thing.
       variant = 'classic';
     }
-    this.leave(user.id);
     const key = `${kind}|${game}|${size}|${variant}|${players}`;
-    const list = this.queues.get(key) ?? [];
     let rating: number | undefined;
     if (rules.ranked) {
       const row = await this.prisma.userRating.findUnique({ where: { userId_gameType: { userId: user.id, gameType: game } }, select: { rating: true } });
       rating = row?.rating ?? START_RATING;
     }
-    list.push({ user, socketId, joinedAt: Date.now(), rating });
-    this.queues.set(key, list);
-    this.userQueue.set(user.id, key);
-    this.queueUpdate(key);
-    return { key };
+    return { key, rating };
   }
 
+  /** Out of every queue the player waits in. */
   private leaveQueue(userId: number): void {
-    const key = this.userQueue.get(userId);
-    if (!key) return;
+    const keys = this.userQueue.get(userId);
+    if (!keys) return;
     this.userQueue.delete(userId);
-    const list = (this.queues.get(key) ?? []).filter((w) => w.user.id !== userId);
-    if (list.length) this.queues.set(key, list);
-    else this.queues.delete(key);
-    this.queueUpdate(key);
+    for (const key of keys) {
+      const list = (this.queues.get(key) ?? []).filter((w) => w.user.id !== userId);
+      if (list.length) this.queues.set(key, list);
+      else this.queues.delete(key);
+      this.queueUpdate(key);
+    }
   }
 
   private matchmake(): void {
     const now = Date.now();
-    for (const [key, list] of [...this.queues]) {
+    // Keys are read one by one: a match formed in one queue takes its players out of the others.
+    for (const key of [...this.queues.keys()]) {
+      const list = this.queues.get(key);
+      if (!list) continue;
       const [kind, game, size, variant, playersRaw] = key.split('|') as [QueueKind, string, string, Variant, string];
       const rules = QUEUES[kind];
       const players = Number(playersRaw) || rules.maxPlayers;
       // Drop waiters whose socket is gone.
       const alive = list.filter((w) => this.io?.sockets.has(w.socketId));
       if (alive.length !== list.length) {
-        list.filter((w) => !alive.includes(w)).forEach((w) => this.userQueue.delete(w.user.id));
+        list.filter((w) => !alive.includes(w)).forEach((w) => this.dropKey(w.user.id, key));
         if (alive.length) this.queues.set(key, alive);
         else this.queues.delete(key);
       }
@@ -235,10 +314,18 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
       else this.queues.delete(key);
       if (rest.length) this.queueUpdate(key);
       for (const group of groups) {
-        group.forEach((w) => this.userQueue.delete(w.user.id));
+        // Matched here: out of the other games' queues too.
+        group.forEach((w) => this.leaveQueue(w.user.id));
         this.startQueuedMatch(kind, game, Number(size), variant, group, players).catch((e) => this.log.error(`Maç başlatılamadı: ${e instanceof Error ? e.stack : e}`));
       }
     }
+  }
+
+  /** One queue fewer for this player (their socket in it is gone). */
+  private dropKey(userId: number, key: string): void {
+    const keys = (this.userQueue.get(userId) ?? []).filter((k) => k !== key);
+    if (keys.length) this.userQueue.set(userId, keys);
+    else this.userQueue.delete(userId);
   }
 
   private async startQueuedMatch(kind: QueueKind, game: string, size: number, variant: Variant, group: Waiting[], players: number) {
@@ -262,13 +349,15 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
 
   private queueUpdate(key: string): void {
     const list = this.queues.get(key) ?? [];
-    const [kind, , , , playersRaw] = key.split('|') as [QueueKind, string, string, string, string];
+    const [kind, game, sizeRaw, , playersRaw] = key.split('|') as [QueueKind, string, string, string, string];
     const rules = QUEUES[kind];
     const oldest = list.length ? Math.min(...list.map((w) => w.joinedAt)) : Date.now();
     const startsInMs = list.length >= rules.minHumans ? Math.max(0, rules.waitMs - (Date.now() - oldest)) : null;
     for (const w of list) {
       this.io?.to(w.socketId).emit('queue:update', {
         kind,
+        game,
+        mode: Number(sizeRaw),
         waiting: list.length,
         needed: rules.minHumans,
         maxPlayers: Number(playersRaw) || rules.maxPlayers,
@@ -340,7 +429,9 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
       if (given !== room.password) throw new ArenaError('Şifre yanlış.', 'password');
     }
     if (this.userRoom.get(user.id) !== room) this.leave(user.id);
+    const tookShowcase = room.showcase;
     await this.addToRoom(room, user, socketId);
+    if (tookShowcase) void this.keepShowcase();
     return { code };
   }
 
@@ -656,8 +747,8 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   }
 
   disconnected(userId: number, socketId: string): void {
-    const key = this.userQueue.get(userId);
-    if (key && (this.queues.get(key) ?? []).some((w) => w.socketId === socketId)) this.leaveQueue(userId);
+    const keys = this.userQueue.get(userId) ?? [];
+    if (keys.some((key) => (this.queues.get(key) ?? []).some((w) => w.socketId === socketId))) this.leaveQueue(userId);
     this.userRoom.get(userId)?.unwatch(socketId);
     this.userRoom.get(userId)?.disconnected(userId, socketId);
   }

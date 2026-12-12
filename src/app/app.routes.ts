@@ -27,6 +27,7 @@ export const routes: Routes = [
     children: [
       { path: '', canActivate: [curtainGuard], loadComponent: () => import('./pages/lobby/lobby.component').then((m) => m.LobbyComponent) },
       { path: 'oyunlar', canActivate: [curtainGuard], loadComponent: () => import('./pages/games/games.component').then((m) => m.GamesComponent) },
+      { path: 'odalar', canActivate: [curtainGuard], loadComponent: () => import('./pages/rooms/rooms.component').then((m) => m.RoomsComponent) },
       // One game screen, three views: play setup (after OYNA), ladder and guide (both opened from the lobby).
       {
         path: 'oyun/:game',

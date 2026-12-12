@@ -25,7 +25,7 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
       <div class="panel-box" style="--w: 880px" (click)="$event.stopPropagation()">
         <button class="close" (click)="closed.emit()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
         @if (season(); as s) {
-          <h2 class="title"><app-icon name="chest" /> {{ seasonName(s.key, s.name) }}</h2>
+          <h2 class="title"><app-icon name="seasonpass" /> {{ seasonName(s.key, s.name) }}</h2>
           <p class="subtitle">{{ 'season.endsIn' | t }} <b>{{ remaining() }}</b> · {{ 'season.xpCounts' | t }}</p>
 
           <div class="head">
@@ -43,10 +43,10 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
               </div>
             </div>
             @if (s.premium) {
-              <span class="premium-on"><app-icon name="crown" /> {{ 'season.premiumOn' | t | noEmoji }}</span>
+              <span class="premium-on"><app-icon name="premium" /> {{ 'season.premiumOn' | t | noEmoji }}</span>
             } @else {
               <button class="chunky gold unlock" (click)="buyPremium()" [disabled]="busy() === 'premium'">
-                <app-icon name="crown" /> {{ 'season.unlockPremium' | t | noEmoji }} · <app-icon name="gem" /> {{ s.premiumPrice }}
+                <app-icon name="premium" /> {{ 'season.unlockPremium' | t | noEmoji }} · <app-icon name="gem" /> {{ s.premiumPrice }}
               </button>
             }
           </div>
@@ -55,7 +55,7 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
             <div class="labels">
               <span class="lbl">{{ 'season.free' | t }}</span>
               <span class="lbl-gap"></span>
-              <span class="lbl prem"><app-icon name="crown" /> Premium</span>
+              <span class="lbl prem"><app-icon name="premium" /> Premium</span>
             </div>
             <div class="track" #track>
               @for (t of s.tiers; track t.tier) {

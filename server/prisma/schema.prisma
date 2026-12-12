@@ -22,7 +22,7 @@ model User {
   passwordHash       String?   @map("password_hash") @db.VarChar(100)
   /// Filled when the player signs in through Steam (Electron build).
   steamId            String?   @unique @map("steam_id") @db.VarChar(32)
-  avatar             String    @default("😎") @db.VarChar(16)
+  avatar             String    @default("😎") @db.VarChar(64)
   /// Equipped cosmetics (item ids from `items`).
   frameItemId        String?   @map("frame_item_id") @db.VarChar(32)
   tableItemId        String?   @map("table_item_id") @db.VarChar(32)
@@ -157,7 +157,7 @@ model MatchPlayer {
   isBot        Boolean  @default(false) @map("is_bot")
   /// Display name and avatar at the time of the match.
   name         String   @default("") @db.VarChar(32)
-  avatar       String   @default("") @db.VarChar(16)
+  avatar       String   @default("") @db.VarChar(64)
   /// Kept for older rows; new rows use `name` + `isBot`.
   botName      String?  @map("bot_name") @db.VarChar(32)
   placement    Int
@@ -358,6 +358,8 @@ model UserSettings {
   muted        Boolean  @default(false)
   /// Interface language: 'tr' | 'en' | 'de' | 'es' | 'it' | 'ru'
   language     String   @default("tr") @db.VarChar(5)
+  /// Hızlı Oyun choices, JSON: { games: ['sudoku', …], cfg: { sudoku: { ranked, size } } }
+  quickPrefs   String?  @map("quick_prefs") @db.VarChar(400)
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

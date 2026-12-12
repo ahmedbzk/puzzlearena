@@ -177,6 +177,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
   });
   readonly error = signal<string | null>(null);
   readonly queue = signal<QueueStatus | null>(null);
+  /** Hızlı Oyun in several games: each queue's latest state, by game. */
+  readonly multiQueues = signal<{ game: GameId; ranked: boolean; size: number; status: QueueStatus | null }[]>([]);
   readonly room = signal<RoomView | null>(null);
   readonly round = signal<RoundInfo | null>(null);
   readonly countdown = signal('5');
@@ -558,6 +560,19 @@ export class ArenaComponent implements OnInit, OnDestroy {
         this.screen.set('password');
         return;
       }
+    } else if (q.get('multi')) {
+      // "jigsaw.quick.48,sudoku.ranked.35": wait in every one, the first match wins.
+      const entries = q
+        .get('multi')!
+        .split(',')
+        .map((e) => e.split('.'))
+        .filter(([g, k, n]) => !!g && (k === 'quick' || k === 'ranked') && Number(n) > 0)
+        .slice(0, 3)
+        .map(([g, k, n]) => ({ game: g as GameId, kind: k as 'quick' | 'ranked', mode: Number(n), variant, players }));
+      if (entries.length) this.game.set(entries[0].game);
+      this.multiQueues.set(entries.map((e) => ({ game: e.game, ranked: e.kind === 'ranked', size: e.mode, status: null })));
+      ack = await this.arena.request('queue:joinMany', { entries });
+      if (ack.ok) this.screen.set('queue');
     } else {
       ack = await this.arena.request('queue:join', { game, kind, mode, variant, players });
       if (ack.ok) this.screen.set('queue');
@@ -570,7 +585,16 @@ export class ArenaComponent implements OnInit, OnDestroy {
   private onEvent(e: ArenaEvent): void {
     switch (e.type) {
       case 'queue:update':
-        this.queue.set(e.data);
+        if (this.multiQueues().length && e.data.game) {
+          const d = e.data;
+          this.multiQueues.update((l) => l.map((m) => (m.game === d.game && m.size === d.mode && (m.ranked === (d.kind === 'ranked')) ? { ...m, status: d } : m)));
+          // The big card follows the search closest to starting.
+          const best = this.multiQueues()
+            .map((m) => m.status)
+            .filter((x): x is QueueStatus => !!x)
+            .sort((a, b) => (a.startsInMs ?? 1e9) - (b.startsInMs ?? 1e9) || b.waiting - a.waiting)[0];
+          this.queue.set(best ?? d);
+        } else this.queue.set(e.data);
         // The party lobby went into matchmaking together.
         if (this.screen() !== 'queue') {
           this.pop.set(null);

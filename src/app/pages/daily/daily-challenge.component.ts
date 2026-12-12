@@ -12,6 +12,7 @@ import { TranslateOrPipe, TranslatePipe, translate } from '../../core/i18n/i18n.
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { MedalComponent } from '../../shared/medal.component';
+import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
 
 /**
  * "Günün Oyunu": today's randomly chosen game (same board for everyone), one attempt,
@@ -20,7 +21,7 @@ import { MedalComponent } from '../../shared/medal.component';
 @Component({
   selector: 'app-daily-challenge',
   standalone: true,
-  imports: [FaceComponent, TranslatePipe, TranslateOrPipe, GameIconComponent, IconsPipe, MedalComponent],
+  imports: [FaceComponent, TranslatePipe, TranslateOrPipe, GameIconComponent, IconsPipe, MedalComponent, NoEmojiPipe],
   templateUrl: './daily-challenge.component.html',
   styleUrls: ['../game/setup.styles.scss', './daily-challenge.component.scss'],
 })

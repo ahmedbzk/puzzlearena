@@ -93,6 +93,9 @@ export interface RoundInfo {
 
 export interface QueueStatus {
   kind: QueueKind;
+  /** Which game's queue (a Hızlı Oyun search can wait in several). */
+  game?: string;
+  mode?: number;
   waiting: number;
   needed: number;
   maxPlayers: number;

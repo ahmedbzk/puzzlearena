@@ -15,84 +15,104 @@ const MAX = 1000;
   imports: [GameIconComponent, TranslatePipe],
   template: `
     <div class="backdrop" (click)="closed.emit()">
-      <div class="panel-box" style="--w: 560px" (click)="$event.stopPropagation()">
+      <div class="panel-box" style="--w: 580px" (click)="$event.stopPropagation()">
         <button class="close" (click)="closed.emit()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
-        <h2 class="title">💬 {{ 'support.title' | t }}</h2>
+        <h2 class="title"><app-icon name="support" /> {{ 'support.title' | t }}</h2>
         <p class="subtitle">{{ 'support.lead' | t }}</p>
 
         @if (!auth.loggedIn()) {
           <p class="error">{{ 'support.guest' | t }}</p>
         } @else {
-          <h3>{{ 'support.category' | t }}</h3>
-          <div class="cats">
-            @for (c of categories; track c) {
-              <button type="button" [class.on]="category() === c" (click)="category.set(c)">{{ 'support.cat.' + c | t }}</button>
-            }
+          <div class="tabs">
+            <button type="button" [class.on]="view() === 'new'" (click)="showNew()">✏️ {{ 'support.tabNew' | t }}</button>
+            <button type="button" [class.on]="view() !== 'new'" (click)="showList()">🎫 {{ 'support.history' | t }} <small>{{ tickets().length }}</small></button>
           </div>
 
-          <h3>{{ 'support.message' | t }}</h3>
-          <textarea
-            rows="5"
-            [maxLength]="max"
-            [placeholder]="'support.placeholder' | t"
-            [value]="message()"
-            (input)="message.set($any($event.target).value)"
-          ></textarea>
-          @if (error()) {
-            <p class="error">{{ error() }}</p>
-          }
-          @if (sent()) {
-            <p class="ok">✓ {{ 'support.sent' | t }}</p>
-          }
-          <div class="send-row">
-            <span class="count" [class.low]="tooShort()">{{ length() }}/{{ max }}</span>
-            <button class="candy green send" [disabled]="busy() || !category() || tooShort()" (click)="send()">{{ 'support.send' | t }}</button>
-          </div>
-
-          <h3>{{ 'support.history' | t }}</h3>
-          @for (t of tickets(); track t.id) {
-            <div class="ticket" [class.closed]="t.status === 'closed'">
-              <button type="button" class="t-top" (click)="toggle(t.id)">
-                <span class="cat">{{ 'support.cat.' + t.category | t }}</span>
-                <span class="when">{{ when(t.updatedAt) }}</span>
-                <span class="status" [class]="t.status">{{ 'support.status.' + t.status | t }}</span>
-                <span class="chev">{{ openId() === t.id ? '▾' : '▸' }}</span>
-              </button>
-              @if (openId() === t.id) {
-                <div class="thread">
-                  <div class="bubble me">
-                    <span class="who">{{ 'support.you' | t }} · {{ when(t.createdAt) }}</span>
-                    <p>{{ t.message }}</p>
-                  </div>
-                  @for (m of t.messages; track m.id) {
-                    <div class="bubble" [class.me]="m.from === 'user'" [class.team]="m.from === 'team'">
-                      <span class="who">{{ (m.from === 'team' ? 'support.team' : 'support.you') | t }} · {{ when(m.createdAt) }}</span>
-                      <p>{{ m.text }}</p>
-                    </div>
-                  }
-                </div>
-                @if (t.status !== 'closed') {
-                  <textarea
-                    class="reply-box"
-                    rows="2"
-                    [maxLength]="max"
-                    [placeholder]="'support.replyPlaceholder' | t"
-                    [value]="replyText()"
-                    (input)="replyText.set($any($event.target).value)"
-                  ></textarea>
-                  <div class="send-row">
-                    <button class="link" [disabled]="busy()" (click)="solve(t)">✓ {{ 'support.solved' | t }}</button>
-                    <button class="candy blue send" [disabled]="busy() || !replyText().trim()" (click)="reply(t)">{{ 'support.send' | t }}</button>
-                  </div>
-                } @else {
-                  <p class="closed-note">{{ 'support.closedNote' | t }}</p>
-                }
-              } @else {
-                <p class="msg">{{ last(t) }}</p>
+          @if (view() === 'new') {
+            <h3>{{ 'support.category' | t }}</h3>
+            <div class="cats">
+              @for (c of categories; track c) {
+                <button type="button" [class.on]="category() === c" (click)="category.set(c)">{{ 'support.cat.' + c | t }}</button>
               }
             </div>
-          } @empty {
-            <p class="empty">{{ 'support.empty' | t }}</p>
+            <h3>{{ 'support.message' | t }}</h3>
+            <textarea rows="6" [maxLength]="max" [placeholder]="'support.placeholder' | t" [value]="message()" (input)="message.set($any($event.target).value)"></textarea>
+            @if (error()) {
+              <p class="error">{{ error() }}</p>
+            }
+            <div class="send-row">
+              <span class="count" [class.low]="tooShort()">{{ length() }}/{{ max }}</span>
+              <button class="candy green send" [disabled]="busy() || !category() || tooShort()" (click)="send()">{{ 'support.create' | t }}</button>
+            </div>
+            <p class="eta">⏱ {{ 'support.replyTime' | t }}</p>
+          } @else if (view() === 'list') {
+            @if (sent()) {
+              <p class="ok">✓ {{ 'support.sent' | t }}</p>
+            }
+            <ul class="list">
+              @for (t of tickets(); track t.id) {
+                <li>
+                  <button type="button" class="row" [class.closed]="t.status === 'closed'" (click)="open(t.id)">
+                    <span class="no">#{{ t.id }}</span>
+                    <span class="info">
+                      <b>{{ 'support.cat.' + t.category | t }}</b>
+                      <small>{{ t.message }}</small>
+                    </span>
+                    <span class="side">
+                      <span class="status" [class]="t.status">{{ 'support.status.' + t.status | t }}</span>
+                      <small>{{ when(t.updatedAt) }}</small>
+                    </span>
+                  </button>
+                </li>
+              } @empty {
+                <li class="empty">{{ 'support.empty' | t }}</li>
+              }
+            </ul>
+          } @else {
+            @if (current(); as t) {
+            <button type="button" class="back" (click)="showList()">‹ {{ 'support.back' | t }}</button>
+            <div class="ticket-head">
+              <div>
+                <b>{{ 'support.ticketNo' | t: { n: t.id } }} · {{ 'support.cat.' + t.category | t }}</b>
+                <small>{{ when(t.createdAt) }}</small>
+              </div>
+              <span class="status" [class]="t.status">{{ 'support.status.' + t.status | t }}</span>
+            </div>
+            <div class="letters">
+              <article class="letter me">
+                <header><b>{{ 'support.you' | t }}</b><small>{{ when(t.createdAt) }}</small></header>
+                <p>{{ t.message }}</p>
+              </article>
+              @for (m of t.messages; track m.id) {
+                <article class="letter" [class.team]="m.from === 'team'" [class.me]="m.from === 'user'">
+                  <header><b>{{ (m.from === 'team' ? 'support.team' : 'support.you') | t }}</b><small>{{ when(m.createdAt) }}</small></header>
+                  <p>{{ m.text }}</p>
+                </article>
+              }
+            </div>
+            @if (error()) {
+              <p class="error">{{ error() }}</p>
+            }
+            @if (t.status === 'closed') {
+              <p class="closed-note">{{ 'support.closedNote' | t }}</p>
+            } @else {
+              @if (t.status === 'open') {
+                <p class="eta">⏱ {{ 'support.waiting' | t }}</p>
+              }
+              @if (adding()) {
+                <textarea class="add-box" rows="3" [maxLength]="max" [placeholder]="'support.addInfoPh' | t" [value]="replyText()" (input)="replyText.set($any($event.target).value)"></textarea>
+                <div class="send-row">
+                  <button class="link muted" (click)="adding.set(false); replyText.set('')">{{ 'market.cancel' | t }}</button>
+                  <button class="candy blue send" [disabled]="busy() || !replyText().trim()" (click)="reply(t)">{{ 'support.sendInfo' | t }}</button>
+                </div>
+              } @else {
+                <div class="send-row">
+                  <button class="candy ghost-btn" (click)="adding.set(true)">➕ {{ 'support.addInfo' | t }}</button>
+                  <button class="candy green send" [disabled]="busy()" (click)="solve(t)">✓ {{ 'support.solved' | t }}</button>
+                </div>
+              }
+            }
+            }
           }
         }
       </div>
@@ -102,53 +122,43 @@ const MAX = 1000;
     MODAL_STYLES,
     `
       h3 { margin: 16px 0 8px; font-size: 15px; letter-spacing: 0.5px; }
+      .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; margin-top: 4px; border-radius: 16px; background: rgba(0, 0, 0, 0.25); }
+      .tabs button { padding: 10px; border: none; border-radius: 12px; background: none; color: var(--text-dim); font-weight: 900; font-size: 14px; cursor: pointer;
+        small { margin-left: 4px; padding: 1px 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); font-size: 11px; }
+        &.on { color: #fff; background: linear-gradient(180deg, #4f46e5, #3730a3); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25); } }
       .cats { display: flex; flex-wrap: wrap; gap: 8px; }
-      .cats button {
-        padding: 8px 14px;
-        border-radius: 99px;
-        border: 2px solid rgba(255, 255, 255, 0.12);
-        background: rgba(255, 255, 255, 0.06);
-        font-weight: 800;
-        font-size: 13px;
-        &.on { border-color: #fbbf24; background: rgba(251, 191, 36, 0.18); color: #fde68a; }
-      }
-      textarea {
-        width: 100%;
-        box-sizing: border-box;
-        padding: 12px 14px;
-        border-radius: 14px;
-        border: 2px solid rgba(255, 255, 255, 0.12);
-        background: rgba(0, 0, 0, 0.25);
-        color: inherit;
-        font: inherit;
-        font-size: 14px;
-        resize: vertical;
-        min-height: 110px;
-        &:focus { outline: none; border-color: #fbbf24; }
-      }
+      .cats button { padding: 8px 14px; border-radius: 99px; border: 2px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.06); font-weight: 800; font-size: 13px;
+        &.on { border-color: #fbbf24; background: rgba(251, 191, 36, 0.18); color: #fde68a; } }
+      textarea { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.12); background: rgba(0, 0, 0, 0.25);
+        color: inherit; font: inherit; font-size: 14px; resize: vertical; min-height: 120px; &:focus { outline: none; border-color: #fbbf24; } }
+      .add-box { margin-top: 12px; min-height: 80px; }
       .count { font-size: 12px; color: var(--text-dim); &.low { color: #fda4af; } }
-      .send-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
-      .send { min-width: 120px; padding: 9px 22px; font-size: 15px; letter-spacing: 0.3px; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
-      .link { border: none; background: none; padding: 4px 0; color: #86efac; font-size: 13px; font-weight: 800; cursor: pointer; &:hover { text-decoration: underline; } &:disabled { opacity: 0.5; } }
-      .ok { margin: 10px 0 0; text-align: center; color: #86efac; font-size: 13px; font-weight: 700; }
-      .ticket { padding: 10px 14px; margin-bottom: 8px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); }
-      .ticket.closed { opacity: 0.75; }
-      .t-top { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: none; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
-      .chev { color: var(--text-dim); }
-      .thread { display: grid; gap: 8px; margin-top: 10px; max-height: 300px; overflow-y: auto; }
-      .bubble { max-width: 85%; padding: 8px 12px; border-radius: 12px; font-size: 13px; background: rgba(255, 255, 255, 0.07);
-        p { margin: 3px 0 0; white-space: pre-wrap; word-break: break-word; } }
-      .bubble.me { justify-self: end; background: rgba(96, 165, 250, 0.16); border: 1px solid rgba(96, 165, 250, 0.3); }
-      .bubble.team { justify-self: start; background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.35); }
-      .who { font-size: 11px; font-weight: 800; color: var(--text-dim); }
-      .reply-box { margin-top: 10px; min-height: 60px; }
-      .closed-note { margin: 10px 0 0; font-size: 12px; color: var(--text-dim); text-align: center; }
-      .cat { font-weight: 900; }
-      .when { color: var(--text-dim); font-size: 11px; }
-      .status { margin-left: auto; padding: 2px 8px; border-radius: 99px; font-weight: 800; background: rgba(255, 255, 255, 0.1);
+      .send-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+      .send { min-width: 120px; padding: 9px 20px; font-size: 15px; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
+      .ghost-btn { padding: 9px 16px; font-size: 14px; background: rgba(255, 255, 255, 0.1); color: #fff; }
+      .link { border: none; background: none; padding: 4px 0; font-size: 13px; font-weight: 800; cursor: pointer; color: var(--text-dim); &:hover { text-decoration: underline; } }
+      .eta { margin: 12px 0 0; font-size: 12px; color: var(--text-dim); text-align: center; }
+      .ok { margin: 12px 0 0; padding: 10px; border-radius: 12px; text-align: center; color: #86efac; font-size: 13px; font-weight: 700; background: rgba(34, 197, 94, 0.12); }
+      .list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+      .row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: none; border-radius: 14px; background: rgba(255, 255, 255, 0.06);
+        color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 0.15s;
+        &:hover { background: rgba(255, 255, 255, 0.11); } &.closed { opacity: 0.65; } }
+      .no { flex: none; font-weight: 900; font-size: 13px; color: #a5b4fc; }
+      .info { flex: 1; min-width: 0; display: grid; gap: 2px;
+        b { font-size: 13px; } small { font-size: 12px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+      .side { flex: none; display: grid; justify-items: end; gap: 4px; small { font-size: 11px; color: var(--text-dim); } }
+      .status { padding: 2px 9px; border-radius: 99px; font-size: 11px; font-weight: 800; background: rgba(255, 255, 255, 0.1);
         &.open { color: #fde68a; } &.answered { color: #86efac; background: rgba(34, 197, 94, 0.15); } &.closed { color: var(--text-dim); } }
-      .msg { margin: 6px 0 0; font-size: 13px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .empty { color: var(--text-dim); font-size: 13px; text-align: center; }
+      .back { margin-top: 12px; padding: 0; border: none; background: none; color: #a5b4fc; font-weight: 800; font-size: 13px; cursor: pointer; }
+      .ticket-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; padding-bottom: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        div { display: grid; gap: 2px; } b { font-size: 15px; } small { font-size: 11px; color: var(--text-dim); } }
+      .letters { display: grid; gap: 10px; margin-top: 12px; max-height: 320px; overflow-y: auto; }
+      .letter { padding: 10px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border-left: 4px solid rgba(165, 180, 252, 0.6);
+        header { display: flex; justify-content: space-between; gap: 8px; b { font-size: 12px; } small { font-size: 11px; color: var(--text-dim); } }
+        p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+        &.team { background: rgba(34, 197, 94, 0.08); border-left-color: #22c55e; header b { color: #86efac; } } }
+      .closed-note { margin: 12px 0 0; font-size: 12px; color: var(--text-dim); text-align: center; }
+      .empty { padding: 18px; color: var(--text-dim); font-size: 13px; text-align: center; }
     `,
   ],
 })
@@ -167,9 +177,13 @@ export class SupportModalComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly sent = signal(false);
-  /** The conversation shown open (the newest unsolved one by default). */
+  /** new = the form; list = my tickets; ticket = one ticket open. */
+  readonly view = signal<'new' | 'list' | 'ticket'>('new');
   readonly openId = signal<number | null>(null);
+  readonly current = computed(() => this.tickets().find((t) => t.id === this.openId()) ?? null);
   readonly replyText = signal('');
+  /** The "add information" box is open. */
+  readonly adding = signal(false);
 
   ngOnInit(): void {
     if (this.auth.loggedIn()) this.load();
@@ -179,7 +193,8 @@ export class SupportModalComponent implements OnInit {
     this.api.supportTickets().subscribe({
       next: (r) => {
         this.tickets.set(r.tickets);
-        this.openId.set(r.tickets.find((t) => t.status !== 'closed')?.id ?? null);
+        // An answered ticket waiting for the player: open the list first.
+        if (r.tickets.some((t) => t.status === 'answered')) this.view.set('list');
       },
       error: () => undefined,
     });
@@ -202,7 +217,7 @@ export class SupportModalComponent implements OnInit {
         this.message.set('');
         this.category.set(null);
         this.tickets.update((t) => [r.ticket, ...t]);
-        this.openId.set(r.ticket.id);
+        this.view.set('list');
       },
       error: (e) => {
         this.busy.set(false);
@@ -211,14 +226,23 @@ export class SupportModalComponent implements OnInit {
     });
   }
 
-  toggle(id: number): void {
-    this.openId.set(this.openId() === id ? null : id);
-    this.replyText.set('');
+  showNew(): void {
+    this.view.set('new');
+    this.error.set(null);
   }
 
-  /** Last line of a closed-up conversation. */
-  last(t: SupportTicket): string {
-    return t.messages.length ? t.messages[t.messages.length - 1].text : t.message;
+  showList(): void {
+    this.view.set('list');
+    this.error.set(null);
+    this.adding.set(false);
+  }
+
+  open(id: number): void {
+    this.openId.set(id);
+    this.view.set('ticket');
+    this.sent.set(false);
+    this.adding.set(false);
+    this.replyText.set('');
   }
 
   reply(t: SupportTicket): void {
@@ -230,6 +254,7 @@ export class SupportModalComponent implements OnInit {
       next: (r) => {
         this.busy.set(false);
         this.replyText.set('');
+        this.adding.set(false);
         this.replace(r.ticket);
       },
       error: (e) => {
