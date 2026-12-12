@@ -21,7 +21,9 @@ import { applyCoins } from '../users/coin-ledger';
 import { applyGems } from '../users/gem-ledger';
 import { UsersService } from '../users/users.service';
 import { blockedBetween } from '../community/social-rules';
+import { Item } from '@prisma/client';
 import { SEASON_ONLY_IDS, isFreeItem } from './catalog';
+import { BundleDef, bundleOnSale, bundlePrice, gemWorth } from './bundles';
 import { LIVE, PackageDef, discounted, itemDiscountPct, packageBonusPct } from '../live/live-config';
 
 /** A real-money package as the client sees it: extra currency from a running campaign included. */
@@ -339,6 +341,92 @@ export class ShopService {
     return this.users.publicProfile(userId);
   }
 
+  /** Item ids the player owns, plus older gifts of theirs still waiting in the mail (taken from there). */
+  private async ownedSet(userId: number | undefined, itemIds: string[]): Promise<Set<string>> {
+    if (!userId || !itemIds.length) return new Set();
+    const [owned, waiting] = await Promise.all([
+      this.prisma.userItem.findMany({ where: { userId, itemId: { in: itemIds } }, select: { itemId: true } }),
+      this.prisma.inboxMessage.findMany({
+        where: { userId, itemId: { in: itemIds }, kind: 'gift', states: { none: { userId, claimedAt: { not: null } } } },
+        select: { itemId: true },
+      }),
+    ]);
+    return new Set([...owned.map((o) => o.itemId), ...waiting.map((w) => w.itemId!).filter(Boolean)]);
+  }
+
+  /** One bundle as the player sees it: its items, full value, the price for them (owned items off). */
+  private async quote(b: BundleDef, userId: number | undefined, items?: Map<string, Item>) {
+    const map = items ?? new Map((await this.prisma.item.findMany({ where: { id: { in: b.itemIds } } })).map((i) => [i.id, i]));
+    const list = b.itemIds.map((id) => map.get(id)).filter((i): i is Item => !!i && i.active);
+    const owned = await this.ownedSet(userId, list.map((i) => i.id));
+    const worth = list.reduce((s, i) => s + gemWorth(i), 0);
+    const missing = list.filter((i) => !owned.has(i.id));
+    const worthMissing = missing.reduce((s, i) => s + gemWorth(i), 0);
+    return {
+      id: b.id,
+      name: b.name,
+      description: b.description,
+      badge: b.badge ?? null,
+      image: b.image || null,
+      endsAt: b.endsAt || null,
+      /** Full gem price and the items' value bought one by one. */
+      gems: b.gems,
+      worth,
+      savePct: worth > b.gems ? Math.round((1 - b.gems / worth) * 100) : 0,
+      /** What this player pays now: items they own come off. 0 = they own everything. */
+      price: bundlePrice(b.gems, worth, worthMissing),
+      ownedCount: list.length - missing.length,
+      items: list.map((i) => ({ id: i.id, type: i.type, name: i.name, value: i.value, rarity: i.rarity, gems: gemWorth(i), owned: owned.has(i.id) })),
+      missing,
+    };
+  }
+
+  /** Bundles on sale now (market "Kampanyalar"). */
+  async bundles(userId?: number) {
+    const live = LIVE.store.bundles.filter((b) => bundleOnSale(b));
+    const ids = [...new Set(live.flatMap((b) => b.itemIds))];
+    const items = new Map((await this.prisma.item.findMany({ where: { id: { in: ids } } })).map((i) => [i.id, i]));
+    const out = [];
+    for (const b of live) {
+      const { missing, ...q } = await this.quote(b, userId, items);
+      if (q.items.length >= 2) out.push(q);
+    }
+    return out;
+  }
+
+  /** Buys a bundle with gems: every item not owned yet, in one transaction. */
+  async buyBundle(userId: number, bundleId: string, expectedCost?: number) {
+    marketOpen();
+    const b = LIVE.store.bundles.find((x) => x.id === bundleId);
+    if (!b || !bundleOnSale(b)) throw new NotFoundException('Bu kampanya şu an satışta değil.');
+    const q = await this.quote(b, userId);
+    if (q.items.length < 2) throw new NotFoundException('Bu kampanya şu an satışta değil.');
+    if (!q.missing.length) throw new BadRequestException('Bu paketteki her şey zaten sende.');
+    if (typeof expectedCost === 'number' && expectedCost !== q.price) throw new ConflictException('Fiyat değişti. Marketi yenileyip tekrar dene.');
+    const name = b.name.tr ?? Object.values(b.name)[0] ?? b.id;
+    // Each item records its share of the price (sales statistics); the last one takes the rounding.
+    const worthMissing = q.missing.reduce((s, i) => s + gemWorth(i), 0);
+    let left = q.price;
+    const shares = q.missing.map((i, n) => {
+      const share = n === q.missing.length - 1 ? left : Math.round((q.price * gemWorth(i)) / worthMissing);
+      left -= share;
+      return { item: i, share: Math.max(0, share) };
+    });
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await applyGems(tx, userId, -q.price, 'bundle_purchase', b.id, `${name} paketi (${q.missing.length} ürün)`);
+        for (const { item, share } of shares) {
+          await tx.userItem.create({ data: { userId, itemId: item.id, pricePaid: share, currency: 'gems' } });
+        }
+      });
+    } catch (e) {
+      // A parallel purchase of one of the items: everything rolls back, gems included.
+      if (isUniqueViolation(e)) throw new ConflictException('Paketteki bir ürün az önce senin oldu. Marketi yenileyip tekrar dene.');
+      throw e;
+    }
+    return { items: q.missing.map((i) => i.id), user: await this.users.publicProfile(userId) };
+  }
+
   async equip(userId: number, itemId: string) {
     const item = await this.prisma.item.findUnique({ where: { id: itemId } });
     if (!item) throw new NotFoundException('Ürün bulunamadı.');
@@ -396,6 +484,19 @@ export class ShopController {
   @UseGuards(AuthGuard)
   purchases(@CurrentUser() user: AuthUser) {
     return this.coinStore.history(user.id);
+  }
+
+  @Get('bundles')
+  @UseGuards(OptionalAuthGuard)
+  bundles(@CurrentUser() user?: AuthUser) {
+    return this.shop.bundles(user?.id);
+  }
+
+  @Throttle(LIMIT.spend)
+  @Post('bundles/:id/buy')
+  @UseGuards(AuthGuard)
+  buyBundle(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body?: { expectedCost?: number }) {
+    return this.shop.buyBundle(user.id, id, body?.expectedCost);
   }
 
   @Get()

@@ -1,7 +1,7 @@
 import { GameId } from '../users/progression';
 
 /** Ways to play online. Every one of them is game-agnostic; a game opts in via GAME_ARENA. */
-export type ArenaKind = 'quick' | 'ranked' | 'duel' | 'royale' | 'private' | 'daily' | 'rush';
+export type ArenaKind = 'quick' | 'ranked' | 'duel' | 'royale' | 'private' | 'daily' | 'rush' | 'teams';
 export type Variant = 'classic' | 'rotate';
 export type AttackKind = 'scramble' | 'freeze' | 'fog';
 
@@ -76,7 +76,10 @@ export const PRIVATE_MAX_PLAYERS = 8;
  * What a lobby (party room) is set up to play: 'private' races inside the room,
  * the queue kinds send the whole party into matchmaking together.
  */
-export const PARTY_KINDS = ['private', 'quick', 'ranked', 'duel', 'royale'] as const;
+export const PARTY_KINDS = ['private', 'quick', 'ranked', 'duel', 'royale', 'teams'] as const;
+/** Takım maçı (2v2): two teams of two in a room; a team wins when both of its players finish first. */
+export const TEAM_SIZE = 2;
+export const ROOM_NAME_MAX = 24;
 export type PartyKind = (typeof PARTY_KINDS)[number];
 export const PRIVATE_MODES = [24, 48, 100, 150, 300, 500];
 

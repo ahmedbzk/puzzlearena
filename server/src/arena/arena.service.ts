@@ -26,6 +26,8 @@ import {
   SoloKind,
   Variant,
   PARTY_KINDS,
+  ROOM_NAME_MAX,
+  TEAM_SIZE,
   PartyKind,
   BOT_LEVELS,
   BotLevel,
@@ -352,6 +354,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     if (settings.picture !== 'custom') room.customPicture = null;
     if (settings.maxPlayers < room.participants.length) throw new ArenaError('Odada bundan fazla oyuncu var; önce birini çıkar.');
     room.settings = settings;
+    room.assignTeams();
     room.emitRoom();
   }
 
@@ -401,6 +404,46 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     if (!room.changeBotLevel(id, rawLevel as BotLevel)) throw new ArenaError('Bu bot değiştirilemez.');
   }
 
+  /** Takım maçı lobby: a player picks a team; the host can also move others and bots. */
+  setTeam(userId: number, rawId: unknown, rawTeam: unknown) {
+    const room = this.ownRoom(userId);
+    if (room.kind !== 'private' || room.phase !== 'lobby' || room.settings.party !== 'teams') throw new ArenaError('Bu odada takım seçilmiyor.');
+    const me = room.find(userId)!;
+    const id = rawId ? String(rawId) : me.id;
+    if (id !== me.id && room.hostId !== me.id) throw new ArenaError('Başka oyuncuların takımını sadece oda sahibi değiştirebilir.');
+    if (!room.setTeam(id, Number(rawTeam), room.hostId === me.id)) throw new ArenaError('Bu takım dolu.');
+  }
+
+  /**
+   * Open room lobbies anyone can see (OYNA → Açık Odalar): name, game, mode, host and seats.
+   * Rooms with a password are listed with a lock; full ones are listed too, marked full.
+   */
+  listRooms(game?: string) {
+    const out = [];
+    for (const room of this.rooms.values()) {
+      if (room.kind !== 'private' || room.phase !== 'lobby' || !room.code) continue;
+      if (game && room.game !== game) continue;
+      const host = room.participants.find((p) => p.id === room.hostId);
+      if (!host || host.left) continue;
+      out.push({
+        code: room.code,
+        name: room.settings.name ?? '',
+        game: room.game,
+        party: room.settings.party,
+        mode: room.settings.mode,
+        variant: room.settings.variant,
+        host: { name: host.name, avatar: host.avatar },
+        players: room.participants.length,
+        humans: room.humans.length,
+        maxPlayers: room.settings.maxPlayers,
+        locked: !!room.password,
+        full: room.participants.length >= room.settings.maxPlayers,
+        createdAt: room.startedAt.getTime(),
+      });
+    }
+    return out.sort((a, b) => Number(a.full) - Number(b.full) || b.createdAt - a.createdAt).slice(0, 50);
+  }
+
   kick(userId: number, id: string) {
     const room = this.hostRoom(userId);
     const kicked = room.kick(String(id ?? ''));
@@ -445,6 +488,15 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     const party = room.settings.party;
     this.checkOpen(room.game, 'private');
     if (party !== 'private') this.checkOpen(room.game, party);
+    if (party === 'teams') {
+      // Takım maçı is played right in the room: empty seats get bots when the host asks for it.
+      if (fillBots) room.addBots(TEAM_SIZE * 2);
+      room.assignTeams();
+      if (!room.teamsReady) throw new ArenaError('Takım maçı için iki takımda da 2 oyuncu olmalı (boş yerlere bot ekleyebilirsin).');
+      room.kind = 'teams';
+      void this.begin(room);
+      return;
+    }
     // A lobby with its own bots plays right away with them (no matchmaking).
     if (party !== 'private' && !room.participants.some((p) => p.isBot)) return this.queueParty(room);
     if (party !== 'private') {
@@ -458,6 +510,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
 
   /** Match sizes a lobby may pick for what it will play. */
   static partyPlayers(party: PartyKind): number[] {
+    if (party === 'teams') return [TEAM_SIZE * 2];
     if (party === 'private') return [2, 3, 4, 5, 6, 7, 8].filter((n) => n <= PRIVATE_MAX_PLAYERS);
     const rules = QUEUES[party];
     return rules.players ?? [rules.maxPlayers];
@@ -466,7 +519,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   /** Piece counts a lobby may pick (empty: fixed by the mode, e.g. royale rounds). */
   static partyModes(party: PartyKind, game = 'jigsaw'): number[] {
     const rules = rulesOf(game);
-    if (party === 'private') return rules.privateModes;
+    if (party === 'private' || party === 'teams') return rules.privateModes;
     if (party === 'royale') return rules.royaleFinals;
     return rules.queueModes(party) ?? [];
   }
@@ -496,8 +549,9 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     const own = picture === 'custom' && customOk && party === 'private';
     if (picture !== 'random' && !own && !(PICTURES as readonly string[]).includes(picture)) throw new ArenaError('Bilinmeyen resim.');
     // Sabotage attacks are jigsaw-only.
-    const sabotage = !rules.sabotage ? false : party === 'duel' ? true : party === 'private' ? (raw.sabotage !== undefined ? !!raw.sabotage : base.sabotage) : false;
-    return { party, mode, variant, picture, sabotage, maxPlayers };
+    const sabotage = !rules.sabotage ? false : party === 'duel' ? true : party === 'private' || party === 'teams' ? (raw.sabotage !== undefined ? !!raw.sabotage : base.sabotage) : false;
+    const name = cleanChat(String(raw.name ?? base.name ?? '').replace(/\s+/g, ' ').trim()).slice(0, ROOM_NAME_MAX);
+    return { party, mode, variant, picture, sabotage, maxPlayers, name };
   }
 
   // ------------------------------------------------------------ solo (daily, rush)
@@ -701,6 +755,8 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
         progress: room.kind === 'rush' ? 1 : progressOf(p),
         stats: p.isBot ? undefined : p.stats,
         rewarded: p.isBot ? undefined : p.rewarded,
+        placement: room.teamPlace(p),
+        team: room.kind === 'teams' ? p.team : null,
       })),
     });
     // Recorded (and paid out where energy was spent): nothing left to refund.
@@ -783,7 +839,8 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
 
   private standingsView(room: Room, standings: Participant[]) {
     return standings.map((p, i) => ({
-      placement: i + 1,
+      placement: room.teamPlace(p) ?? i + 1,
+      team: room.kind === 'teams' ? p.team : null,
       id: p.id,
       userId: p.userId,
       name: p.name,
@@ -1010,7 +1067,7 @@ function gridCount(size: number): number {
 }
 
 /** Matches whose players may ask for a rematch (not ranked, daily or rush). */
-const REMATCH_KINDS: ReadonlySet<string> = new Set(['quick', 'duel', 'royale', 'private']);
+const REMATCH_KINDS: ReadonlySet<string> = new Set(['quick', 'duel', 'royale', 'private', 'teams']);
 /** How long after a match "Rövanş" still works. */
 const REMATCH_MS = 3 * 60_000;
 

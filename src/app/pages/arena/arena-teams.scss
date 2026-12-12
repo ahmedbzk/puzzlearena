@@ -1,0 +1,102 @@
+// 2v2 team match: lobby columns, team colours in the live standings and results.
+$blue: #38bdf8;
+$red: #f87171;
+
+.team-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.team-col {
+  --t: #{$blue};
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 18px;
+  border: 2px solid color-mix(in srgb, var(--t) 55%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--t) 22%, transparent), rgba(0, 0, 0, 0.18));
+  &.t1 { --t: #{$red}; }
+  &.mine { box-shadow: 0 0 0 3px color-mix(in srgb, var(--t) 40%, transparent), 0 10px 24px rgba(0, 0, 0, 0.3); }
+  h4 {
+    margin: 0 2px 2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 900;
+    color: var(--t);
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+    small { font-size: 12px; color: rgba(255, 255, 255, 0.7); }
+  }
+  .yours {
+    margin-left: auto;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    color: #0b1220;
+    background: var(--t);
+    text-shadow: none;
+  }
+}
+.tm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.25);
+  color: #fff;
+  font: inherit;
+  &.me { border-color: #fde047; }
+  &.empty {
+    justify-content: center;
+    border-style: dashed;
+    font-size: 13px;
+    font-weight: 900;
+    color: rgba(255, 255, 255, 0.7);
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.04);
+    &:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+  }
+  &.join { border-color: var(--t); color: var(--t); }
+}
+.tm-plus { display: inline-grid; place-items: center; font-size: 22px; app-icon { font-size: 26px; } }
+.tm-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  b { display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  small { font-size: 11px; font-weight: 800; }
+}
+.tm-crown { font-size: 18px; flex: none; }
+.tm-move,
+.tm-kick {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  &:hover { background: rgba(255, 255, 255, 0.25); }
+}
+.tm-kick:hover { background: #ef4444; }
+
+// Live standings and result list: a team stripe on the left.
+.racer.t0,
+.standings li.t0 { box-shadow: inset 5px 0 0 $blue; }
+.racer.t1,
+.standings li.t1 { box-shadow: inset 5px 0 0 $red; }
+.team-result { color: #86efac; }
+.team-result.lost { color: #fca5a5; }
+
+@container app (max-width: 700px) { .team-cols { grid-template-columns: 1fr; } }

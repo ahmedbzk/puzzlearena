@@ -14,6 +14,7 @@ import {
   RUSH_DURATION_MS,
   Variant,
   MATCH_MAX_MS,
+  TEAM_SIZE,
   graceAfterWinner,
   royaleCut,
   speedSlackMs,
@@ -89,6 +90,8 @@ export interface Participant {
   chatAt: number;
   /** Daily puzzle: this is the player's first paid attempt today, so it goes on the leaderboard. */
   dailyCounts?: boolean;
+  /** Takım maçı: 0 (A) or 1 (B); null in every other mode. */
+  team: number | null;
 }
 
 /** One move as the client's replay format encodes it: [ms, 'd'|'r'|'e'|'s', ...numbers]. */
@@ -113,6 +116,8 @@ export interface RoomSettings {
   picture: string;
   sabotage: boolean;
   maxPlayers: number;
+  /** Room name shown in the open rooms list (empty: "<host> odası"). */
+  name?: string;
 }
 
 /** How the room talks to the outside world (sockets, database). */
@@ -238,6 +243,7 @@ export class Room {
     p.table = user.table ?? null;
     if (socketId) p.sockets.add(socketId);
     this.participants.push(p);
+    if (this.isTeams) p.team = this.openTeam();
     if (!this.hostId) this.hostId = p.id;
     this.emitRoom();
     if (this.chat.length) this.host.send(p, 'room:chatlog', this.chat);
@@ -256,6 +262,7 @@ export class Room {
       p.frame = BOT_FRAMES.length ? this.rng.pick(BOT_FRAMES) : null;
       p.table = BOT_TABLES.length ? this.rng.pick(BOT_TABLES) : null;
       this.participants.push(p);
+      if (this.isTeams) p.team = this.openTeam();
     }
     this.emitRoom();
   }
@@ -269,6 +276,79 @@ export class Room {
 
   get allReady(): boolean {
     return this.participants.every((p) => this.isReady(p));
+  }
+
+  // ------------------------------------------------------------ teams (2v2)
+
+  /** The lobby plays a team match, or the match running is one. */
+  get isTeams(): boolean {
+    return this.kind === 'teams' || this.settings.party === 'teams';
+  }
+
+  teamOf(t: number): Participant[] {
+    return this.participants.filter((p) => p.team === t);
+  }
+
+  /** The team with a free seat (fewer players; A first). */
+  private openTeam(): number {
+    return this.teamOf(1).length < this.teamOf(0).length ? 1 : 0;
+  }
+
+  /** Lobby switched to / away from a team match: everyone gets a team, or none. */
+  assignTeams(): void {
+    if (!this.isTeams) {
+      for (const p of this.participants) p.team = null;
+      return;
+    }
+    for (const p of this.participants) if (p.team !== 0 && p.team !== 1) p.team = null;
+    for (const p of this.participants) {
+      if (p.team !== null && this.teamOf(p.team).filter((x) => x.seq < p.seq).length >= TEAM_SIZE) p.team = null;
+    }
+    for (const p of this.participants) if (p.team === null) p.team = this.openTeam();
+  }
+
+  /** Moves a player (or a bot) to a team; false when that team is full. */
+  setTeam(id: string, team: number, swapHumans = false): boolean {
+    const p = this.participants.find((x) => x.id === id);
+    if (!p || this.phase !== 'lobby' || !this.isTeams || (team !== 0 && team !== 1)) return false;
+    if (p.team === team) return true;
+    const there = this.teamOf(team);
+    if (there.length >= TEAM_SIZE) {
+      // A full team: trade places with one of its bots (the host may also trade with a player).
+      const other = there.find((x) => x.isBot) ?? (swapHumans ? there[there.length - 1] : undefined);
+      if (!other) return false;
+      other.team = p.team;
+    }
+    p.team = team;
+    this.emitRoom();
+    return true;
+  }
+
+  /** Both teams full (TEAM_SIZE each): the match can start. */
+  get teamsReady(): boolean {
+    return this.teamOf(0).length === TEAM_SIZE && this.teamOf(1).length === TEAM_SIZE;
+  }
+
+  /** A team is done when every player of it still in the match has finished. */
+  private teamDone(t: number): boolean {
+    const active = this.teamOf(t).filter((p) => !p.left);
+    return active.length > 0 && active.every((p) => p.finishedAt !== null);
+  }
+
+  /** Team order, best first: finished teams by their slower player, then by mean progress. */
+  teamOrder(): number[] {
+    const time = (t: number) => (this.teamDone(t) ? Math.max(...this.teamOf(t).filter((p) => !p.left).map((p) => p.finishedAt!)) : null);
+    const prog = (t: number) => {
+      const m = this.teamOf(t);
+      return m.length ? m.reduce((s, p) => s + (p.left ? 0 : progressOf(p)), 0) / m.length : 0;
+    };
+    return [0, 1].sort((a, b) => {
+      const ta = time(a), tb = time(b);
+      if (ta !== null && tb !== null) return ta - tb || a - b;
+      if (ta !== null) return -1;
+      if (tb !== null) return 1;
+      return prog(b) - prog(a) || a - b;
+    });
   }
 
   setReady(userId: number, ready: boolean): void {
@@ -610,7 +690,9 @@ export class Room {
     if (!me || !target || target === me || !target.currentSpec) return null;
     // Competitive modes: no peeking at a rival's board while still racing yourself.
     const done = me.finishedAt !== null || !!me.knockedOut || me.left || this.phase === 'ended';
-    if (this.noPeeking() && !done) return 'Rakipleri ancak kendi bulmacanı bitirince izleyebilirsin.';
+    // Team match: your teammate's board is always open to you (only rivals are hidden).
+    const teammate = this.kind === 'teams' && me.team !== null && me.team === target.team;
+    if (this.noPeeking() && !done && !teammate) return 'Rakipleri ancak kendi bulmacanı bitirince izleyebilirsin.';
     this.unwatch(socketId);
     let set = this.watchers.get(target.id);
     if (!set) this.watchers.set(target.id, (set = new Set()));
@@ -662,7 +744,7 @@ export class Room {
     p.finishStamp = Date.now();
     p.totalMs += p.finishedAt;
     // The first finisher starts the clock for everyone else (everyone sees how long is left).
-    if (this.graceEndsAt === null) {
+    if (this.graceEndsAt === null && this.kind !== 'teams') {
       this.graceEndsAt = Date.now() + graceAfterWinner(p.finishedAt);
       this.deadline = Math.min(this.deadline ?? Infinity, this.graceEndsAt);
     }
@@ -694,6 +776,12 @@ export class Room {
     if (this.kind === 'rush') return;
 
     const finished = alive.filter((p) => p.finishedAt !== null);
+    if (this.kind === 'teams') {
+      // The first team with both players done wins; a team whose players all left loses.
+      const gone = (t: number) => this.teamOf(t).every((p) => p.left);
+      if (this.teamDone(0) || this.teamDone(1) || gone(0) || gone(1)) return this.closeRound(false);
+      return;
+    }
     if (this.kind === 'royale') {
       const survivors = alive.length - royaleCut(alive.length);
       if (finished.length >= survivors) return this.closeRound(false);
@@ -755,13 +843,23 @@ export class Room {
         return rb - ra || ia - ib || a.seq - b.seq;
       });
     }
+    if (this.kind === 'teams') {
+      const order = this.teamOrder();
+      return order.flatMap((t) => this.teamOf(t).sort(compareRace));
+    }
     return list.sort(compareRace);
+  }
+
+  /** Team match: the place both players of a team share (1 = winners). */
+  teamPlace(p: Participant): number | undefined {
+    if (this.kind !== 'teams' || p.team === null) return undefined;
+    return this.teamOrder().indexOf(p.team) + 1;
   }
 
   // ------------------------------------------------------------ sabotage
 
   private attackTarget(from: Participant): Participant | null {
-    const rivals = this.alive().filter((p) => p !== from && p.finishedAt === null && !p.left);
+    const rivals = this.alive().filter((p) => p !== from && p.finishedAt === null && !p.left && (this.kind !== 'teams' || p.team !== from.team));
     if (!rivals.length) return null;
     // Hit whoever is ahead.
     return rivals.sort((a, b) => progressOf(b) - progressOf(a))[0];
@@ -834,6 +932,7 @@ export class Room {
         away: p.disconnectedAt !== null && !p.left,
         energy: this.settings.sabotage ? p.energy : null,
         solved: this.kind === 'rush' ? p.rushSolved : null,
+        team: p.team,
       })),
     };
   }
@@ -896,6 +995,7 @@ export class Room {
       emoteAt: 0,
       chatTokens: CHAT_BURST,
       chatAt: 0,
+      team: null,
     };
   }
 

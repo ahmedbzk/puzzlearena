@@ -186,6 +186,12 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     return this.run(s, (u) => this.arena.addBot(u.id, b?.level));
   }
 
+  /** Takım maçı lobby: { team } moves you; the host may pass { id, team } for another player or a bot. */
+  @SubscribeMessage('room:team')
+  roomTeam(@ConnectedSocket() s: Socket, @MessageBody() b: { id?: string; team?: number }) {
+    return this.run(s, (u) => this.arena.setTeam(u.id, b?.id, b?.team));
+  }
+
   @SubscribeMessage('room:botLevel')
   roomBotLevel(@ConnectedSocket() s: Socket, @MessageBody() b: { id?: string; level?: string }) {
     return this.run(s, (u) => this.arena.setBotLevel(u.id, String(b?.id ?? ''), String(b?.level ?? '')));

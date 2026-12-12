@@ -307,6 +307,7 @@ export class MatchesService {
         avatar: p.avatar,
         isBot: p.isBot,
         isMe: p.userId === userId,
+        team: p.team,
         finishTimeMs: p.finishTimeMs,
         progress: p.progress / 1000,
         xpGained: p.xpGained,

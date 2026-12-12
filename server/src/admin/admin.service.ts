@@ -4,6 +4,7 @@ import { randomBytes } from 'crypto';
 import { unlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { LIVE_SECTIONS, LiveSection, LocalText, NOTE_KEEP_CHOICES, NoteKeep } from '../live/live-config';
+import { SEASON_ONLY_IDS, isFreeItem } from '../shop/catalog';
 import { LiveService, UPLOAD_DIR } from '../live/live.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { applyCoins } from '../users/coin-ledger';
@@ -321,7 +322,7 @@ export class AdminService {
     };
   }
 
-  private checkSection(key: LiveSection, value: unknown) {
+  private async checkSection(key: LiveSection, value: unknown) {
     if (!value || typeof value !== 'object') throw new BadRequestException('Ayar değeri geçersiz.');
     const v = value as Record<string, any>;
     if (key === 'economy') {
@@ -366,6 +367,7 @@ export class AdminService {
           if (p.image) imageUrl(p.image);
         }
       }
+      if (v.bundles !== undefined) await this.checkBundles(v.bundles);
     }
     if (key === 'icons') {
       for (const [name, url] of Object.entries(v)) {
@@ -388,9 +390,38 @@ export class AdminService {
     }
   }
 
+  /** Item bundles (Kampanyalar): sold for gems, 2-8 real market items each. */
+  private async checkBundles(list: unknown) {
+    if (!Array.isArray(list)) throw new BadRequestException('Kampanya paketleri liste olmalı.');
+    const ids = new Set<string>();
+    const all = [...new Set(list.flatMap((b: any) => (Array.isArray(b?.itemIds) ? b.itemIds : [])))].filter((x) => typeof x === 'string');
+    const items = new Map((await this.prisma.item.findMany({ where: { id: { in: all as string[] } } })).map((i) => [i.id, i]));
+    for (const b of list as any[]) {
+      if (!b || typeof b.id !== 'string' || !/^bundle-[a-z0-9-]{2,25}$/.test(b.id)) throw new BadRequestException('Kampanya kodu "bundle-" ile başlamalı (küçük harf, rakam, tire).');
+      if (ids.has(b.id)) throw new BadRequestException(`${b.id} iki kez var.`);
+      ids.add(b.id);
+      if (!b.name || typeof b.name !== 'object' || !String(b.name.tr ?? '').trim()) throw new BadRequestException(`${b.id}: Türkçe ad boş olamaz.`);
+      if (!Number.isInteger(b.gems) || b.gems < 1) throw new BadRequestException(`${b.id}: elmas fiyatı en az 1 olmalı.`);
+      if (!Array.isArray(b.itemIds) || b.itemIds.length < 2 || b.itemIds.length > 8) throw new BadRequestException(`${b.id}: pakette 2-8 ürün olmalı.`);
+      if (new Set(b.itemIds).size !== b.itemIds.length) throw new BadRequestException(`${b.id}: aynı ürün iki kez var.`);
+      let worth = 0;
+      for (const id of b.itemIds) {
+        const item = items.get(id);
+        if (!item) throw new BadRequestException(`${b.id}: "${id}" diye bir ürün yok.`);
+        if (isFreeItem(item)) throw new BadRequestException(`${b.id}: "${item.name}" zaten ücretsiz.`);
+        if (SEASON_ONLY_IDS.has(id)) throw new BadRequestException(`${b.id}: "${item.name}" sezon bileti ödülü, satılamaz.`);
+        worth += item.gemPrice ?? Math.max(1, Math.round(item.price / 20));
+      }
+      if (b.gems > worth) throw new BadRequestException(`${b.id}: paket fiyatı (${b.gems}) ürünlerin tek tek değerinden (${worth}) pahalı olamaz.`);
+      for (const k of ['startsAt', 'endsAt']) if (b[k] && Number.isNaN(Date.parse(b[k]))) throw new BadRequestException(`${b.id}: tarih geçersiz.`);
+      if (b.startsAt && b.endsAt && Date.parse(b.startsAt) >= Date.parse(b.endsAt)) throw new BadRequestException(`${b.id}: bitiş başlangıçtan sonra olmalı.`);
+      if (b.image) imageUrl(b.image);
+    }
+  }
+
   async saveLive(admin: AdminUser, key: string, value: unknown) {
     if (!(LIVE_SECTIONS as string[]).includes(key)) throw new NotFoundException('Böyle bir ayar bölümü yok.');
-    this.checkSection(key as LiveSection, value);
+    await this.checkSection(key as LiveSection, value);
     const merged = await this.live.saveSection(key as LiveSection, value, admin.id);
     await this.log(admin, `live.${key}`, key, value);
     return merged;

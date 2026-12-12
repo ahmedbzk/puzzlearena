@@ -86,6 +86,8 @@
           [class.watchable]="(!r.isMe && !r.left && canWatchRivals()) || (r.isMe && !!watchId())"
           [class.watching]="watchId() === r.id"
           [style.--c]="r.color"
+          [class.t0]="r.team === 0"
+          [class.t1]="r.team === 1"
           [attr.title]="r.isMe || r.left || !canWatchRivals() ? null : ('arena.watchBoard' | t)"
           (click)="watch(r)"
         >
@@ -291,7 +293,7 @@
                     </button>
                   </div>
                 }
-                @if (r.settings.party === 'private' && r.code) {
+                @if (isFriendRoom() && r.code) {
                   <button class="share-btn" [disabled]="sharing()" (click)="shareRoom()" [title]="'arena.shareChatHint' | t"><app-icon name="chat" /> {{ 'arena.shareChat' | t }}</button>
                 }
                 <div class="rm-invite-wrap">
@@ -331,6 +333,43 @@
                 <!-- Seats -->
                 <section class="rm-seats">
                   <h3 class="lb2-title"><app-icon name="friends" /> {{ 'arena.players' | t | noEmoji }} <small>{{ r.participants.length }}/{{ r.settings.maxPlayers }}</small></h3>
+                  @if (isTeamRoom()) {
+                  <div class="team-cols">
+                    @for (t of [0, 1]; track t) {
+                      <div class="team-col" [class.t1]="t === 1" [class.mine]="myTeam() === t">
+                        <h4>{{ (t === 0 ? 'arena.teamA' : 'arena.teamB') | t }} <small>{{ teamMembers()[t].length }}/2</small>
+                          @if (myTeam() === t) {<span class="yours">{{ 'arena.yourTeam' | t }}</span>}
+                        </h4>
+                        @for (p of teamMembers()[t]; track p.id) {
+                          <div class="tm" [class.me]="p.isMe" [class.ready]="p.ready" [style.--c]="p.color">
+                            <app-avatar [emoji]="p.avatar" [frame]="p.frame" [size]="44" />
+                            <span class="tm-who">
+                              <b>@if (p.id === r.hostId) {<app-icon class="tm-crown" name="crown" />} {{ p.name }}</b>
+                              @if (p.isBot) {
+                                <app-bot-level-select [value]="p.botLevel ?? 'normal'" [disabled]="!isHost()" [compact]="true" (changed)="setBotLevelTo(p, $event)" />
+                              } @else {
+                                <small class="pl-ready" [class.wait]="!p.ready">{{ (p.ready ? 'arena.ready' : 'arena.gettingReady') | t }}</small>
+                              }
+                            </span>
+                            @if (isHost()) {
+                              <button class="tm-move" (click)="moveTeam(p)" [title]="'arena.moveTeam' | t">⇄</button>
+                              @if (p.id !== r.hostId) {
+                                <button class="tm-kick" (click)="kick(p)" [title]="(p.isBot ? 'arena.removeBot' : 'arena.kick') | t">✕</button>
+                              }
+                            }
+                          </div>
+                        }
+                        @for (_ of [0, 1].slice(teamMembers()[t].length); track $index) {
+                          @if (myTeam() !== t) {
+                            <button class="tm empty join" (click)="joinTeam(t)"><span class="tm-plus">+</span> {{ 'arena.joinTeam' | t }}</button>
+                          } @else {
+                            <button class="tm empty" (click)="toggle('invite')"><span class="tm-plus"><app-icon name="invite" /></span> {{ 'arena.seatFree' | t }}</button>
+                          }
+                        }
+                      </div>
+                    }
+                  </div>
+                  } @else {
                   <div class="seat-grid" [class.many]="r.settings.maxPlayers > 4">
                     @for (p of r.participants; track p.id; let i = $index) {
                       <div class="rs" [class.me]="p.isMe" [class.ready]="p.ready" [style.--c]="p.color" [style.animation-delay.ms]="i * 60">
@@ -352,13 +391,14 @@
                       </div>
                     }
                     @for (_ of emptySlots(); track $index) {
-                      <button class="rs empty" [disabled]="!(r.settings.party === 'private' || hasBots())" (click)="toggle('invite')">
-                        <span class="rs-ghost">@if (r.settings.party === 'private' || hasBots()) {<app-icon name="invite" />} @else {<span class="spin-dot"></span>}</span>
+                      <button class="rs empty" [disabled]="!(isFriendRoom() || hasBots())" (click)="toggle('invite')">
+                        <span class="rs-ghost">@if (isFriendRoom() || hasBots()) {<app-icon name="invite" />} @else {<span class="spin-dot"></span>}</span>
                         <b class="rs-name">{{ 'arena.seatFree' | t }}</b>
-                        <small class="rs-sub">{{ (r.settings.party === 'private' || hasBots() ? 'arena.invite' : 'arena.willSearch') | t }}</small>
+                        <small class="rs-sub">{{ (isFriendRoom() || hasBots() ? 'arena.invite' : 'arena.willSearch') | t }}</small>
                       </button>
                     }
                   </div>
+                  }
                   @if (canAddBot()) {
                     <div class="pl-add">
                       <span class="pl-add-label"><app-icon name="bot" /> {{ 'arena.addBot' | t | noEmoji }}</span>
@@ -436,7 +476,7 @@
                   </header>
                   <div class="set-body">
                     <app-room-settings-form [value]="r.settings" [game]="onlineGame()" [allowUpload]="game() === 'jigsaw' && r.settings.party === 'private'" [customSrc]="roomPicUrl()" (upload)="uploadRoomPicture($event)" [minPlayers]="minPlayers()" (change)="updateSettings($event)" />
-                    @if (r.settings.party === 'private') {
+                    @if (isFriendRoom()) {
                       <div class="set-pass">
                         <span class="sp-ico"><app-icon name="lock" /></span>
                         <span class="sp-label">{{ 'arena.password' | t }} <small>{{ (r.locked ? 'arena.passwordOn' : 'arena.passwordNone') | t }}</small></span>
@@ -458,7 +498,7 @@
                 <span><small>{{ 'arena.playersCaps' | t }}</small><strong><b>{{ r.participants.length }}</b> / {{ r.settings.maxPlayers }}</strong></span>
               </div>
               @if (isHost()) {
-                <button class="go" [disabled]="!allReady()" (click)="startRoom(r.settings.party === 'private' && r.participants.length < 2)">
+                <button class="go" [disabled]="!allReady()" (click)="startRoom(startFill())">
                   @if (hostIcon(); as ic) {<app-icon [name]="ic" /> {{ hostButton() | noEmoji }}} @else { <span class="itx" [innerHTML]="hostButton() | icons"></span> }
                   <span class="sub">{{ 'arena.readyCount' | t: { n: readyCount(), total: r.participants.length } }}</span>
                 </button>
@@ -562,13 +602,17 @@
               <p class="time">{{ 'arena.rushPieces' | t: { n: res.rush.pieces } }}</p>
             } @else if (res.me) {
               <div class="medal"><app-medal [place]="res.me.placement" /></div>
-              <h2>{{ res.me.placement === 1 ? ('arena.champion' | t) : ('arena.placed' | t: { n: res.me.placement }) }}</h2>
+              @if (teamResult(); as tr) {
+                <h2 class="team-result" [class.lost]="tr === 'lost'">{{ (tr === 'won' ? 'arena.teamWon' : 'arena.teamLost') | t }}</h2>
+              } @else {
+                <h2>{{ res.me.placement === 1 ? ('arena.champion' | t) : ('arena.placed' | t: { n: res.me.placement }) }}</h2>
+              }
             }
 
             <div class="save">
               @if (res.me; as me) {
                 @if (me.practice) {
-                  <span class="muted"><span class="itx" [innerHTML]="(res.kind === 'private' ? 'arena.friendly' : 'arena.practice') | t  | icons"></span></span>
+                  <span class="muted"><span class="itx" [innerHTML]="(res.kind === 'private' || res.kind === 'teams' ? 'arena.friendly' : 'arena.practice') | t  | icons"></span></span>
                 }
                 @if (res.user; as u) {
                   <app-match-rewards [result]="me" [user]="u" [game]="room()?.game ?? game()" />
@@ -600,7 +644,7 @@
             @if (res.standings.length > 1) {
               <ol class="standings">
                 @for (s of res.standings; track s.id) {
-                  <li [class.me]="s.id === myId()">
+                  <li [class.me]="s.id === myId()" [class.t0]="s.team === 0" [class.t1]="s.team === 1">
                     <span><app-medal [place]="s.placement" /></span>
                     <span class="avatar"><app-face [value]="s.avatar" /></span>
                     <span class="name">{{ s.name }} @if (s.isBot && showBots()) {<app-icon name="bot" />}</span>

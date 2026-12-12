@@ -1,4 +1,6 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { API_URL } from '../../core/api/api.service';
 import { Router } from '@angular/router';
 import type { RoomSettings } from '../../core/arena/arena-client.service';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
@@ -8,8 +10,26 @@ import { AuthService } from '../../core/services/auth.service';
 import { EnergyService } from '../../core/services/energy.service';
 import { GameSetupService } from '../../core/services/game-setup.service';
 import { GameIconComponent } from '../../shared/game-icon.component';
+import { FaceComponent } from '../../shared/faces/face.component';
 import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
 import { RoomSettingsFormComponent } from '../../shared/room-settings-form.component';
+
+/** One lobby in the open rooms list (server: ArenaService.listRooms). */
+export interface OpenRoom {
+  code: string;
+  name: string;
+  game: string;
+  party: string;
+  mode: number;
+  variant: string;
+  host: { name: string; avatar: string };
+  players: number;
+  humans: number;
+  maxPlayers: number;
+  locked: boolean;
+  full: boolean;
+  createdAt: number;
+}
 
 /** Default size per game (jigsaw pieces, sudoku empty cells, memory cards). */
 const DEFAULT_SIZE: Record<OnlineGame, number> = { jigsaw: 48, sudoku: 35, memory: 16 };
@@ -31,7 +51,7 @@ const GAME_CARD_ART: Partial<Record<PlayMode, (g: OnlineGame) => string[]>> = {
 @Component({
   selector: 'app-mode-picker',
   standalone: true,
-  imports: [GameIconComponent, TranslatePipe, NoEmojiPipe, RoomSettingsFormComponent],
+  imports: [GameIconComponent, TranslatePipe, NoEmojiPipe, RoomSettingsFormComponent, FaceComponent],
   templateUrl: './mode-picker.component.html',
   styleUrls: ['./setup.styles.scss', './mode-picker.component.scss'],
 })
@@ -46,7 +66,7 @@ export class ModePickerComponent {
   readonly live = inject(LiveService);
   readonly auth = inject(AuthService);
 
-  private readonly allModes: PlayMode[] = ['bots', 'quick', 'duel', 'royale', 'rush', 'private'];
+  private readonly allModes: PlayMode[] = ['bots', 'quick', 'duel', 'royale', 'rush', 'private', 'teams'];
   get playModes() {
     return this.allModes.filter((m) => this.live.isModeOpen(m === 'quick' && this.ranked() ? 'ranked' : m)).map((m) => this.card(m));
   }
@@ -79,8 +99,49 @@ export class ModePickerComponent {
   readonly roomDraft = signal<RoomSettings>({ party: 'private', mode: 48, variant: 'classic', picture: 'random', sabotage: false, maxPlayers: 4 });
   readonly passOn = signal(false);
   readonly roomPass = signal('');
+  readonly roomName = signal('');
+  /** The room being made is a 2v2 team match. */
+  readonly makingTeams = computed(() => this.roomDraft().party === 'teams');
+
+  // ---- open rooms (OYNA → Açık Odalar): lobbies anyone can see, refreshed while this screen is open
+  private http = inject(HttpClient);
+  readonly rooms = signal<OpenRoom[] | null>(null);
+  private roomsTimer: ReturnType<typeof setInterval> | null = null;
+  loadRooms(): void {
+    this.http.get<{ rooms: OpenRoom[] }>(`${API_URL}/arena/rooms`, { params: { game: this.game() } }).subscribe({
+      next: (r) => this.rooms.set(r.rooms),
+      error: () => this.rooms.set(this.rooms() ?? []),
+    });
+  }
+  roomTitle(r: OpenRoom): string {
+    return r.name?.trim() || translate('hub.roomOf', { name: r.host.name });
+  }
+  roomMode(r: OpenRoom): string {
+    return modeCard(r.party as PlayMode).name;
+  }
+  roomSize(r: OpenRoom): string {
+    const size = pieceOptions(r.party as PlayMode, this.game()).find((o) => o.pieces === r.mode);
+    if (this.game() === 'jigsaw') return translate('arena.pieces', { n: r.mode });
+    return size?.name ?? String(r.mode);
+  }
+  openRoomCard(r: OpenRoom): void {
+    if (r.full) return;
+    this.router.navigate(['/arena'], { queryParams: { kind: 'private', game: this.game(), code: r.code } });
+  }
 
   constructor() {
+    effect(() => {
+      this.game();
+      const on = this.step() === 'modes';
+      untracked(() => {
+        if (this.roomsTimer) clearInterval(this.roomsTimer);
+        this.roomsTimer = null;
+        if (!on) return;
+        this.loadRooms();
+        this.roomsTimer = setInterval(() => this.loadRooms(), 5000);
+      });
+    });
+    inject(DestroyRef).onDestroy(() => this.roomsTimer && clearInterval(this.roomsTimer));
     // Botlar closed from the panel: start on the first open card instead.
     effect(() => {
       const open = this.playModes.map((m) => m.id);
@@ -143,7 +204,8 @@ export class ModePickerComponent {
   async next(): Promise<void> {
     const mode = this.playMode();
     if (mode === 'quick') return this.quickMatch();
-    if (mode === 'private') {
+    if (mode === 'private' || mode === 'teams') {
+      this.patchDraft({ party: mode, maxPlayers: 4 });
       this.step.set('private');
       return;
     }
@@ -195,8 +257,9 @@ export class ModePickerComponent {
     if (this.passOn() && !pass) return;
     const d = this.roomDraft();
     this.setup.roomPassword = pass || null;
+    const name = this.roomName().trim();
     this.router.navigate(['/arena'], {
-      queryParams: { kind: 'private', party: 'private', game: this.game(), mode: d.mode, variant: d.variant, picture: d.picture, sabotage: d.sabotage ? 1 : 0, players: d.maxPlayers },
+      queryParams: { kind: 'private', party: d.party, game: this.game(), ...(name ? { name } : {}), mode: d.mode, variant: d.variant, picture: d.picture, sabotage: d.sabotage ? 1 : 0, players: d.maxPlayers },
     });
   }
 }

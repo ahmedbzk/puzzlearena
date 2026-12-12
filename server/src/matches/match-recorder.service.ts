@@ -16,7 +16,7 @@ import {
 } from '../users/progression';
 import { UsersService } from '../users/users.service';
 
-export type MatchKind = 'bots' | 'quick' | 'ranked' | 'duel' | 'royale' | 'private' | 'daily' | 'rush';
+export type MatchKind = 'bots' | 'quick' | 'ranked' | 'duel' | 'royale' | 'private' | 'daily' | 'rush' | 'teams';
 export type Variant = 'classic' | 'rotate';
 
 export interface RecordPlayer {
@@ -33,6 +33,9 @@ export interface RecordPlayer {
   stats?: { moves: number; previewUsed: boolean; ghostUsed: boolean; edgesUsed: boolean };
   /** Decided when the match started (energy was spent then). Undefined: spend now. */
   rewarded?: boolean;
+  /** Team match: the team's place (shared by both players) and the team (0 or 1). */
+  placement?: number;
+  team?: number | null;
 }
 
 export interface RecordInput {
@@ -80,6 +83,7 @@ const KIND_LABEL: Record<MatchKind, string> = {
   private: 'özel oda',
   daily: 'günün bulmacası',
   rush: 'hız modu',
+  teams: 'takım maçı',
 };
 
 /**
@@ -125,7 +129,8 @@ export class MatchRecorder {
       const rows: Row[] = [];
       for (let i = 0; i < input.players.length; i++) {
         const p = input.players[i];
-        const placement = i + 1;
+        // Team matches: both players of a team share its place (the winners are both 1st).
+        const placement = p.placement ?? i + 1;
         const finished = p.finishTimeMs !== null;
         if (p.userId === null) {
           await tx.matchPlayer.create({
@@ -135,6 +140,7 @@ export class MatchRecorder {
               name: p.name,
               avatar: p.avatar,
               placement,
+              team: p.team ?? null,
               finishTimeMs: p.finishTimeMs,
               progress: Math.round(p.progress * 1000),
             },
@@ -173,6 +179,7 @@ export class MatchRecorder {
             name: p.name,
             avatar: p.avatar,
             placement,
+            team: p.team ?? null,
             finishTimeMs: p.finishTimeMs,
             progress: Math.round(p.progress * 1000),
             xpGained,

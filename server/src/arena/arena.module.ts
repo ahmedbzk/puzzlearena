@@ -21,6 +21,13 @@ export class ArenaController {
     private prisma: PrismaService,
   ) {}
 
+  /** Open room lobbies (OYNA → Açık Odalar), optionally for one game. */
+  @Get('rooms')
+  rooms(@Query('game') game?: string) {
+    const g = game ? gameById(game)?.id : undefined;
+    return { rooms: this.arena.listRooms(g) };
+  }
+
   @Get('info')
   info() {
     return {

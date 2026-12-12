@@ -106,6 +106,10 @@ export class JigsawEngine {
   private resizeObserver?: ResizeObserver;
   /** Tweens/delayed calls still running; finished ones drop out so big matches don't pile them up. */
   private live = new Set<gsap.core.Animation>();
+  /** Wall-clock timers (the opening hold): cleared on destroy and when the table is shown at once. */
+  private timers: ReturnType<typeof setTimeout>[] = [];
+  /** Resolves a running opening show early (late join: the table is shown at once). */
+  private introDone: (() => void) | null = null;
 
   constructor(
     private layout: JigsawLayout,
@@ -234,15 +238,23 @@ export class JigsawEngine {
       const fly = 1.1;
       const spread = Math.max(0.2, seconds - hold - fly);
       this.showAssembled();
-      // Random take-off order, so the picture bursts apart instead of peeling row by row.
-      const order = this.pieces.map((p) => p).sort(() => Math.random() - 0.5);
-      order.forEach((p, i) => {
-        const delay = hold + (i / Math.max(1, order.length - 1)) * spread;
-        this.tween(p.view, { x: p.x, y: p.y, duration: fly, delay, ease: 'power3.out' });
-        this.tween(p.inner, { rotation: p.r * QUARTER, duration: fly, delay, ease: 'power2.out' });
-        this.tween(p.shadow, { alpha: 0.45, duration: 0.3, delay: delay + fly * 0.5 });
-      });
-      this.later(seconds, resolve);
+      // The hold runs on the wall clock: GSAP's clock jumps ahead on its first tick after being idle
+      // (first match after a page load), which made the picture leave ~0.45 s early.
+      const t0 = performance.now();
+      const holdTimer = setTimeout(() => {
+        if (this.destroyed) return resolve();
+        // Random take-off order, so the picture bursts apart instead of peeling row by row.
+        const order = this.pieces.map((p) => p).sort(() => Math.random() - 0.5);
+        order.forEach((p, i) => {
+          const delay = (i / Math.max(1, order.length - 1)) * spread;
+          this.tween(p.view, { x: p.x, y: p.y, duration: fly, delay, ease: 'power3.out' });
+          this.tween(p.inner, { rotation: p.r * QUARTER, duration: fly, delay, ease: 'power2.out' });
+          this.tween(p.shadow, { alpha: 0.45, duration: 0.3, delay: delay + fly * 0.5 });
+        });
+        setTimeout(resolve, Math.max(0, seconds * 1000 - (performance.now() - t0)));
+      }, hold * 1000);
+      this.timers.push(holdTimer);
+      this.introDone = resolve;
     });
   }
 
@@ -264,6 +276,10 @@ export class JigsawEngine {
 
   /** Puts every piece straight back on its table spot (after showAssembled(), when there is no time for the show). */
   showTable(): void {
+    this.timers.forEach(clearTimeout);
+    this.timers = [];
+    this.introDone?.();
+    this.introDone = null;
     for (const p of this.pieces) {
       gsap.killTweensOf(p.view);
       gsap.killTweensOf(p.inner);
@@ -430,6 +446,8 @@ export class JigsawEngine {
     // Stop every tween/delayed call this engine started before its objects are destroyed.
     this.live.forEach((a) => a.kill());
     this.live.clear();
+    this.timers.forEach(clearTimeout);
+    this.timers = [];
     if (this.app.renderer) {
       this.app.canvas?.removeEventListener('wheel', this.onWheel);
       this.app.destroy(true, { children: true, texture: true, textureSource: true });

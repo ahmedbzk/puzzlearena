@@ -35,6 +35,30 @@
       }
     </div>
 
+    <!-- Open rooms: lobbies others made (name, mode, host), joinable in one tap -->
+    <section class="rooms">
+      <h3 class="rooms-title">
+        <app-icon name="friends" /> {{ 'hub.openRooms' | t }}
+        @if (rooms(); as list) {<small>{{ list.length }}</small>}
+        <button class="rooms-refresh" (click)="loadRooms()" title="↻">↻</button>
+      </h3>
+      <div class="rooms-row">
+        @for (r of rooms() ?? []; track r.code) {
+          <button class="room" [class.full]="r.full" [class.teams]="r.party === 'teams'" [disabled]="r.full" (click)="openRoomCard(r)">
+            <span class="room-face"><app-face [value]="r.host.avatar" /></span>
+            <span class="room-info">
+              <b class="room-name">@if (r.locked) {<app-icon class="room-lock" name="lock" />} {{ roomTitle(r) }}</b>
+              <span class="room-meta">{{ roomMode(r) }} · {{ roomSize(r) }}</span>
+              <small class="room-host">{{ 'hub.roomHost' | t }}: {{ r.host.name }}</small>
+            </span>
+            <span class="room-seats"><b>{{ r.players }}/{{ r.maxPlayers }}</b><i>{{ (r.full ? 'hub.roomFull' : 'hub.roomJoin') | t }}</i></span>
+          </button>
+        } @empty {
+          <p class="rooms-empty">{{ 'hub.openRoomsEmpty' | t }}</p>
+        }
+      </div>
+    </section>
+
     @if (askQuick()) {
       <!-- Hızlı Maç: Normal or Dereceli, asked on its own screen so the choice is clear. -->
       <div class="qp-backdrop" (click)="askQuick.set(false)">
@@ -135,16 +159,16 @@
   <div class="screen pr-screen">
     <header class="titlebar">
       <button class="tb-back" (click)="backToModes()" [title]="'hub.backToGames' | t"><app-icon class="bk" name="arrow-left" /></button>
-      <h2>{{ 'arena.createRoomTitle' | t }}</h2>
+      <h2>{{ (makingTeams() ? 'arena.createTeamsTitle' : 'arena.createRoomTitle') | t }}</h2>
       <span class="tb-side"></span>
     </header>
 
     <div class="pr-body">
       <div class="pr-hero">
-        <span class="pr-badge"><app-icon name="key" /></span>
+        <span class="pr-badge" [class.teams]="makingTeams()"><app-icon [name]="makingTeams() ? 'friends' : 'key'" /></span>
         <div>
-          <h3>{{ 'arena.createRoomTitle' | t }}</h3>
-          <p>{{ 'arena.createRoomSub' | t }}</p>
+          <h3>{{ (makingTeams() ? 'arena.createTeamsTitle' : 'arena.createRoomTitle') | t }}</h3>
+          <p>{{ (makingTeams() ? 'arena.createTeamsSub' : 'arena.createRoomSub') | t }}</p>
         </div>
       </div>
 
@@ -158,6 +182,9 @@
         </section>
 
         <section class="pr-panel pr-pass">
+          <h4><app-icon name="scroll" /> {{ 'arena.roomName' | t }}</h4>
+          <input class="pr-input pr-name" type="text" maxlength="24" autocomplete="off" [placeholder]="'arena.roomNamePh' | t" [value]="roomName()" (input)="roomName.set($any($event.target).value)" />
+          <p class="pr-hint">{{ 'arena.roomNameHint' | t }}</p>
           <h4><app-icon name="lock" /> {{ 'arena.password' | t }}</h4>
           <div class="pr-toggle">
             <button [class.on]="!passOn()" (click)="passOn.set(false)">

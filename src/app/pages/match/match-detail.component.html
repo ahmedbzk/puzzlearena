@@ -70,8 +70,11 @@
                 } @else {
                   {{ p.name }}
                 }
-                @if (p.isBot && (m.kind === 'bots' || m.kind === 'private')) {
+                @if (p.isBot && (m.kind === 'bots' || m.kind === 'private' || m.kind === 'teams')) {
                   <span class="tag">{{ 'match.bot' | t }}</span>
+                }
+                @if (p.team === 0 || p.team === 1) {
+                  <span class="tag team-tag" [class.red]="p.team === 1">{{ (p.team === 0 ? 'arena.teamA' : 'arena.teamB') | t }}</span>
                 }
                 @if (p.isMe) {
                   <span class="tag me-tag">{{ 'match.you' | t }}</span>
@@ -90,8 +93,8 @@
                   </div>
                 }
               </td>
-              <td class="num">{{ p.isBot && (m.kind === 'bots' || m.kind === 'private') ? '-' : '+' + p.xpGained }}</td>
-              <td class="num">{{ p.isBot && (m.kind === 'bots' || m.kind === 'private') ? '-' : '+' + p.coinsGained }}</td>
+              <td class="num">{{ p.isBot && (m.kind === 'bots' || m.kind === 'private' || m.kind === 'teams') ? '-' : '+' + p.xpGained }}</td>
+              <td class="num">{{ p.isBot && (m.kind === 'bots' || m.kind === 'private' || m.kind === 'teams') ? '-' : '+' + p.coinsGained }}</td>
               <td class="num">
                 @if (p.ratingChange !== null) {
                   <span [class.up]="p.ratingChange > 0" [class.down]="p.ratingChange < 0">

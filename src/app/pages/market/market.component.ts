@@ -1,5 +1,5 @@
-import { mediaUrl } from '../../core/live/live.service';
-import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { mediaUrl, pickText } from '../../core/live/live.service';
+import { Component, DestroyRef, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { FaceComponent } from '../../shared/faces/face.component';
 import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
 import { ActivatedRoute } from '@angular/router';
@@ -12,6 +12,7 @@ import {
   GoldOffer,
   ItemType,
   PurchaseRecord,
+  ShopBundle,
   ShopItem,
   UserProfile,
   errorMessage,
@@ -20,7 +21,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ShortfallService } from '../../core/services/shortfall.service';
 import { RARITY_LABEL, formatDateTime } from '../../core/tiers';
 import { AvatarComponent } from '../../shared/avatar.component';
-import { TranslatePipe, currentLocale, translate, translateOr } from '../../core/i18n/i18n.service';
+import { I18nService, TranslatePipe, currentLocale, translate, translateOr } from '../../core/i18n/i18n.service';
 import { FriendsService } from '../../core/services/friends.service';
 import { faceArt, frameArt } from '../../shared/faces/art';
 import { IconsPipe } from '../../shared/icons.pipe';
@@ -30,13 +31,14 @@ import { viewScale } from '../../core/viewport';
 type SortMode = 'rarity' | 'cheap' | 'expensive' | 'name';
 type WearType = 'avatar' | 'frame' | 'table' | 'emote';
 type Currency = 'coins' | 'gems';
+type Tab = ItemType | 'coins' | 'gems' | 'deals';
 
 @Component({
   selector: 'app-market',
   standalone: true,
   imports: [GameIconComponent, FaceComponent, TableBgComponent, AvatarComponent, TranslatePipe, IconsPipe],
   templateUrl: './market.component.html',
-  styleUrl: './market.component.scss',
+  styleUrls: ['./market.component.scss', './market-deals.scss'],
 })
 export class MarketComponent implements OnInit {
   private api = inject(ApiService);
@@ -46,7 +48,16 @@ export class MarketComponent implements OnInit {
   private shortfall = inject(ShortfallService);
 
   readonly items = signal<ShopItem[] | null>(null);
-  readonly tab = signal<ItemType | 'coins' | 'gems'>('avatar');
+  readonly tab = signal<Tab>('avatar');
+  private readonly i18n = inject(I18nService);
+  /** Bundles on sale (Kampanyalar tab), null while loading. */
+  readonly bundles = signal<ShopBundle[] | null>(null);
+  /** Bundle waiting for "Satın Al". */
+  readonly confirmingBundle = signal<ShopBundle | null>(null);
+  /** Ticks every second for the "ends in" countdowns. */
+  readonly now = signal(Date.now());
+  /** The player (or a link) picked a tab: the market no longer opens on Kampanyalar by itself. */
+  private tabChosen = false;
   readonly coinStore = signal<CoinStore | null>(null);
   /** Real-money package waiting for confirmation (gold or gems). */
   readonly confirming = signal<CoinPackage | GemPackage | null>(null);
@@ -69,7 +80,8 @@ export class MarketComponent implements OnInit {
 
   // ---- categories, sorting, details
   /** One simple row of categories; each has its own colour. label = i18n key. */
-  readonly cats: { id: ItemType | 'gems' | 'coins'; label: string; icon: string; color: string }[] = [
+  readonly cats: { id: Tab; label: string; icon: string; color: string }[] = [
+    { id: 'deals', label: 'market.cat.deals', icon: 'chest', color: '#f43f5e' },
     { id: 'avatar', label: 'market.tab.avatar', icon: 'art/avatars/cosmocat', color: '#a855f7' },
     { id: 'frame', label: 'market.tab.frame', icon: 'art/frames/gold', color: '#22d3ee' },
     { id: 'table', label: 'market.cat.table', icon: 'jigsaw', color: '#22c55e' },
@@ -358,7 +370,10 @@ export class MarketComponent implements OnInit {
     // The "get gems" pop-up may send the player here while the market is already open.
     this.route.queryParamMap.subscribe((q) => {
       const tab = q.get('tab');
-      if (tab === 'coins' || tab === 'gems' || tab === 'avatar' || tab === 'frame' || tab === 'table' || tab === 'emote') this.tab.set(tab);
+      if (tab === 'coins' || tab === 'gems' || tab === 'avatar' || tab === 'frame' || tab === 'table' || tab === 'emote' || tab === 'deals') {
+        this.tab.set(tab);
+        this.tabChosen = true;
+      }
     });
     const to = Number(this.route.snapshot.queryParamMap.get('hediye'));
     if (to > 0) {
@@ -366,6 +381,9 @@ export class MarketComponent implements OnInit {
       this.showToast(translate('gift.choose'), false);
     }
     this.load();
+    this.loadBundles();
+    const tick = setInterval(() => this.now.set(Date.now()), 1000);
+    this.destroyRef.onDestroy(() => clearInterval(tick));
     this.api.coinStore().subscribe({ next: (s) => this.coinStore.set(s) });
     this.loadOrders();
   }
@@ -551,6 +569,86 @@ export class MarketComponent implements OnInit {
         this.confirmingItem.set(null);
         this.gifting.set(null);
         this.busy.set(null);
+      },
+    });
+  }
+
+  private readonly destroyRef = inject(DestroyRef);
+
+  pickTab(id: Tab): void {
+    this.tabChosen = true;
+    this.tab.set(id);
+  }
+
+  private loadBundles(): void {
+    this.api.bundles().subscribe({
+      next: (list) => {
+        this.bundles.set(list);
+        // Something on sale: the market opens on Kampanyalar.
+        if (list.length && !this.tabChosen && this.tab() === 'avatar') this.tab.set('deals');
+      },
+      error: () => this.bundles.set([]),
+    });
+  }
+
+  text(t: Record<string, string> | null | undefined): string {
+    return pickText(t, this.i18n.lang());
+  }
+
+  /** "2g 4s" / "3s 12dk" / "08:41" until the bundle leaves the market. */
+  endsIn(iso: string | null): string {
+    if (!iso) return '';
+    const left = Math.max(0, Date.parse(iso) - this.now());
+    const m = Math.floor(left / 60000);
+    const d = Math.floor(m / 1440);
+    const h = Math.floor((m % 1440) / 60);
+    if (d > 0) return translate('market.deal.leftDays', { d, h });
+    if (h > 0) return translate('market.deal.leftHours', { h, m: m % 60 });
+    const sec = Math.floor(left / 1000) % 60;
+    return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  }
+
+  /** The shop item behind a bundle entry (for the fitting room and the "it's yours" pop-up). */
+  private shopItem(id: string): ShopItem | undefined {
+    return this.items()?.find((i) => i.id === id);
+  }
+
+  /** "Dene": the bundle's items on the character (one per kind). */
+  tryBundle(b: ShopBundle): void {
+    const next: Record<WearType, ShopItem | null> = { avatar: null, frame: null, table: null, emote: null };
+    for (const e of b.items) {
+      const item = this.shopItem(e.id);
+      if (item && !next[item.type as WearType]) next[item.type as WearType] = item;
+    }
+    this.preview.set(next);
+    this.pickTab(next.avatar ? 'avatar' : next.frame ? 'frame' : next.table ? 'table' : 'emote');
+  }
+
+  pickBundle(b: ShopBundle): void {
+    if (!b.price) return;
+    if (this.shortfall.check({ currency: 'gems', price: b.price, onRetry: () => this.pickBundle(b) })) this.confirmingBundle.set(b);
+  }
+
+  confirmBundle(): void {
+    const b = this.confirmingBundle();
+    if (!b || this.busy()) return;
+    this.busy.set(b.id);
+    this.api.buyBundle(b.id, b.price).subscribe({
+      next: (res) => {
+        this.auth.setUser(res.user);
+        this.confirmingBundle.set(null);
+        this.busy.set(null);
+        const got = res.items.map((id) => this.shopItem(id)).filter((i): i is ShopItem => !!i);
+        if (got.length) this.purchased.set(got);
+        else this.showToast(translate('market.deal.bought'), false);
+        this.load();
+        this.loadBundles();
+      },
+      error: (err) => {
+        this.confirmingBundle.set(null);
+        this.busy.set(null);
+        this.showToast(errorMessage(err), true);
+        this.loadBundles();
       },
     });
   }

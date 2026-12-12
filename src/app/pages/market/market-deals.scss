@@ -1,0 +1,135 @@
+/* "Kampanyalar": item bundles sold for gems. */
+.cat { position: relative; }
+.cat-dot {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px #11143a, 0 4px 10px rgba(239, 68, 68, 0.55);
+  animation: dealPulse 1.8s ease-in-out infinite;
+}
+@keyframes dealPulse {
+  50% { transform: scale(1.15); }
+}
+
+.deals { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 18px; padding-top: 10px; }
+.deal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 15% 0%, rgba(244, 63, 94, 0.22), transparent 55%),
+    radial-gradient(circle at 100% 100%, rgba(99, 102, 241, 0.2), transparent 60%),
+    var(--panel);
+  border: 2px solid rgba(244, 63, 94, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3), inset 0 -4px 0 rgba(0, 0, 0, 0.2);
+  animation: dealIn 0.4s ease-out both;
+  animation-delay: calc(var(--i) * 60ms);
+  &.done { border-color: rgba(74, 222, 128, 0.45); opacity: 0.85; }
+}
+@keyframes dealIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+}
+.dl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.dl-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  strong { font-size: 20px; font-weight: 900; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
+}
+.dl-badge { padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 900; color: #1c1203; background: #fbbf24; }
+.dl-save {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(135deg, #f43f5e, #e11d48);
+  transform: rotate(4deg);
+  box-shadow: 0 6px 14px rgba(225, 29, 72, 0.45);
+}
+.dl-img { width: 100%; max-height: 140px; object-fit: cover; border-radius: 14px; }
+.dl-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  li {
+    --r: #94a3b8;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 8px 4px 6px;
+    border-radius: 14px;
+    text-align: center;
+    background: rgba(0, 0, 0, 0.25);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--r) 60%, transparent);
+    b { font-size: 11px; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    small { font-size: 10px; color: var(--text-dim); }
+    &.owned { opacity: 0.55; small { color: #4ade80; } }
+  }
+}
+.dl-pic {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  &.table { position: relative; border-radius: 12px; }
+  .sl-emote { width: 56px; height: 56px; font-size: 46px; }
+}
+.dl-desc { margin: 0; font-size: 13px; color: var(--text-dim); }
+.dl-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: auto; }
+.dl-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  s { font-size: 14px; color: var(--text-dim); }
+  b { font-size: 26px; font-weight: 900; color: #67e8f9; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
+  small { flex-basis: 100%; font-size: 11px; color: #4ade80; }
+  .dl-ends { color: #fca5a5; font-weight: 800; }
+  .dl-have { font-size: 18px; color: #4ade80; }
+}
+.dl-actions {
+  display: flex;
+  gap: 8px;
+  button {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 14px;
+    font-size: 16px;
+    font-weight: 900;
+    color: #fff;
+    cursor: pointer;
+    box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25);
+    &:disabled { opacity: 0.5; }
+  }
+  .dl-try { background: rgba(255, 255, 255, 0.12); }
+  .dl-buy { min-width: 96px; &.short { filter: saturate(0.5); } }
+}
+
+@media (max-width: 900px), (max-height: 520px) {
+  .deals { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .deal { padding: 12px; }
+  .dl-title strong { font-size: 17px; }
+  .dl-price b { font-size: 22px; }
+}

@@ -67,7 +67,7 @@ export class MatchDetailComponent implements OnInit {
       this.router.navigate(['/arena'], { queryParams: { kind: 'rush', game } });
       return;
     }
-    if (m.kind === 'duel' || m.kind === 'royale') {
+    if (m.kind === 'duel' || m.kind === 'royale' || m.kind === 'teams') {
       this.router.navigate(['/arena'], { queryParams: { kind: 'private', party: m.kind, game, mode: m.mode, variant: m.variant } });
       return;
     }

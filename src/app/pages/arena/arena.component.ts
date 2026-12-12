@@ -73,10 +73,11 @@ export const KIND_INFO: Record<ArenaKind, { name: string; icon: string }> = {
   duel: { name: 'Düello', icon: '⚔️' },
   royale: { name: 'Eleme', icon: '👑' },
   private: { name: 'Özel Oda', icon: '🔑' },
+  teams: { name: 'Takım Maçı', icon: '🤝' },
   daily: { name: 'Günün Bulmacası', icon: '📅' },
   rush: { name: 'Hız Modu', icon: '⏱️' },
 };
-const KIND_ART: Record<string, string> = { quick: 'energy', ranked: 'trophy', duel: 'swords', royale: 'crown', private: 'key', daily: 'calendar', rush: 'hourglass' };
+const KIND_ART: Record<string, string> = { quick: 'energy', ranked: 'trophy', duel: 'swords', royale: 'crown', private: 'key', teams: 'friends', daily: 'calendar', rush: 'hourglass' };
 for (const [id, info] of Object.entries(KIND_INFO)) localized(info, { name: `arena.kind.${id}` });
 
 const ATTACK_INFO: Record<AttackKind, { name: string; icon: string; hint: string; art?: string }> = {
@@ -102,7 +103,7 @@ const GO = 'GO';
   standalone: true,
   imports: [MatchAlertsComponent, BotLevelSelectComponent, MyClanTagComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, MatchRewardsComponent, RoomChatComponent, OnlineSudokuComponent, OnlineMemoryComponent, RoomSettingsFormComponent],
   templateUrl: './arena.component.html',
-  styleUrls: ['../play/play.component.scss', './arena.component.scss'],
+  styleUrls: ['../play/play.component.scss', './arena.component.scss', './arena-teams.scss'],
 })
 export class ArenaComponent implements OnInit, OnDestroy {
   /** Server-sent messages (Turkish) in the player's language. */
@@ -226,7 +227,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   /** "Rövanş" on the result screen: modes played with other real players. */
   readonly canRematch = computed(() => {
     const k = this.kind();
-    if (k !== 'quick' && k !== 'duel' && k !== 'royale' && k !== 'private') return false;
+    if (k !== 'quick' && k !== 'duel' && k !== 'royale' && k !== 'private' && k !== 'teams') return false;
     return (this.room()?.participants ?? []).some((p) => !p.isBot && !p.isMe && !p.left);
   });
   /** Watching a sudoku/memory rival: their board, rebuilt from the links the server accepted. */
@@ -242,6 +243,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly queueCard = computed(() => modeCard((this.queue()?.kind ?? this.kind()) as PlayMode));
   readonly roomName = computed(() => {
     const r = this.room();
+    if (r?.settings.name?.trim()) return r.settings.name.trim();
     const host = r?.participants.find((p) => p.id === r.hostId);
     return host ? translate('arena.lobbyOf', { name: host.name }) : translate('arena.lobby');
   });
@@ -258,6 +260,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly seatsNote = computed(() => SEATS_NOTE[this.room()?.settings.party ?? 'private']);
   readonly hostButton = computed(() => {
     const r = this.room();
+    if (r?.settings.party === 'teams') return translate(r.participants.length < 4 ? 'arena.startBotCaps' : 'arena.startCaps');
     if (!r || r.settings.party === 'private') return translate(r && r.participants.length < 2 ? 'arena.startBotCaps' : 'arena.startCaps');
     return translate(this.hasBots() ? 'arena.startBotsCaps' : 'arena.findRivalsCaps');
   });
@@ -265,6 +268,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly hostIcon = computed(() => {
     const r = this.room();
     if (!r) return null;
+    if (r.settings.party === 'teams') return r.participants.length < 4 ? 'bot' : null;
     if (r.settings.party === 'private') return r.participants.length < 2 ? 'bot' : null;
     return this.hasBots() ? 'bot' : 'flag-world';
   });
@@ -289,7 +293,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly lobbyNote = computed(() => {
     const r = this.room();
     if (!r) return '';
-    if (r.settings.party !== 'private' && this.hasBots()) return translate('arena.botsInLobby');
+    if (r.settings.party !== 'private' && r.settings.party !== 'teams' && this.hasBots()) return translate('arena.botsInLobby');
     return SEATS_NOTE[r.settings.party];
   });
   /** Matchmaking seats: who is waiting (you first), then free places. */
@@ -310,6 +314,38 @@ export class ArenaComponent implements OnInit, OnDestroy {
   pieceName(n: number): string {
     return this.pieceChoices().find((m) => m.pieces === n)?.name ?? '';
   }
+  // ---- 2v2 team match lobby
+  readonly isTeamRoom = computed(() => this.room()?.settings.party === 'teams');
+  /** Friend rooms (private race or 2v2): invites, password, bots on empty seats. */
+  readonly isFriendRoom = computed(() => this.room()?.settings.party === 'private' || this.isTeamRoom());
+  readonly teamMembers = computed(() => {
+    const ps = this.room()?.participants ?? [];
+    return [ps.filter((p) => p.team === 0), ps.filter((p) => p.team === 1)];
+  });
+  readonly myTeam = computed(() => this.me()?.team ?? null);
+  /** Start button: a team room fills its empty seats with bots. */
+  startFill(): boolean {
+    const r = this.room();
+    if (!r) return false;
+    if (r.settings.party === 'teams') return r.participants.length < 4;
+    return r.settings.party === 'private' && r.participants.length < 2;
+  }
+  joinTeam(team: number): void {
+    void this.arena.request('room:team', { team }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+    });
+  }
+  moveTeam(p: RoomParticipant): void {
+    void this.arena.request('room:team', { id: p.id, team: p.team === 0 ? 1 : 0 }).then((ack) => {
+      if (!ack.ok) this.showToast(ack.error);
+    });
+  }
+  /** Result screen: did my team win (both of us share 1st place)? */
+  readonly teamResult = computed(() => {
+    const res = this.result();
+    if (!res || res.kind !== 'teams' || !res.me) return null;
+    return res.me.placement === 1 ? 'won' : 'lost';
+  });
   readonly readyCount = computed(() => this.room()?.participants.filter((p) => p.ready).length ?? 0);
   readonly allReady = computed(() => !!this.room() && this.readyCount() === this.room()!.participants.length);
   readonly emptySlots = computed(() => {
@@ -360,7 +396,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
   readonly kind = signal<ArenaKind>('quick');
   /** Bots are named as bots only in a private room (its host adds them); elsewhere they pass as players. */
-  readonly showBots = computed(() => this.kind() === 'private');
+  readonly showBots = computed(() => this.kind() === 'private' || this.kind() === 'teams');
   /** Which game this match is: puzzle runs on the canvas engine, sudoku and memory on their own boards. */
   readonly game = signal<GameId>('jigsaw');
   /** Sudoku / memory board: may it be played right now. */
@@ -507,6 +543,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
               picture: q.get('picture') === 'custom' ? 'random' : (q.get('picture') ?? 'random'),
               sabotage: q.get('sabotage') === '1',
               maxPlayers: players,
+              ...(q.get('name') ? { name: q.get('name')! } : {}),
             },
           });
       if (ack.ok) {

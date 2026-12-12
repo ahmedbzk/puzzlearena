@@ -13,12 +13,14 @@ export type RoomPhase = 'lobby' | 'countdown' | 'playing' | 'between' | 'ended';
 
 export interface RoomSettings {
   /** What the lobby will play: a private race, or a queue the party enters together. */
-  party: 'private' | QueueKind;
+  party: 'private' | 'teams' | QueueKind;
   mode: number;
   variant: Variant;
   picture: string;
   sabotage: boolean;
   maxPlayers: number;
+  /** Room name the host typed (open rooms list; empty: "<host> odası"). */
+  name?: string;
 }
 
 export interface RoomParticipant {
@@ -33,6 +35,8 @@ export interface RoomParticipant {
   frame?: string | null;
   table?: string | null;
   isMe: boolean;
+  /** Team match: 0 (A) or 1 (B). */
+  team?: number | null;
   /** Private room lobby: pressed "Hazır" (bots and the host always are). */
   ready?: boolean;
   progress: number;
@@ -111,6 +115,7 @@ export interface FinalStanding {
   left: boolean;
   knockedOut: number | null;
   solved: number | null;
+  team?: number | null;
 }
 
 export interface PlayerOutcome {

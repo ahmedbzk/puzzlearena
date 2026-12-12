@@ -8,9 +8,9 @@ import { GAME_MODES, GameMode } from './services/game-setup.service';
  * `bots`, `daily` and `rush` start from a local lobby; the rest live in a server
  * lobby (party room) that friends can join with a code.
  */
-export type PlayMode = 'bots' | 'quick' | 'ranked' | 'duel' | 'royale' | 'private' | 'daily' | 'rush';
+export type PlayMode = 'bots' | 'quick' | 'ranked' | 'duel' | 'royale' | 'private' | 'teams' | 'daily' | 'rush';
 /** Modes a party room can be set to (server: PARTY_KINDS). */
-export type PartyMode = 'private' | 'quick' | 'ranked' | 'duel' | 'royale';
+export type PartyMode = 'private' | 'quick' | 'ranked' | 'duel' | 'royale' | 'teams';
 
 export interface ModeCard {
   id: PlayMode;
@@ -56,6 +56,10 @@ export const PLAY_MODES: ModeCard[] = (
     color: '#f472b6', gradient: 'linear-gradient(135deg, #db2777, #9333ea)', tags: ['🔑 Kodla katıl', '⚙️ Senin kuralların'], tagArt: ['key', 'gear'],
   },
   {
+    id: 'teams', icon: '🤝', art: 'friends', name: 'Takım Maçı', text: '2v2: arkadaşınla takım ol. İki oyuncusu da önce bitiren takım kazanır.', online: true,
+    color: '#38bdf8', gradient: 'linear-gradient(135deg, #0284c7, #4f46e5 60%, #db2777)', tags: ['👥 2v2', '🤝 Takım arkadaşı'], tagArt: ['friends', 'swords'],
+  },
+  {
     id: 'daily', icon: '📅', art: 'calendar', name: 'Günün Bulmacası', text: 'Herkese aynı bulmaca. Günlük sıralamaya gir.', online: true,
     color: '#34d399', gradient: 'linear-gradient(135deg, #059669, #0e7490)', tags: ['🌍 Herkes aynı', '📊 Günlük sıra'], tagArt: ['flag-world', 'trophy'],
   },
@@ -72,7 +76,7 @@ export function modeCard(id: PlayMode): ModeCard {
   return PLAY_MODES.find((m) => m.id === id)!;
 }
 
-export const PARTY_MODES: PartyMode[] = ['quick', 'ranked', 'duel', 'royale', 'private'];
+export const PARTY_MODES: PartyMode[] = ['quick', 'ranked', 'duel', 'royale', 'private', 'teams'];
 export function isPartyMode(m: PlayMode): m is PartyMode {
   return (PARTY_MODES as PlayMode[]).includes(m);
 }
@@ -85,6 +89,7 @@ export const PLAYER_OPTIONS: Record<PlayMode, number[]> = {
   duel: [2],
   royale: [4, 6, 8],
   private: [2, 3, 4, 5, 6, 7, 8],
+  teams: [4],
   daily: [],
   rush: [],
 };
@@ -96,6 +101,7 @@ const PIECES: Record<PlayMode, number[] | 'all'> = {
   duel: [24, 48, 100],
   royale: [48, 80, 150],
   private: [24, 48, 100, 150, 300, 500],
+  teams: [24, 48, 100, 150, 300, 500],
   daily: [],
   rush: [],
 };
@@ -121,7 +127,7 @@ function otherSize(game: 'sudoku' | 'memory', n: number): GameMode {
 export function pieceOptions(mode: PlayMode, game: OnlineGame = 'jigsaw'): GameMode[] {
   if (game !== 'jigsaw') {
     const t = OTHER_SIZES[game];
-    const list = mode === 'royale' ? t.royale : mode === 'private' || mode === 'bots' ? t.private : mode === 'daily' || mode === 'rush' ? [] : t.queue;
+    const list = mode === 'royale' ? t.royale : mode === 'private' || mode === 'teams' || mode === 'bots' ? t.private : mode === 'daily' || mode === 'rush' ? [] : t.queue;
     return list.map((n) => otherSize(game, n));
   }
   const allowed = PIECES[mode];
@@ -161,4 +167,4 @@ export function botLevel(id: string | null | undefined): BotLevelInfo {
 }
 
 /** What the seats area says under the players. */
-export const SEATS_NOTE = localizedRecord('seats.', ['bots', 'quick', 'ranked', 'duel', 'royale', 'private', 'daily', 'rush']) as Record<PlayMode, string>;
+export const SEATS_NOTE = localizedRecord('seats.', ['bots', 'quick', 'ranked', 'duel', 'royale', 'private', 'teams', 'daily', 'rush']) as Record<PlayMode, string>;

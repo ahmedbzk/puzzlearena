@@ -45,7 +45,7 @@ export const RARITY_LABEL: Record<string, { label: string; color: string }> = {
 for (const [id, r] of Object.entries(RARITY_LABEL)) Object.defineProperty(r, 'label', { enumerable: true, get: () => translate('rarity.' + id) });
 
 /** How a match was played, for labels. */
-export const KIND_LABELS: Record<string, string> = localizedRecord('kind.', ['bots', 'quick', 'ranked', 'duel', 'royale', 'private', 'daily', 'rush']);
+export const KIND_LABELS: Record<string, string> = localizedRecord('kind.', ['bots', 'quick', 'ranked', 'duel', 'royale', 'private', 'teams', 'daily', 'rush']);
 
 export const PICTURE_NAMES: Record<string, string> = localizedRecord('picture.', [
   'sunset', 'aurora', 'crystal', 'synthwave', 'cappadocia', 'reef', 'nightcity', 'autumn', 'desert', 'lavender', 'galaxy', 'cards', 'custom',

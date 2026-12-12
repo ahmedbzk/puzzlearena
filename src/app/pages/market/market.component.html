@@ -6,18 +6,99 @@
   </div>
   <nav class="cats">
     @for (c of cats; track c.id) {
-      <button class="cat" [class.on]="tab() === c.id" [style.--c]="c.color" (click)="tab.set(c.id)">
+      <button class="cat" [class.on]="tab() === c.id" [style.--c]="c.color" (click)="pickTab(c.id)">
         <span class="cat-ico"><app-icon [name]="c.icon" /></span>
         <span class="cat-label">{{ c.label | t }}</span>
+        @if (c.id === 'deals' && bundles()?.length) {
+          <span class="cat-dot">{{ bundles()!.length }}</span>
+        }
       </button>
-      @if (c.id === 'emote') {
+      @if (c.id === 'deals' || c.id === 'emote') {
         <span class="cat-sep"></span>
       }
     }
   </nav>
 </header>
 
-@if (tab() === 'gems' || tab() === 'coins') {
+@if (tab() === 'deals') {
+<div class="content scroll">
+  <h3 class="section-title"><app-icon name="chest" /> {{ 'market.deal.title' | t }} <small><span class="itx" [innerHTML]="'market.deal.hint' | t: { n: auth.user()?.gems ?? 0 } | icons"></span></small></h3>
+  @if (bundles() === null) {
+    <p class="empty-note">{{ 'market.loading' | t }}</p>
+  } @else {
+    <div class="deals">
+      @for (b of bundles(); track b.id; let i = $index) {
+        <article class="deal" [class.done]="!b.price" [style.--i]="i">
+          <header class="dl-head">
+            <div class="dl-title">
+              <strong>{{ text(b.name) }}</strong>
+              @if (b.badge) {
+                <span class="dl-badge">{{ text(b.badge) }}</span>
+              }
+            </div>
+            @if (b.savePct && b.price) {
+              <span class="dl-save">{{ 'market.deal.save' | t: { n: b.savePct } }}</span>
+            }
+          </header>
+          @if (b.image) {
+            <img class="dl-img" [src]="media(b.image)" alt="" draggable="false" />
+          }
+          <ul class="dl-items">
+            @for (e of b.items; track e.id) {
+              <li [class.owned]="e.owned" [style.--r]="rarity[e.rarity].color" [title]="itemName(e)">
+                <span class="dl-pic" [class.table]="e.type === 'table'" [style.background]="e.type === 'table' ? tableCss(e.value) : null">
+                  @switch (e.type) {
+                    @case ('avatar') {
+                      <app-avatar [emoji]="e.value" [size]="58" />
+                    }
+                    @case ('frame') {
+                      <app-avatar [emoji]="auth.user()?.avatar ?? '😎'" [frame]="e.value" [size]="58" />
+                    }
+                    @case ('table') {
+                      <app-table-bg [value]="e.value" />
+                    }
+                    @case ('emote') {
+                      <span class="sl-emote"><app-face [value]="e.value" /></span>
+                    }
+                  }
+                </span>
+                <b>{{ itemName(e) }}</b>
+                <small>@if (e.owned) {{{ 'market.owned' | t }}} @else {{{ typeName(e.type) }}}</small>
+              </li>
+            }
+          </ul>
+          <p class="dl-desc">{{ text(b.description) }}</p>
+          <footer class="dl-foot">
+            <div class="dl-price">
+              @if (b.price) {
+                <s><app-icon name="gem" /> {{ b.worth }}</s>
+                <b><app-icon name="gem" /> {{ b.price }}</b>
+                @if (b.ownedCount) {
+                  <small>{{ 'market.deal.ownedOff' | t: { n: b.ownedCount } }}</small>
+                }
+              } @else {
+                <b class="dl-have">✓ {{ 'market.deal.allOwned' | t }}</b>
+              }
+              @if (b.endsAt) {
+                <small class="dl-ends">⏳ {{ 'market.deal.ends' | t: { t: endsIn(b.endsAt) } }}</small>
+              }
+            </div>
+            <div class="dl-actions">
+              <button class="dl-try" (click)="tryBundle(b)">{{ 'market.deal.try' | t }}</button>
+              @if (b.price) {
+                <button class="gem-btn dl-buy" [class.short]="!canAffordGems(b.price)" (click)="pickBundle(b)" [disabled]="busy() !== null">{{ 'market.buy' | t }}</button>
+              }
+            </div>
+          </footer>
+        </article>
+      } @empty {
+        <p class="empty-note">{{ 'market.deal.none' | t }}</p>
+      }
+    </div>
+    <p class="fine">{{ 'market.deal.fine' | t }}</p>
+  }
+</div>
+} @else if (tab() === 'gems' || tab() === 'coins') {
 <div class="content scroll">
   @if (tab() === 'gems') {
     @if (coinStore(); as store) {
@@ -506,6 +587,33 @@
         <button class="ghost" (click)="gifting.set(null)">{{ 'market.cancel' | t }}</button>
         <button class="buy" [class.gem-btn]="g.currency === 'gems'" (click)="sendGift()" [disabled]="busy() !== null || g.friendId === null || costOf(g).left < 0">
           {{ (busy() ? 'market.processing' : 'gift.confirm') | t }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (confirmingBundle(); as b) {
+  <div class="modal-backdrop" (click)="confirmingBundle.set(null)">
+    <div class="modal cart" (click)="$event.stopPropagation()">
+      <span class="m-icon"><app-icon name="chest" /></span>
+      <h3>{{ text(b.name) }}</h3>
+      <ul class="c-list">
+        @for (e of b.items; track e.id) {
+          @if (!e.owned) {
+            <li>
+              <span class="c-type">{{ typeName(e.type) }}</span>
+              <b>{{ itemName(e) }}</b>
+            </li>
+          }
+        }
+      </ul>
+      <p><strong><app-icon name="gem" /> {{ b.price }}</strong></p>
+      <p class="m-note">{{ 'market.confirmLeft' | t: { n: (auth.user()?.gems ?? 0) - b.price } }}</p>
+      <div class="m-actions">
+        <button class="ghost" (click)="confirmingBundle.set(null)">{{ 'market.cancel' | t }}</button>
+        <button class="buy gem-btn" (click)="confirmBundle()" [disabled]="busy() !== null">
+          {{ (busy() ? 'market.processing' : 'market.buy') | t }}
         </button>
       </div>
     </div>

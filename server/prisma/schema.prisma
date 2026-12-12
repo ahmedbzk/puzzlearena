@@ -165,6 +165,8 @@ model MatchPlayer {
   finishTimeMs Int?     @map("finish_time_ms")
   /// 0 … 1000 (per-mille) to avoid floats.
   progress     Int
+  /// Team match (2v2): 0 or 1; null in every other mode.
+  team         Int?     @db.TinyInt
   xpGained     Int      @default(0) @map("xp_gained")
   coinsGained  Int      @default(0) @map("coins_gained")
   ratingBefore Int?     @map("rating_before")

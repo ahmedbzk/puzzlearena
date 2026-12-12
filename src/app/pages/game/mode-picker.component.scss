@@ -308,3 +308,99 @@
 @keyframes qp-fade { from { opacity: 0; } }
 @keyframes qp-pop { from { transform: scale(0.85); opacity: 0; } }
 @container app (max-width: 560px) { .qp-cards { grid-template-columns: 1fr; } }
+
+// ============================================================ open rooms (lobbies others made)
+.rooms {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+}
+.rooms-title {
+  margin: 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.8);
+  app-icon { font-size: 22px; }
+  small {
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    letter-spacing: 0;
+    color: #0b2a12;
+    background: #86efac;
+  }
+}
+.rooms-refresh {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  &:hover { background: rgba(255, 255, 255, 0.18); }
+}
+.rooms-row {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: thin;
+}
+.rooms-empty {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.65);
+  background: rgba(0, 0, 0, 0.2);
+}
+.room {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 290px;
+  padding: 8px 10px;
+  border-radius: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-bottom-width: 5px;
+  font: inherit;
+  text-align: left;
+  color: #fff;
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.35), rgba(30, 27, 75, 0.7));
+  cursor: pointer;
+  transition: transform 0.12s, filter 0.15s;
+  &.teams { background: linear-gradient(135deg, rgba(56, 189, 248, 0.38), rgba(30, 27, 75, 0.7)); }
+  &:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.1); }
+  &.full { opacity: 0.55; cursor: not-allowed; }
+}
+.room-face { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; font-size: 32px; background: rgba(0, 0, 0, 0.25); }
+.room-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.room-name { display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-lock { font-size: 16px; flex: none; }
+.room-meta { font-size: 12px; font-weight: 800; color: #fde68a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-host { font-size: 11px; font-weight: 700; color: rgba(255, 255, 255, 0.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-seats {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  b { font-size: 16px; font-weight: 900; }
+  i { padding: 2px 10px; border-radius: 999px; font-style: normal; font-size: 11px; font-weight: 900; color: #0b2a12; background: #86efac; }
+}
+.room.full .room-seats i { color: #fff; background: #ef4444; }
+.pr-badge.teams { background: linear-gradient(160deg, #38bdf8, #1d4ed8); }
+.pr-name { letter-spacing: 0.5px; }

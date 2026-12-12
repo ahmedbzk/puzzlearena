@@ -9,6 +9,7 @@
  * This file has no Nest imports so plain rule files (energy.ts, progression.ts …) can use it.
  */
 import { COIN_PACKAGES, GEM_PACKAGES, GOLD_OFFERS } from '../shop/coin-packages';
+import { BUNDLES, BundleDef } from '../shop/bundles';
 import { DAILY_REWARDS, QUEST_POOLS, Period, QuestDef } from '../rewards/reward-rules';
 
 export interface PackageDef {
@@ -115,6 +116,8 @@ function defaults() {
       coinPackages: COIN_PACKAGES.map((p): PackageDef => ({ id: p.id, name: p.name, amount: p.coins, bonus: p.bonus, priceCents: p.priceCents, badge: p.badge, active: true })),
       gemPackages: GEM_PACKAGES.map((p): PackageDef => ({ id: p.id, name: p.name, amount: p.gems, bonus: p.bonus, priceCents: p.priceCents, badge: p.badge, active: true })),
       goldOffers: GOLD_OFFERS.map((o): GoldOfferDef => ({ ...o, active: true })),
+      /** Item bundles sold for gems only (market "Kampanyalar"). */
+      bundles: structuredClone(BUNDLES) as BundleDef[],
     },
     quests: structuredClone(QUEST_POOLS) as Record<Period, QuestDef[]>,
     flags: {

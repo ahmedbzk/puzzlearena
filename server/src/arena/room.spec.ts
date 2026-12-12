@@ -58,6 +58,57 @@ describe('arena room', () => {
     }
   });
 
+  it('team match (2v2): auto teams, the first full team wins, both winners share 1st place', () => {
+    const { host } = fakeHost();
+    const room = new Room('t1', 'private', 'jigsaw', { ...SETTINGS, party: 'teams', maxPlayers: 4 }, false, host);
+    for (let i = 1; i <= 4; i++) room.addHuman({ id: i, name: `p${i}`, avatar: '🙂', emotes: new Set() }, `s${i}`, '#fff');
+    try {
+      // Joiners are spread over the two teams.
+      assert.deepEqual(room.participants.map((p) => p.team), [0, 1, 0, 1]);
+      assert.equal(room.teamsReady, true);
+      // A full team takes nobody else; moving needs a free seat.
+      assert.equal(room.setTeam('u1', 1), false);
+      room.kind = 'teams';
+      playing(room, 60_000);
+      // Teammates may watch each other, rivals may not.
+      assert.equal(typeof room.watch(1, 's1', 'u3'), 'object');
+      assert.equal(typeof room.watch(1, 's1', 'u2'), 'string');
+      // p2 (team B) finishes first, but team A finishes both players first.
+      room.find(2)!.finishedAt = 20_000;
+      (room as unknown as { checkRoundOver(): void }).checkRoundOver();
+      assert.equal(room.phase, 'playing', 'one player of a team is not enough');
+      assert.equal(room.graceEndsAt, null, 'no grace clock in team matches');
+      room.find(1)!.finishedAt = 30_000;
+      room.find(3)!.finishedAt = 40_000;
+      (room as unknown as { checkRoundOver(): void }).checkRoundOver();
+      assert.equal(room.phase, 'ended');
+      const order = room.standings();
+      assert.deepEqual(order.map((p) => p.userId), [1, 3, 2, 4]);
+      assert.deepEqual(order.map((p) => room.teamPlace(p)), [1, 1, 2, 2]);
+    } finally {
+      room.dispose();
+    }
+  });
+
+  it('team match: a team whose players all left loses', () => {
+    const { host } = fakeHost();
+    const room = new Room('t2', 'private', 'jigsaw', { ...SETTINGS, party: 'teams', maxPlayers: 4 }, false, host);
+    for (let i = 1; i <= 2; i++) room.addHuman({ id: i, name: `p${i}`, avatar: '🙂', emotes: new Set() }, `s${i}`, '#fff');
+    room.addBots(4);
+    try {
+      assert.deepEqual(room.participants.map((p) => p.team), [0, 1, 0, 1]);
+      room.kind = 'teams';
+      playing(room, 10_000);
+      room.leave(2);
+      room.find(1)!.finishedAt = 9_000;
+      (room as unknown as { checkRoundOver(): void }).checkRoundOver();
+      // Team B still has its bot racing, so the match goes on until a team is done.
+      assert.equal(room.phase, 'playing');
+    } finally {
+      room.dispose();
+    }
+  });
+
   it('closes a 4-player race once 3 have finished', () => {
     const { room } = makeRoom('quick', 4);
     playing(room, 60_000);

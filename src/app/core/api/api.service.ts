@@ -22,7 +22,7 @@ export interface EquippedItem {
 export type GameId = 'jigsaw' | 'sudoku' | 'memory';
 
 /** How a match was played. */
-export type MatchKind = 'bots' | 'quick' | 'ranked' | 'duel' | 'royale' | 'private' | 'daily' | 'rush';
+export type MatchKind = 'bots' | 'quick' | 'ranked' | 'duel' | 'royale' | 'private' | 'teams' | 'daily' | 'rush';
 export type Variant = 'classic' | 'rotate';
 
 /** The player's standing in one game: every game has its own league. */
@@ -205,6 +205,8 @@ export interface MatchPlayerDetail {
   avatar: string;
   isBot: boolean;
   isMe: boolean;
+  /** Team match: 0 (A) or 1 (B). */
+  team?: number | null;
   finishTimeMs: number | null;
   progress: number;
   xpGained: number;
@@ -381,6 +383,23 @@ export interface ShopItem {
   salePct?: number;
   basePrice?: number;
   baseGemPrice?: number | null;
+}
+
+/** A market bundle (Kampanyalar): items sold together for gems. */
+export interface ShopBundle {
+  id: string;
+  name: Record<string, string>;
+  description: Record<string, string>;
+  badge: Record<string, string> | null;
+  image: string | null;
+  endsAt: string | null;
+  gems: number;
+  worth: number;
+  savePct: number;
+  /** What this player pays now (owned items off); 0 = owns everything. */
+  price: number;
+  ownedCount: number;
+  items: { id: string; type: ItemType; name: string; value: string; rarity: ShopItem['rarity']; gems: number; owned: boolean }[];
 }
 
 export type QuestPeriod = 'daily' | 'weekly' | 'monthly';
@@ -730,6 +749,14 @@ export class ApiService {
   }
 
   /** expectedCost: the price shown to the player; the server refuses if it changed meanwhile. */
+  bundles(): Observable<ShopBundle[]> {
+    return this.http.get<ShopBundle[]>(`${API_URL}/shop/bundles`);
+  }
+
+  buyBundle(id: string, expectedCost: number): Observable<{ items: string[]; user: UserProfile }> {
+    return this.http.post<{ items: string[]; user: UserProfile }>(`${API_URL}/shop/bundles/${id}/buy`, { expectedCost });
+  }
+
   buy(itemId: string, currency: 'coins' | 'gems' = 'coins', expectedCost?: number): Observable<UserProfile> {
     return this.http.post<UserProfile>(`${API_URL}/shop/${itemId}/buy`, { currency, expectedCost });
   }
