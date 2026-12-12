@@ -6,8 +6,9 @@ import { plausibleJoins } from '../daily-challenge/daily-challenge.rules';
 import { lockUser } from '../users/lock';
 import { PrismaService } from '../prisma/prisma.service';
 import { gameById } from '../users/progression';
-import { BotRace, OFFLINE_BOT_LEVELS, OFFLINE_BOT_SPEED, OfflineBotLevel, botRewardScale } from './bot-race';
+import { OFFLINE_BOT_LEVELS, OfflineBotLevel, botRewardScale, offlineBotRace } from './bot-race';
 import { MatchRecorder, RecordPlayer } from './match-recorder.service';
+import { wallClockMs } from './match-time';
 import { addFlip, boardCleared, flipState, parseFlips } from './memory-flips';
 import { UsersService } from '../users/users.service';
 import { SubmitMatchDto } from './matches.dto';
@@ -23,13 +24,11 @@ const MIN_MS_PER_PIECE: Record<string, number> = { jigsaw: 650, sudoku: 650, mem
 const PIECE_COUNT_TOLERANCE = 0.2;
 /** Clock jitter allowed when checking that two matches of one player don't overlap in time. */
 const OVERLAP_SLACK_MS = 2000;
-/** Sudoku bots need longer per cell on harder boards (client: SUDOKU_LEVELS botPace). */
-const SUDOKU_BOT_PACE: Record<number, number> = { 35: 1, 45: 1.45, 52: 1.9 };
 /** The lobby's default: three normal bots. */
 const DEFAULT_BOTS: OfflineBotLevel[] = ['normal', 'normal', 'normal'];
 
 function parseBots(raw: string | null): OfflineBotLevel[] {
-  const list = (raw ?? '').split(',').filter((l): l is OfflineBotLevel => (OFFLINE_BOT_LEVELS as string[]).includes(l));
+  const list = (raw ?? '').split(',').filter((l): l is OfflineBotLevel => (OFFLINE_BOT_LEVELS as readonly string[]).includes(l));
   return list.length ? list : DEFAULT_BOTS;
 }
 
@@ -131,8 +130,9 @@ export class MatchesService {
     if (reported === null || reported === undefined) throw new BadRequestException('Geçersiz süre.');
     const timeMs = Math.round(reported);
     if (timeMs < dto.pieceCount * (MIN_MS_PER_PIECE[dto.gameType] ?? 650)) throw new BadRequestException('Geçersiz süre.');
-    // The race can't have taken longer than the ticket exists.
-    if (Date.now() - ticket.createdAt.getTime() < timeMs - OVERLAP_SLACK_MS) throw new BadRequestException('Geçersiz süre.');
+    // The race can't have taken longer than the ticket exists (penalty seconds aren't real time).
+    const realMs = wallClockMs(dto.gameType, timeMs, dto.stats.mistakes);
+    if (Date.now() - ticket.createdAt.getTime() < realMs - OVERLAP_SLACK_MS) throw new BadRequestException('Geçersiz süre.');
 
     // Proof that this board was really solved.
     let moves = dto.stats.moves;
@@ -163,7 +163,7 @@ export class MatchesService {
       select: { endedAt: true, createdAt: true },
     });
     const lastEnd = (last?.endedAt ?? last?.createdAt)?.getTime();
-    if (lastEnd !== undefined && Date.now() - lastEnd < timeMs - OVERLAP_SLACK_MS) {
+    if (lastEnd !== undefined && Date.now() - lastEnd < realMs - OVERLAP_SLACK_MS) {
       throw new BadRequestException('Bu maç önceki maçınla aynı anda oynanmış olamaz.');
     }
 
@@ -173,8 +173,7 @@ export class MatchesService {
     // The bots' race, replayed up to the moment the player finished.
     const levels = parseBots(ticket.bots);
     const steps = dto.gameType === 'jigsaw' ? dto.pieceCount - 1 : dto.gameType === 'sudoku' ? dto.mode : dto.mode / 2;
-    const pace = dto.gameType === 'sudoku' ? (SUDOKU_BOT_PACE[dto.mode] ?? 1) : 1;
-    const race = new BotRace(seed, steps, levels.length, pace, levels.map((l) => OFFLINE_BOT_SPEED[l]));
+    const race = offlineBotRace(dto.gameType, seed, steps, dto.mode, levels);
     race.update(timeMs);
     const bots = race.racers;
     const ahead = bots.filter((b) => b.finishedAt !== null && b.finishedAt < timeMs).sort((a, b) => a.finishedAt! - b.finishedAt!);

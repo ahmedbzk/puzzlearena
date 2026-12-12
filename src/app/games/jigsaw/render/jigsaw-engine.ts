@@ -95,6 +95,8 @@ export class JigsawEngine {
   private activePointer: number | null = null;
   private panning: { startX: number; startY: number; worldX: number; worldY: number } | null = null;
   private interactive = false;
+  /** Screen lock (player's toggle): the table doesn't pan or wheel-zoom, pieces still move. */
+  private viewLocked = false;
   private completed = false;
   private destroyed = false;
   private snapDist = 20;
@@ -162,6 +164,15 @@ export class JigsawEngine {
 
   setInteractive(value: boolean): void {
     this.interactive = value;
+  }
+
+  /**
+   * Locks the camera, so a touch that misses a piece doesn't drag the table away.
+   * The zoom / "show all" buttons still work.
+   */
+  setViewLocked(on: boolean): void {
+    this.viewLocked = on;
+    if (on) this.panning = null;
   }
 
   /** Blocks picking up/rotating (drops any current drag first) and tints loose pieces icy. */
@@ -485,6 +496,7 @@ export class JigsawEngine {
     const piece = canGrab ? this.pick(world.x, world.y) : null;
 
     if (!piece) {
+      if (this.viewLocked) return;
       this.panning = { startX: e.global.x, startY: e.global.y, worldX: this.world.x, worldY: this.world.y };
       this.app.canvas.style.cursor = 'grabbing';
       return;
@@ -591,6 +603,7 @@ export class JigsawEngine {
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
+    if (this.viewLocked) return;
     const rect = this.app.canvas.getBoundingClientRect();
     const factor = Math.exp(-e.deltaY * 0.0015);
     // On a scaled-down screen (core/viewport) the canvas is drawn smaller than its own size.

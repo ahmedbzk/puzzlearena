@@ -44,7 +44,30 @@ export function dayKey(date = new Date()): string {
 }
 
 function previousDay(key: string): string {
-  return new Date(new Date(`${key}T00:00:00Z`).getTime() - DAY_MS).toISOString().slice(0, 10);
+  return addDays(key, -1);
+}
+
+function addDays(key: string, days: number): string {
+  return new Date(new Date(`${key}T00:00:00Z`).getTime() + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Whole days from day key `from` to day key `to`. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+}
+
+/** Track day (1-based) a claim paid; claims made before the column existed derive it from the streak. */
+function claimTrackDay(claim: { trackDay: number; streak: number }, length: number): number {
+  return claim.trackDay > 0 ? claim.trackDay : ((claim.streak - 1) % length) + 1;
+}
+
+/**
+ * Track day `gap` calendar days after a claim on track day `lastTrackDay`. Missed days are
+ * skipped; once the 7 days of that track are over, a new track starts at day 1.
+ */
+export function nextTrackDay(lastTrackDay: number, gap: number, length: number): number {
+  const day = lastTrackDay + gap;
+  return day <= length ? day : 1;
 }
 
 
@@ -142,18 +165,35 @@ export class RewardsService {
 
   async daily(userId: number, now = new Date()) {
     const today = dayKey(now);
-    const [todayClaim, yesterdayClaim] = await Promise.all([
+    const length = LIVE.economy.dailyRewards.length;
+    const [todayClaim, yesterdayClaim, lastClaim] = await Promise.all([
       this.prisma.dailyClaim.findUnique({ where: { userId_day: { userId, day: today } } }),
       this.prisma.dailyClaim.findUnique({ where: { userId_day: { userId, day: previousDay(today) } } }),
+      this.prisma.dailyClaim.findFirst({ where: { userId, day: { lt: today } }, orderBy: { day: 'desc' } }),
     ]);
-    // Streak the player is on (or would be on after claiming today).
+    // Consecutive days (for the streak achievement): a missed day resets it.
     const streak = todayClaim ? todayClaim.streak : (yesterdayClaim?.streak ?? 0) + 1;
-    const dayIndex = (streak - 1) % LIVE.economy.dailyRewards.length;
-    const last = dayIndex === LIVE.economy.dailyRewards.length - 1;
+    // Day of the 7-day track: follows the calendar from the track's first day, so a missed
+    // day is lost, not postponed (day 1 taken, day 2 missed → day 3 pays day 3).
+    const trackDay = todayClaim
+      ? claimTrackDay(todayClaim, length)
+      : lastClaim
+        ? nextTrackDay(claimTrackDay(lastClaim, length), daysBetween(lastClaim.day, today), length)
+        : 1;
+    const dayIndex = trackDay - 1;
+    const trackStart = addDays(today, -dayIndex);
+    const claims = await this.prisma.dailyClaim.findMany({
+      where: { userId, day: { gte: trackStart, lte: today } },
+      select: { day: true },
+    });
+    const last = dayIndex === length - 1;
     return {
       canClaim: !todayClaim,
       streak,
       dayIndex,
+      trackDay,
+      /** Track days (0-based) already collected; earlier days not listed were missed. */
+      claimedDays: claims.map((c) => daysBetween(trackStart, c.day)),
       todayCoins: LIVE.economy.dailyRewards[dayIndex],
       /** Day 7 of the streak also gives gems. */
       todayGems: last ? LIVE.economy.dailyDay7Gems : 0,
@@ -172,12 +212,12 @@ export class RewardsService {
     if (!state.canClaim) throw new BadRequestException(already);
     await onceOnly(already, () =>
       this.prisma.$transaction(async (tx) => {
-        await tx.dailyClaim.create({ data: { userId, day, streak: state.streak, coins: state.todayCoins } });
-        await applyCoins(tx, userId, state.todayCoins, 'daily', day, `Günlük ödül · ${state.streak}. gün`);
-        if (state.todayGems > 0) await applyGems(tx, userId, state.todayGems, 'daily', day, `Günlük ödül · ${state.streak}. gün`);
+        await tx.dailyClaim.create({ data: { userId, day, streak: state.streak, trackDay: state.trackDay, coins: state.todayCoins } });
+        await applyCoins(tx, userId, state.todayCoins, 'daily', day, `Günlük ödül · ${state.trackDay}. gün`);
+        if (state.todayGems > 0) await applyGems(tx, userId, state.todayGems, 'daily', day, `Günlük ödül · ${state.trackDay}. gün`);
       }),
     );
-    return { coins: state.todayCoins, gems: state.todayGems, streak: state.streak, user: await this.users.publicProfile(userId) };
+    return { coins: state.todayCoins, gems: state.todayGems, streak: state.streak, trackDay: state.trackDay, user: await this.users.publicProfile(userId) };
   }
 
   // ------------------------------------------------------------ quests (daily / weekly / monthly)
@@ -296,6 +336,7 @@ export class RewardsService {
       s.quests.filter((q) => q.completed && !q.claimed).length;
     return {
       dailyAvailable: daily.canClaim,
+      trackDay: daily.trackDay,
       streak: daily.streak,
       dailyGems: daily.todayGems,
       questsReady: ready(d) + ready(wk) + ready(m),

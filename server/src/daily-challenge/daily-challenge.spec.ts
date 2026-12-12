@@ -20,6 +20,19 @@ describe('günün oyunu', () => {
     assert.deepEqual([...seen].sort(), ['jigsaw', 'memory', 'sudoku']);
   });
 
+  it('rotates: each game once every 3 days, never the same two days running', () => {
+    const day = (i: number) => new Date(Date.UTC(2026, 11, 11 + i)).toISOString().slice(0, 10);
+    // 11 Dec (old pick) was memory; the rotation starting on 12 Dec must not repeat it.
+    assert.equal(dailyChallengeFor(day(0)).game, 'memory');
+    const counts: Record<string, number> = {};
+    for (let i = 1; i <= 600; i++) {
+      const g = dailyChallengeFor(day(i)).game;
+      assert.notEqual(g, dailyChallengeFor(day(i - 1)).game, day(i));
+      counts[g] = (counts[g] ?? 0) + 1;
+    }
+    for (const n of Object.values(counts)) assert.ok(n >= 199 && n <= 201, String(n));
+  });
+
   it('rewards the top ranks and the faster half', () => {
     assert.deepEqual(rankReward(1, 40), { coins: 500, gems: 10 });
     assert.deepEqual(rankReward(3, 40), { coins: 200, gems: 3 });

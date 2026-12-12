@@ -608,6 +608,18 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     this.userRoom.get(userId)?.disconnected(userId, socketId);
   }
 
+  /**
+   * The lobby asks whether a running match is waiting for this player (left by reloading or
+   * closing the app). Unlike resume() it doesn't bind this socket to the match.
+   */
+  pendingMatch(userId: number) {
+    const room = this.userRoom.get(userId);
+    if (!room || room.phase === 'ended' || room.phase === 'lobby') return { inRoom: false as const };
+    const p = room.find(userId);
+    if (!p || p.left) return { inRoom: false as const };
+    return { inRoom: true as const, game: room.game, kind: room.kind };
+  }
+
   /** A (re)connected client asks whether it is still in a match. */
   resume(userId: number, socketId: string) {
     const room = this.userRoom.get(userId);

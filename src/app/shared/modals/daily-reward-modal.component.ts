@@ -24,7 +24,8 @@ import { GameIconComponent } from '../game-icon.component';
             @for (coins of s.rewards; track i; let i = $index) {
               <div
                 class="day"
-                [class.done]="i < s.dayIndex || (i === s.dayIndex && !s.canClaim)"
+                [class.done]="took(s, i)"
+                [class.missed]="i < s.dayIndex && !took(s, i)"
                 [class.today]="i === s.dayIndex && s.canClaim"
                 [class.big]="i === s.rewards.length - 1"
               >
@@ -34,8 +35,10 @@ import { GameIconComponent } from '../game-icon.component';
                 @if (i === s.rewards.length - 1 && s.day7Gems) {
                   <em class="gem-plus">+<app-icon name="gem" /> {{ s.day7Gems }}</em>
                 }
-                @if (i < s.dayIndex || (i === s.dayIndex && !s.canClaim)) {
+                @if (took(s, i)) {
                   <span class="tick">✓</span>
+                } @else if (i < s.dayIndex) {
+                  <span class="tick miss">✕</span>
                 }
               </div>
             }
@@ -79,6 +82,7 @@ import { GameIconComponent } from '../game-icon.component';
         .coin { font-size: 26px; }
         strong { font-size: 16px; color: #fde68a; }
         &.done { opacity: 0.5; }
+        &.missed { opacity: 0.35; filter: grayscale(1); }
         &.today {
           border-color: #fbbf24;
           background: rgba(251, 191, 36, 0.18);
@@ -92,6 +96,7 @@ import { GameIconComponent } from '../game-icon.component';
         right: 6px;
         color: #4ade80;
         font-weight: 900;
+        &.miss { color: #f87171; }
       }
       .streak { text-align: center; margin: 14px 0; font-size: 15px; }
       .claim { display: block; width: 100%; padding: 16px; font-size: 20px; }
@@ -143,12 +148,20 @@ export class DailyRewardModalComponent implements OnInit, OnDestroy {
     clearInterval(this.timer);
   }
 
+  /** Day i of the track was collected (older servers: every day before today). */
+  took(s: DailyState, i: number): boolean {
+    if (s.claimedDays) return s.claimedDays.includes(i);
+    return i < s.dayIndex || (i === s.dayIndex && !s.canClaim);
+  }
+
   claim(): void {
     this.busy.set(true);
     this.api.claimDaily().subscribe({
       next: (res) => {
         this.auth.setUser(res.user);
         this.claimedCoins.set(res.coins);
+        const s = this.state();
+        if (s) this.state.set({ ...s, canClaim: false, claimedDays: [...(s.claimedDays ?? []), s.dayIndex] });
         this.sound.win();
         this.busy.set(false);
         this.claimed.emit();

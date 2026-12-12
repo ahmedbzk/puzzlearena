@@ -6,7 +6,7 @@ import { ApiService, SubmitMatchResponse, errorMessage } from '../../core/api/ap
 import { formatTime } from '../../core/format';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { lobbyBots, serverStandings, startBotMatch } from '../../core/race/bot-match';
-import { BotRace, Racer } from '../../core/race/bot-race';
+import { BotRace, Racer, botRaceFor } from '../../core/race/bot-race';
 import { EmoteChannel } from '../../core/race/emote-channel';
 import { AuthService } from '../../core/services/auth.service';
 import { SoundService } from '../../core/services/sound.service';
@@ -132,7 +132,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
       if (match.error) this.showToast(match.error);
       this.seed = match.seed;
       this.ticketId = match.ticketId;
-      this.bots = new BotRace(match.seed, this.level().empty, match.levels.length, this.level().botPace, match.speeds);
+      this.bots = botRaceFor('sudoku', match.seed, this.level().empty, this.level().empty, match.levels);
     }
     const { puzzle, solution } = createSudoku(this.seed, this.level().empty);
     this.solution = solution;
@@ -395,7 +395,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
         seed: this.seed,
         picture: 'sudoku',
         startedAt: this.startedAt.toISOString(),
-        stats: { moves: this.moves, previewUsed: false, ghostUsed: false, edgesUsed: false },
+        stats: { moves: this.moves, previewUsed: false, ghostUsed: false, edgesUsed: false, mistakes: this.mistakes() },
         timeMs: Math.round(timeMs),
         // Proof of the solve: the server checks it against its own board.
         grid: this.values(),

@@ -228,6 +228,8 @@ export class ArenaClient {
   readonly connected = signal(false);
   /** Fires when the server drops this socket because the account was suspended. */
   readonly banned = new Subject<void>();
+  /** Fires when the server drops this socket because the account signed in on another device. */
+  readonly replaced = new Subject<void>();
   readonly events = new Subject<ArenaEvent>();
   /** Last measured round trip in ms (null = not measured yet). */
   readonly rtt = signal<number | null>(null);
@@ -272,6 +274,7 @@ export class ArenaClient {
       });
       socket.on('arena:error', (e: { message?: string }) => {
         if (e?.message === 'Hesabın askıya alındı.') this.banned.next();
+        if (e?.message === 'Hesabına başka bir cihazdan giriş yapıldı.') this.replaced.next();
         if (first) reject(new Error(e?.message ? translateServer(e.message) : translate('arena.err.rejected')));
       });
       socket.on('connect_error', () => {

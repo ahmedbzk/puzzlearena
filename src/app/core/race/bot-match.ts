@@ -14,8 +14,6 @@ export interface BotMatch {
   ticketId: string | null;
   seed: number;
   levels: BotLevel[];
-  /** Per-bot time multipliers for BotRace. */
-  speeds: number[];
   /** Why there is no ticket (shown as a toast), if the server refused. */
   error: string | null;
 }
@@ -28,12 +26,12 @@ export function lobbyBots(rivals: string | null, levels: string | null): BotLeve
 }
 
 export async function startBotMatch(api: ApiService, loggedIn: boolean, game: GameId, mode: number, levels: BotLevel[], onStart?: (r: StartMatchResponse) => void): Promise<BotMatch> {
-  const local = (error: string | null): BotMatch => ({ ticketId: null, seed: randomSeed(), levels, speeds: levels.map((l) => botLevel(l).speed), error });
+  const local = (error: string | null): BotMatch => ({ ticketId: null, seed: randomSeed(), levels, error });
   if (!loggedIn) return local(null);
   try {
     const r = await firstValueFrom(api.startMatch(game, mode, levels));
     onStart?.(r);
-    return { ticketId: r.ticketId, seed: r.seed, levels: r.bots, speeds: r.bots.map((l) => botLevel(l).speed), error: null };
+    return { ticketId: r.ticketId, seed: r.seed, levels: r.bots, error: null };
   } catch (err) {
     return local(errorMessage(err));
   }

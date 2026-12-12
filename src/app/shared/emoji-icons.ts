@@ -35,7 +35,7 @@ export const EMOJI_ICONS: Record<string, string> = {
   '🎉': 'art/emotes/party',
   '🥳': 'art/emotes/party',
   '⚔': 'swords',
-  '📘': 'bulb',
+  '📘': 'learn',
   '💡': 'bulb',
   '🎟': 'chest',
   '📜': 'scroll',

@@ -46,6 +46,13 @@ export class PlayStatsDto {
 
   @IsBoolean()
   edgesUsed: boolean;
+
+  /** Sudoku: wrong digits, each of which added a time penalty to the reported time. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  mistakes?: number;
 }
 
 export class StartMatchDto {

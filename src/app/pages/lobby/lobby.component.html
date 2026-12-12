@@ -42,9 +42,9 @@
         <button class="hud-btn" (click)="menuOpen.set(!menuOpen())" [title]="'lobby.menu' | t">☰</button>
         @if (menuOpen()) {
           <div class="menu" (click)="$event.stopPropagation()">
-            <button (click)="go('/profil')"><app-icon name="shieldlevel" /> {{ 'lobby.profile' | t }}</button>
+            <button (click)="go('/profil')"><app-icon name="profile" /> {{ 'lobby.profile' | t }}</button>
             <button (click)="go('/market')"><app-icon name="basket" /> {{ 'lobby.market' | t }}</button>
-            <button (click)="go('/oyunlar', { hedef: 'egitim' })"><app-icon name="bulb" /> {{ 'lobby.learn' | t }}</button>
+            <button (click)="go('/oyunlar', { hedef: 'egitim' })"><app-icon name="learn" /> {{ 'lobby.learn' | t }}</button>
             <button (click)="open('settings')"><app-icon name="gear" /> {{ 'lobby.settings' | t }}</button>
             @if (u.role === 'admin') {
               <button (click)="go('/admin')"><app-icon name="key" /> {{ 'lobby.admin' | t }}</button>
@@ -64,11 +64,11 @@
       <span class="t-label">{{ 'lobby.market' | t }}</span>
     </button>
     <button class="tile learn" (click)="go('/oyunlar', { hedef: 'egitim' })">
-      <span class="t-icon"><app-icon name="bulb" /></span>
+      <span class="t-icon"><app-icon name="learn" /></span>
       <span class="t-label">{{ 'lobby.learn' | t }}</span>
     </button>
     <button class="tile profile" (click)="go('/profil')">
-      <span class="t-icon"><app-icon name="shieldlevel" /></span>
+      <span class="t-icon"><app-icon name="profile" /></span>
       <span class="t-label">{{ 'lobby.profile' | t }}</span>
     </button>
     <button class="tile settings" (click)="open('settings')">
@@ -197,6 +197,16 @@
       </button>
     </div>
     <div class="play-col">
+    @if (rejoin(); as r) {
+      <button class="daily-game rejoin" (click)="rejoinMatch()">
+        <span class="dg-icon"><app-icon [name]="r.game" /></span>
+        <span class="dg-text">
+          <strong>{{ 'lobby.rejoin' | t }}</strong>
+          <small>{{ 'lobby.rejoinHint' | t }}</small>
+        </span>
+        <span class="badge">!</span>
+      </button>
+    }
     @if (dailyOpen()) {
       <button class="daily-game" (click)="go('/gunun-oyunu')" [style.--g]="dailyGame()?.gradient">
         <span class="dg-icon"><app-icon [name]="dailyGame()?.id ?? 'calendar'" /></span>

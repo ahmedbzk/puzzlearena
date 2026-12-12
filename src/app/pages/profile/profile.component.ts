@@ -21,7 +21,7 @@ import { AccountPanelComponent } from '../../shared/account/account-panel.compon
 /** Profile tabs (the id is also the ?sekme= value, so the bell can open the account tab). */
 export type ProfileTab = 'genel' | 'maclar' | 'esyalar' | 'hesap';
 const TABS: { id: ProfileTab; icon: string; label: string }[] = [
-  { id: 'genel', icon: 'shieldlevel', label: 'profile.tab.overview' },
+  { id: 'genel', icon: 'profile', label: 'profile.tab.overview' },
   { id: 'maclar', icon: 'scroll', label: 'profile.tab.matches' },
   { id: 'esyalar', icon: 'chest', label: 'profile.tab.items' },
   { id: 'hesap', icon: 'account', label: 'comm.account' },

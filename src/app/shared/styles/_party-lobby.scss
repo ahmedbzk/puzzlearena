@@ -582,22 +582,6 @@
 .pl-info { flex: 1; min-width: 0; display: flex; flex-direction: column; b { font-size: 15.5px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } small { font-size: 12px; font-weight: 700; color: rgba(255, 255, 255, 0.65); } }
 .pl-ready { padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 900; color: #052e16; background: #4ade80; white-space: nowrap; &.wait { color: #fff; background: rgba(255, 255, 255, 0.14); } }
 .pl-kick { flex: none; width: 30px; height: 30px; border: none; border-radius: 50%; font-size: 12px; font-weight: 900; color: #fff; background: rgba(239, 68, 68, 0.35); cursor: pointer; &:hover { background: #ef4444; } }
-/* Bot difficulty: a compact pill select. */
-.lvl-select {
-  --lc: #38bdf8;
-  height: 32px;
-  padding: 0 10px;
-  border: none;
-  border-radius: 99px;
-  font-size: 13px;
-  font-weight: 900;
-  color: #fff;
-  background: color-mix(in srgb, var(--lc) 40%, rgba(0, 0, 0, 0.35));
-  box-shadow: inset 0 0 0 1.5px var(--lc);
-  cursor: pointer;
-  option { color: #111; }
-  &:disabled { cursor: default; opacity: 1; }
-}
 .pl-add {
   display: flex;
   align-items: center;

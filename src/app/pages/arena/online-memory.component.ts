@@ -23,6 +23,7 @@ const MISS_MS = 750;
           <button
             class="card"
             [class.up]="isUp(card.index)"
+            [class.pending]="pending() === card.index"
             [class.matched]="matched().has(card.index)"
             [style.width.px]="cardW()"
             [style.height.px]="(cardW() * 4) / 3"
@@ -61,6 +62,10 @@ export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestro
   readonly faces = signal<(number | null)[]>([]);
   readonly faceText = faceText;
   private flipping = false;
+  /** Card lifting while its face is on the way (instant feedback for the tap). */
+  readonly pending = signal<number | null>(null);
+  /** Tap made while a face was on the way: played right after it. */
+  private queued: MemoryCard | null = null;
   readonly cols = signal(4);
   readonly open = signal<number[]>([]);
   readonly matched = signal<Set<number>>(new Set());
@@ -113,27 +118,37 @@ export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestro
 
   async flip(card: MemoryCard): Promise<void> {
     const reveal = this.reveal();
-    if (!this.active() || !reveal || this.flipping || this.isUp(card.index)) return;
+    if (!this.active() || !reveal || this.isUp(card.index) || this.pending() === card.index) return;
+    if (this.flipping) {
+      this.queued = card;
+      return;
+    }
     // A wrong pair still showing: the third click closes it at once.
     if (this.open().length >= 2) {
       clearTimeout(this.missTimer);
       this.open.set([]);
     }
     this.flipping = true;
+    this.pending.set(card.index);
     let face: number;
     try {
       face = await reveal(card.index);
     } catch {
+      this.queued = null;
       return;
     } finally {
       this.flipping = false;
+      this.pending.set(null);
     }
     if (!this.active()) return;
     this.faces.update((f) => f.map((v, i) => (i === card.index ? face : v)));
     const open = [...this.open(), card.index];
     this.open.set(open);
     this.sound.pickUp();
-    if (open.length < 2) return;
+    if (open.length < 2) {
+      this.playQueued();
+      return;
+    }
     const [a, b] = open;
     this.link.emit([a, b]);
     const faces = this.faces();
@@ -148,6 +163,14 @@ export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestro
     } else {
       this.missTimer = setTimeout(() => this.open.set([]), MISS_MS);
     }
+    // A wrong pair still showing is closed by the queued tap at once (as a third click does).
+    this.playQueued();
+  }
+
+  private playQueued(): void {
+    const card = this.queued;
+    this.queued = null;
+    if (card) void this.flip(card);
   }
 
   /** Largest card (3:4) that lets the whole grid fit. */
@@ -157,6 +180,6 @@ export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestro
     const g = bestGrid(this.deck().length || this.cols() * this.rows, el.clientWidth, el.clientHeight, 10);
     this.cols.set(g.cols);
     this.rows = g.rows;
-    this.cardW.set(Math.max(34, Math.floor(Math.min(g.cardW, 130) * 0.94)));
+    this.cardW.set(Math.max(34, Math.floor(Math.min(g.cardW, 160) * 0.94)));
   }
 }

@@ -568,6 +568,8 @@
   strong { font-size: clamp(15px, calc(var(--vh) * 2), 18px); white-space: nowrap; }
   small { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+/* "Oyuna katıl": a match left by reloading is still running. */
+.play-col .daily-game.rejoin { --g: linear-gradient(135deg, #16a34a, #0d9488); }
 @keyframes dg-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
 
 /* Clan before level 5: faded, with the level it opens at. */

@@ -1,3 +1,4 @@
+import { BotLevelSelectComponent } from '../../shared/bot-level-select.component';
 import { FriendsService } from '../../core/services/friends.service';
 import { MyClanTagComponent } from '../../shared/clan/my-clan-tag.component';
 import { viewW } from '../../core/viewport';
@@ -97,7 +98,7 @@ const GO = 'GO';
 @Component({
   selector: 'app-arena',
   standalone: true,
-  imports: [MyClanTagComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, MatchRewardsComponent, RoomChatComponent, OnlineSudokuComponent, OnlineMemoryComponent, RoomSettingsFormComponent],
+  imports: [BotLevelSelectComponent, MyClanTagComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, MatchRewardsComponent, RoomChatComponent, OnlineSudokuComponent, OnlineMemoryComponent, RoomSettingsFormComponent],
   templateUrl: './arena.component.html',
   styleUrls: ['../play/play.component.scss', './arena.component.scss'],
 })
@@ -144,6 +145,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly showPreview = signal(false);
   readonly ghost = signal(false);
   readonly edgesOnly = signal(false);
+  /** "Ekranı dondur": the table stays put, only pieces move (kept across rounds). */
+  readonly viewLocked = signal(false);
   readonly previewUrl = signal<string | null>(null);
   readonly toast = signal<string | null>(null);
   readonly fog = signal(false);
@@ -315,6 +318,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly tableBackground = computed(() => this.auth.user()?.table?.value ?? null);
 
   readonly kind = signal<ArenaKind>('quick');
+  /** Bots are named as bots only in a private room (its host adds them); elsewhere they pass as players. */
+  readonly showBots = computed(() => this.kind() === 'private');
   /** Which game this match is: puzzle runs on the canvas engine, sudoku and memory on their own boards. */
   readonly game = signal<GameId>('jigsaw');
   /** Sudoku / memory board: may it be played right now. */
@@ -409,6 +414,11 @@ export class ArenaComponent implements OnInit, OnDestroy {
       this.memoryFound.set(resume.found ?? []);
       if (resume.round && resume.room.phase !== 'lobby') await this.startRound(resume.round, true);
       else this.screen.set('lobby');
+      return;
+    }
+    // "Oyuna katıl" from the lobby, but the match ended meanwhile: nothing to join.
+    if (q.get('rejoin')) {
+      void this.router.navigate(['/'], { replaceUrl: true });
       return;
     }
     await this.begin(q);
@@ -750,6 +760,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
     }
     this.engine = engine;
     this.recorder.restart();
+    engine.setViewLocked(this.viewLocked());
     this.recordedSpec = info;
 
     // Rebuild our own progress after a reload from the locally saved moves.
@@ -1189,6 +1200,11 @@ export class ArenaComponent implements OnInit, OnDestroy {
     this.engine?.setEdgesOnly(this.edgesOnly());
   }
 
+  toggleViewLock(): void {
+    this.viewLocked.update((v) => !v);
+    this.engine?.setViewLocked(this.viewLocked());
+  }
+
   rotate(): void {
     this.engine?.rotateAtPointer();
   }
@@ -1226,6 +1242,9 @@ export class ArenaComponent implements OnInit, OnDestroy {
         break;
       case 'f':
         this.fit();
+        break;
+      case 'l':
+        this.toggleViewLock();
         break;
       case '1':
       case '2':

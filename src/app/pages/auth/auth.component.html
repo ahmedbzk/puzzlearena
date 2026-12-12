@@ -41,6 +41,8 @@
       <form (ngSubmit)="submitLogin(loginInput.value, passwordInput.value)" #f="ngForm">
         @if (auth.bannedNotice()) {
           <p class="error banned"><app-icon name="block" /> {{ 'srv.banned' | t }}</p>
+        } @else if (auth.replacedNotice()) {
+          <p class="error banned">{{ 'srv.sessionReplaced' | t }}</p>
         }
         <label>
           <span>{{ 'auth.loginField' | t }}</span>

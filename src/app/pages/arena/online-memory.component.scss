@@ -1,8 +1,8 @@
 /* Card table of an online match (same look as the bot game). */
 .board {
   position: absolute;
-  top: 108px;
-  left: 24px;
+  top: 24px;
+  left: 200px;
   right: 290px;
   bottom: 84px;
   display: grid;
@@ -28,6 +28,8 @@
 }
 .card.up .inner { transform: rotateY(180deg); }
 .card:hover:not(.up) .inner { transform: translateY(-3px) rotateY(8deg); }
+/* Tapped, face on its way from the server: the card starts turning at once. */
+.card.pending .inner { transform: translateY(-6px) rotateY(70deg); transition-duration: 0.18s; }
 
 .face {
   position: absolute;
@@ -65,5 +67,5 @@
 }
 
 @container app (max-width: 900px) {
-  .board { top: 120px; left: 12px; right: 12px; bottom: 150px; }
+  .board { top: 80px; left: 16px; right: 232px; bottom: 84px; }
 }

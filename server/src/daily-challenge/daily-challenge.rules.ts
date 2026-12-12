@@ -12,12 +12,47 @@ const GAMES: DailyChallengeGame[] = ['jigsaw', 'sudoku', 'memory'];
  */
 const SIZES: Record<DailyChallengeGame, number> = { jigsaw: 48, sudoku: 35, memory: 36 };
 
-/** The game of a given day: picked "randomly" from the date, the same for everyone. */
-export function dailyChallengeFor(day: string) {
+/** Days before this one keep the old pick (a hash of the date), so past results stay as they were. */
+const ROTATION_FROM = '2026-12-12';
+/** Shifts the rotation so its first day (12 Dec) is not memory, the game of 11 Dec. */
+const ROTATION_SHIFT = 2;
+
+function hashText(text: string): number {
   let h = 2166136261;
-  for (const ch of `gunun-oyunu:${day}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  h >>>= 0;
-  const game = GAMES[subSeed(h, 3) % GAMES.length];
+  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+/** Order of the 3 games in 3-day block `block` (a shuffle picked from the block number). */
+function blockOrder(block: number): DailyChallengeGame[] {
+  const order = [...GAMES];
+  let h = hashText(`gunun-oyunu-blok:${block}`);
+  for (let i = order.length - 1; i > 0; i--) {
+    h = subSeed(h, i);
+    const j = h % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+/**
+ * Game of the day from the rotation: every 3 days each game comes once, in a shuffled
+ * order, and the same game never comes two days running (also across blocks).
+ */
+export function rotationGame(day: string): DailyChallengeGame {
+  const n = Math.floor(Date.parse(`${day}T00:00:00Z`) / DAY_MS) + ROTATION_SHIFT;
+  const block = Math.floor(n / GAMES.length);
+  const order = blockOrder(block);
+  const prev = blockOrder(block - 1);
+  // The block would start with the game that ended the previous one: swap its first two.
+  if (order[0] === prev[GAMES.length - 1]) [order[0], order[1]] = [order[1], order[0]];
+  return order[n - block * GAMES.length];
+}
+
+/** The game of a given day: the same for everyone. */
+export function dailyChallengeFor(day: string) {
+  const h = hashText(`gunun-oyunu:${day}`);
+  const game = day >= ROTATION_FROM ? rotationGame(day) : GAMES[subSeed(h, 3) % GAMES.length];
   const seed = subSeed(h, 11) % 2 ** 31 || 1;
   return {
     day,

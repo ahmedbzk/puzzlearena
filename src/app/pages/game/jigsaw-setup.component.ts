@@ -1,3 +1,4 @@
+import { BotLevelSelectComponent } from '../../shared/bot-level-select.component';
 import { ModePickerComponent } from './mode-picker.component';
 import { botLook } from '../../core/race/bot-looks';
 import { AvatarComponent } from '../../shared/avatar.component';
@@ -51,7 +52,7 @@ const byId = (...ids: PlayMode[]) => ids.map(modeCard);
 @Component({
   selector: 'app-jigsaw-setup',
   standalone: true,
-  imports: [ModePickerComponent, GameIconComponent, AvatarComponent, FaceComponent, PartyBgComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
+  imports: [BotLevelSelectComponent, ModePickerComponent, GameIconComponent, AvatarComponent, FaceComponent, PartyBgComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
   templateUrl: './jigsaw-setup.component.html',
   styleUrls: ['./setup.styles.scss', './jigsaw-setup.component.scss'],
 })

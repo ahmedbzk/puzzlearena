@@ -15,10 +15,21 @@ export interface BotRacer {
   finishedAt: number | null;
 }
 
-/** Lobby difficulty: time multiplier per step (higher = slower bot). */
-export const OFFLINE_BOT_SPEED = { easy: 1.4, normal: 1, hard: 0.8, expert: 0.62 } as const;
-export type OfflineBotLevel = keyof typeof OFFLINE_BOT_SPEED;
-export const OFFLINE_BOT_LEVELS = Object.keys(OFFLINE_BOT_SPEED) as OfflineBotLevel[];
+/** Lobby difficulties, slowest first. */
+export const OFFLINE_BOT_LEVELS = ['easy', 'normal', 'hard', 'expert'] as const;
+export type OfflineBotLevel = (typeof OFFLINE_BOT_LEVELS)[number];
+
+/**
+ * How long offline bots take, per game. Calibrated so a bot of each level finishes, on
+ * average: jigsaw 24 pieces easy 3:00 · normal 2:12 · hard 1:30 · expert 1:06, and sudoku
+ * (35 empty cells) twice that. Other sizes follow the same per-step formula (BotRace).
+ * Memory keeps its original pace. Keep this table the same on the client and the server.
+ */
+export const BOT_TUNING: Record<'jigsaw' | 'sudoku' | 'memory', { pace: Record<number, number> | number; levels: Record<OfflineBotLevel, number>; seatSpread: boolean }> = {
+  jigsaw: { pace: 1.296, levels: { easy: 1.368, normal: 1, hard: 0.678, expert: 0.494 }, seatSpread: false },
+  sudoku: { pace: { 35: 1.66, 45: 2.405, 52: 3.15 }, levels: { easy: 1.368, normal: 1, hard: 0.678, expert: 0.494 }, seatSpread: false },
+  memory: { pace: 1, levels: { easy: 1.4, normal: 1, hard: 0.8, expert: 0.62 }, seatSpread: true },
+};
 
 /**
  * Reward weight of a bot match: beating one easy bot is worth less than beating three
@@ -53,7 +64,8 @@ interface BotState {
 export class BotRace {
   private bots: BotState[] = [];
 
-  constructor(seed: number, private totalSteps: number, botCount = 3, speed = 1, speeds?: number[]) {
+  /** seatSpread: bots also differ by seat (0.78 … 1.55x); off, a bot's level alone sets its pace. */
+  constructor(seed: number, private totalSteps: number, botCount = 3, speed = 1, speeds?: number[], seatSpread = true) {
     const pick = new Rng(subSeed(seed, 7));
     const profiles = [...BOT_PROFILES];
     for (let i = profiles.length - 1; i > 0; i--) {
@@ -63,7 +75,8 @@ export class BotRace {
     const base = 3.2 + Math.log10(Math.max(10, totalSteps)) * 0.9;
     profiles.slice(0, botCount).forEach((p, i) => {
       const rng = new Rng(subSeed(seed, 70 + i));
-      const secondsPerStep = base * SKILLS[i % SKILLS.length] * rng.range(0.9, 1.15) * speed * (speeds?.[i] ?? 1);
+      const skill = seatSpread ? SKILLS[i % SKILLS.length] : 1;
+      const secondsPerStep = base * skill * rng.range(0.9, 1.15) * speed * (speeds?.[i] ?? 1);
       this.bots.push({
         racer: { id: `bot-${i}`, ...p, progress: 0, finishedAt: null },
         rng,
@@ -91,6 +104,13 @@ export class BotRace {
       }
     }
   }
+}
+
+/** The bot race of an offline match: steps = pieces - 1 (jigsaw), empty cells (sudoku), pairs (memory). */
+export function offlineBotRace(game: string, seed: number, steps: number, mode: number, levels: OfflineBotLevel[]): BotRace {
+  const t = BOT_TUNING[game as keyof typeof BOT_TUNING] ?? BOT_TUNING.jigsaw;
+  const pace = typeof t.pace === 'number' ? t.pace : (t.pace[mode] ?? 1);
+  return new BotRace(seed, steps, levels.length, pace, levels.map((l) => t.levels[l] ?? 1), t.seatSpread);
 }
 
 /** Exponential-ish random delay around the mean, in ms. */

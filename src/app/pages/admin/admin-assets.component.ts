@@ -16,7 +16,7 @@ interface IconRow {
 const LABELS: Record<string, string> = {
   logo: 'Oyun logosu', coin: 'Altın', gem: 'Elmas', energy: 'Enerji', chest: 'Sandık / sezon', gift: 'Hediye / günlük ödül', basket: 'Market',
   trophy: 'Kupa', crown: 'Taç', shieldlevel: 'Seviye / lig kalkanı', calendar: 'Takvim', hourglass: 'Kum saati', scroll: 'Görevler',
-  friends: 'Arkadaşlar', gear: 'Ayarlar', bulb: 'Eğitim / ipucu', key: 'Anahtar (özel oda)', bot: 'Bot', swords: 'Düello',
+  friends: 'Arkadaşlar', gear: 'Ayarlar', bulb: 'İpucu', learn: 'Eğitim', profile: 'Profil', key: 'Anahtar (özel oda)', bot: 'Bot', swords: 'Düello',
   jigsaw: 'Puzzle', sudoku: 'Sudoku', memory: 'Hafıza', close: 'Kapat', 'snd-master': 'Ana ses', 'snd-game': 'Oyun sesi',
   'snd-ui': 'Arayüz sesi', 'snd-music': 'Müzik', 'snd-mute': 'Sessiz', 'disp-full': 'Tam ekran', 'disp-monitor': 'Ekran', 'disp-window': 'Pencere',
   'flag-world': 'Dünya bayrağı',

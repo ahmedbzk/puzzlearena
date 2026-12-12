@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { deckFaces } from '../daily-challenge/board-gen';
-import { BotRace, OFFLINE_BOT_SPEED, botRewardScale } from './bot-race';
+import { BOT_TUNING, BotRace, botRewardScale, offlineBotRace } from './bot-race';
+const OFFLINE_BOT_SPEED = BOT_TUNING.jigsaw.levels;
 import { Flip, addFlip, boardCleared, flipState } from './memory-flips';
+import { wallClockMs } from './match-time';
 
 /** Positions of each face's two cards. */
 function pairsOf(faces: number[]): [number, number][] {
@@ -74,5 +76,43 @@ describe('memory flips revealed by the server', () => {
     assert.equal(addFlip(faces, log, pairs[0][1], 1020, 51_000), 'Geçersiz süre.');
     assert.equal(addFlip(faces, log, pairs[0][1], 1400, 51_000), null);
     assert.ok(!boardCleared(faces, log));
+  });
+});
+
+describe('reported time vs real time', () => {
+  it('takes sudoku penalty seconds out before the wall-clock checks', () => {
+    // 4 wrong digits: 145 s on the clock is ~105 s of real play.
+    assert.equal(wallClockMs('sudoku', 145_000, 4), 105_000);
+    assert.equal(wallClockMs('sudoku', 145_000), 145_000);
+    assert.equal(wallClockMs('sudoku', 5_000, 3), 0);
+    // Other games have no penalty clock.
+    assert.equal(wallClockMs('jigsaw', 145_000, 4), 145_000);
+  });
+});
+
+describe('bot pace per level', () => {
+  /** Average finish (s) of many bots of one level. */
+  function meanFinish(game: string, mode: number, steps: number, level: 'easy' | 'normal' | 'hard' | 'expert'): number {
+    let sum = 0;
+    let n = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const race = offlineBotRace(game, seed * 7919, steps, mode, [level, level, level]);
+      race.update(1e9);
+      for (const b of race.racers) (sum += b.finishedAt!), n++;
+    }
+    return sum / n / 1000;
+  }
+  const near = (got: number, want: number) => assert.ok(Math.abs(got - want) / want < 0.06, `${got.toFixed(0)} s, wanted ~${want} s`);
+
+  it('jigsaw 24 pieces: easy 3:00, normal 2:12, hard 1:30, expert 1:06', () => {
+    near(meanFinish('jigsaw', 24, 23, 'easy'), 180);
+    near(meanFinish('jigsaw', 24, 23, 'normal'), 132);
+    near(meanFinish('jigsaw', 24, 23, 'hard'), 90);
+    near(meanFinish('jigsaw', 24, 23, 'expert'), 66);
+  });
+
+  it('easy sudoku takes twice as long', () => {
+    near(meanFinish('sudoku', 35, 35, 'normal'), 264);
+    near(meanFinish('sudoku', 35, 35, 'hard'), 180);
   });
 });

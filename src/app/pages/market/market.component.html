@@ -21,11 +21,6 @@
 <div class="content scroll">
   @if (tab() === 'gems') {
     @if (coinStore(); as store) {
-      @if (store.devPurchases) {
-        <div class="dev-note">
-          <app-icon name="bulb" /> <strong>{{ 'market.testMode' | t }}</strong> {{ 'market.devNote' | t }}
-        </div>
-      }
       <h3 class="section-title"><app-icon name="gem" /> {{ 'market.gemPacks' | t }} <small>{{ 'market.gemPacksHint' | t }}</small></h3>
       <div class="packages">
         @for (p of store.gemPackages; track p.id; let i = $index) {
@@ -81,11 +76,6 @@
         }
       </div>
       <h3 class="section-title"><app-icon name="coin" /> {{ 'market.coinPacks' | t }}</h3>
-      @if (store.devPurchases) {
-        <div class="dev-note">
-          <app-icon name="bulb" /> <strong>{{ 'market.testMode' | t }}</strong> {{ 'market.devNote' | t }}
-        </div>
-      }
       <div class="packages">
         @for (p of store.packages; track p.id; let i = $index) {
           <article class="package" [class.featured]="!!p.badge" [style.--i]="i">
@@ -125,7 +115,7 @@
             <li>
               <span><app-icon [name]="o.gems ? 'gem' : 'coin'" /> {{ o.gems || o.coins }}</span>
               <small>{{ dateTime(o.createdAt) }}</small>
-              <small class="status">{{ o.status === 'completed' ? ('market.completed' | t) : o.status }}{{ o.provider === 'dev' ? ' · ' + ('market.test' | t) : '' }}</small>
+              <small class="status">{{ o.status === 'completed' ? ('market.completed' | t) : o.status }}</small>
               <strong>{{ price(o.priceCents) }}</strong>
             </li>
           }
@@ -440,9 +430,6 @@
       <span class="m-icon"><app-icon [name]="isGemPack(p) ? 'gem' : 'coin'" /></span>
       <h3>{{ packName(p) }}</h3>
       <p><strong>{{ (isGemPack(p) ? 'market.gemsN' : 'market.coinsN') | t: { n: amount(p) } }}</strong> · {{ price(p.priceCents) }}</p>
-      @if (coinStore()?.devPurchases) {
-        <p class="m-note">{{ 'market.testNote' | t }}</p>
-      }
       <div class="m-actions">
         <button class="ghost" (click)="confirming.set(null)">{{ 'market.cancel' | t }}</button>
         <button class="buy" (click)="confirmBuyCoins()" [disabled]="busy() !== null">

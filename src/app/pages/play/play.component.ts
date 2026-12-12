@@ -11,7 +11,7 @@ import { ApiService, SubmitMatchResponse, errorMessage } from '../../core/api/ap
 import { formatTime } from '../../core/format';
 import { AuthService } from '../../core/services/auth.service';
 import { ART_THEMES, ArtThemeId, coverImageToCanvas, createArtCanvas } from '../../core/art/procedural-art';
-import { BotRace, Racer } from '../../core/race/bot-race';
+import { BotRace, Racer, botRaceFor } from '../../core/race/bot-race';
 import { EmoteChannel } from '../../core/race/emote-channel';
 import { EmoteBarComponent } from '../../shared/emote-bar.component';
 import { MatchExitComponent } from '../../shared/match-exit.component';
@@ -92,6 +92,8 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   readonly showPreview = signal(false);
   readonly ghost = signal(false);
   readonly edgesOnly = signal(false);
+  /** "Ekranı dondur": the table stays put, only pieces move (kept across rounds). */
+  readonly viewLocked = signal(false);
   readonly variant = signal<Variant>('classic');
   readonly racers = signal<Racer[]>([]);
   /** The bot whose board is open (click in the standings). */
@@ -217,7 +219,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     this.previewUrl.set(canvas.toDataURL('image/jpeg', 0.8));
 
     // Rivals chosen in the setup lobby (1-3 bots), as the server keeps them on the ticket.
-    if (match) this.bots = new BotRace(this.seed, layout.pieceCount - 1, match.levels.length, 1, match.speeds);
+    if (match) this.bots = botRaceFor('jigsaw', this.seed, layout.pieceCount - 1, layout.pieceCount, match.levels);
     this.refreshRacers(null);
 
     // Rendering runs outside Angular's zone; callbacks re-enter it explicitly.
@@ -241,6 +243,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
       const wide = viewW() > 900;
       this.engine.setSafeArea({ top: 100, right: wide ? 270 : 12, bottom: 70, left: 12 });
       await this.engine.init(this.stageRef.nativeElement);
+      this.engine.setViewLocked(this.viewLocked());
     });
 
     // The player may have left while the puzzle was being prepared: ngOnDestroy already
@@ -349,6 +352,11 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     this.engine?.setEdgesOnly(this.edgesOnly());
   }
 
+  toggleViewLock(): void {
+    this.viewLocked.update((v) => !v);
+    this.engine?.setViewLocked(this.viewLocked());
+  }
+
   rotate(): void {
     this.engine?.rotateAtPointer();
   }
@@ -410,6 +418,9 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
         break;
       case 'f':
         this.fit();
+        break;
+      case 'l':
+        this.toggleViewLock();
         break;
       case 'escape':
         this.showPreview.set(false);

@@ -7,10 +7,12 @@
   }
 
 
+  <!-- Right column (as in the puzzle): clock + progress over the live standings -->
+  <div class="side">
   <header class="topbar">
     <div class="left"></div>
     <div class="center">
-      <div class="timer" [class.running]="phase() === 'playing'">{{ timeText() }}</div>
+      <div class="timer" [class.running]="phase() === 'playing'"><app-icon name="hourglass" />{{ timeText() }}</div>
       <div class="my-progress">
         <div class="bar"><div class="fill" [style.width.%]="progress() * 100"></div></div>
         <span>{{ filled() }}/{{ level().empty }}</span>
@@ -51,6 +53,7 @@
     }
   </aside>
   }
+  </div>
 
   <!-- Board + number pad -->
   <div class="sd-area" [class.attn]="phase() === 'countdown' && countdown() === 'HAZIR'">

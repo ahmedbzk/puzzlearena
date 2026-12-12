@@ -23,7 +23,7 @@
           <strong><span class="itx" [innerHTML]="'arena.watching' | t: { name: w.name }  | icons"></span></strong>
           <small>
             <span class="live-dot"></span>
-            {{ w.isBot ? spectatorStyle() : ('arena.liveBoard' | t) }} ·
+            {{ w.isBot && showBots() ? spectatorStyle() : ('arena.liveBoard' | t) }} ·
             @if (w.finishedAt !== null) {
               ✓ {{ format(w.finishedAt) }}
             } @else {
@@ -97,7 +97,7 @@
           </span>
           <div class="racer-body">
             <div class="racer-top">
-              <span class="name">{{ r.name }} @if (r.isBot) {<app-icon name="bot" />}</span>
+              <span class="name">{{ r.name }} @if (r.isBot && showBots()) {<app-icon name="bot" />}</span>
               @if (r.left) {
                 <span class="pct">{{ 'arena.left' | t }}</span>
               } @else if (r.knockedOut !== null) {
@@ -158,6 +158,7 @@
       <button (click)="zoom(1.25)" [title]="'arena.zoomIn' | t">＋</button>
       <button (click)="zoom(0.8)" [title]="'arena.zoomOut' | t">－</button>
       <button (click)="fit()" [title]="'arena.fit' | t">⤢</button>
+      <button class="lock" [class.on]="viewLocked()" (click)="toggleViewLock()" [title]="'arena.viewLockTitle' | t">{{ viewLocked() ? '🔒' : '🔓' }}<span>{{ 'arena.viewLock' | t }}</span></button>
       <span class="sep"></span>
       }
       <button (click)="sound.toggleMute()" [title]="(sound.muted() ? 'arena.unmute' : 'arena.mute') | t"><app-icon [name]="sound.muted() ? 'snd-mute' : 'snd-master'" /></button>
@@ -235,7 +236,7 @@
           <p class="pc-note">
             @if (queue(); as q) {
               @if (q.startsInMs !== null) {
-                {{ (q.botsFill ? 'arena.botsFill' : 'arena.matchStarts') | t }}: <b>{{ format(q.startsInMs) }}</b>
+                {{ 'arena.matchStarts' | t }}: <b>{{ format(q.startsInMs) }}</b>
               } @else {
                 {{ 'arena.needPlayers' | t: { n: q.needed } }}
               }
@@ -343,11 +344,7 @@
                         @if (p.isMe) {<app-my-clan-tag class="rs-clan" [size]="20" />}
                         <small class="rs-sub"><span class="itx" [innerHTML]="(p.isMe ? 'arena.youSuffix' : p.id === r.hostId ? 'arena.host' : p.isBot ? 'arena.bot' : p.away ? 'arena.awaitingConn' : 'arena.player') | t | icons"></span></small>
                         @if (p.isBot) {
-                          <select class="lvl-select" [style.--lc]="levelOf(p.botLevel).color" [disabled]="!isHost()" [value]="p.botLevel ?? 'normal'" (change)="setBotLevelTo(p, $any($event.target).value)" [title]="'arena.botLevel' | t">
-                            @for (l of botLevels; track l.id) {
-                              <option [value]="l.id" [selected]="l.id === (p.botLevel ?? 'normal')">{{ l.icon }} {{ l.name }}</option>
-                            }
-                          </select>
+                          <app-bot-level-select [value]="p.botLevel ?? 'normal'" [disabled]="!isHost()" [compact]="true" (changed)="setBotLevelTo(p, $event)" [title]="'arena.botLevel' | t" />
                         } @else {
                           <span class="pl-ready" [class.wait]="!p.ready">{{ (p.ready ? 'arena.ready' : 'arena.gettingReady') | t }}</span>
                         }
@@ -364,11 +361,7 @@
                   @if (canAddBot()) {
                     <div class="pl-add">
                       <span class="pl-add-label"><app-icon name="bot" /> {{ 'arena.addBot' | t | noEmoji }}</span>
-                      <select class="lvl-select" [style.--lc]="levelOf(newBotLevel()).color" [value]="newBotLevel()" (change)="newBotLevel.set($any($event.target).value)" [title]="'arena.newBotLevel' | t">
-                        @for (l of botLevels; track l.id) {
-                          <option [value]="l.id" [selected]="l.id === (newBotLevel())">{{ l.icon }} {{ l.name }}</option>
-                        }
-                      </select>
+                      <app-bot-level-select [value]="newBotLevel()" (changed)="newBotLevel.set($event)" [title]="'arena.newBotLevel' | t" />
                       <button class="add-go" (click)="addBot()">{{ 'arena.add' | t }}</button>
                     </div>
                   }
@@ -605,7 +598,7 @@
                   <li [class.me]="s.id === myId()">
                     <span><app-medal [place]="s.placement" /></span>
                     <span class="avatar"><app-face [value]="s.avatar" /></span>
-                    <span class="name">{{ s.name }} @if (s.isBot) {<app-icon name="bot" />}</span>
+                    <span class="name">{{ s.name }} @if (s.isBot && showBots()) {<app-icon name="bot" />}</span>
                     <span class="val">
                       @if (s.left) {
                         {{ 'arena.left' | t }}

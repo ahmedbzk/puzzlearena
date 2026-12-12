@@ -99,7 +99,7 @@ export interface SubmitMatchRequest {
   picture: string;
   startedAt: string;
   variant?: Variant;
-  stats: { moves: number; previewUsed: boolean; ghostUsed: boolean; edgesUsed: boolean };
+  stats: { moves: number; previewUsed: boolean; ghostUsed: boolean; edgesUsed: boolean; mistakes?: number };
   /** The player's time; the server replays the bots itself and decides the standings. */
   timeMs: number;
   /** Sudoku: the solved grid · jigsaw: ms of every join (proof of the solve). */
@@ -405,6 +405,7 @@ export interface AudioSettings {
 export interface RewardSummary {
   dailyAvailable: boolean;
   streak?: number;
+  trackDay?: number;
   dailyGems?: number;
   questsReady: number;
   readyByPeriod: Record<QuestPeriod, number>;
@@ -471,6 +472,10 @@ export interface DailyState {
   canClaim: boolean;
   streak: number;
   dayIndex: number;
+  /** Day of the 7-day track (1..7); it follows the calendar, missed days are skipped. */
+  trackDay?: number;
+  /** Track days (0-based) already collected. */
+  claimedDays?: number[];
   todayCoins: number;
   todayGems?: number;
   day7Gems?: number;

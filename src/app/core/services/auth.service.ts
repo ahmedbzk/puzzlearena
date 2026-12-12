@@ -9,6 +9,8 @@ import { SoundService } from './sound.service';
 
 /** The server's answer for a suspended account (it always speaks Turkish). */
 export const BANNED_MESSAGE = 'Hesabın askıya alındı.';
+/** The server's answer when the account was signed in on another device (server: SESSION_REPLACED). */
+export const SESSION_REPLACED = 'Hesabına başka bir cihazdan giriş yapıldı.';
 
 /**
  * Current player session. There is no guest mode: every page needs an account.
@@ -36,10 +38,21 @@ export class AuthService {
 
   /** Set when the session ended because the account was suspended: the login page says so. */
   readonly bannedNotice = signal(false);
+  /** Set when the session ended because the account was signed in on another device. */
+  readonly replacedNotice = signal(false);
 
   constructor() {
     if (readToken()) this.restore = this.loadProfile();
     this.arena.banned.subscribe(() => this.kickBanned());
+    this.arena.replaced.subscribe(() => this.kickReplaced());
+  }
+
+  /** Signed in on another device: only one device may be signed in, so this one goes to the login page. */
+  kickReplaced(): void {
+    if (!this.loggedIn() && !readToken()) return;
+    this.replacedNotice.set(true);
+    this.logout();
+    if (!location.hash.startsWith('#/giris')) location.hash = '#/giris';
   }
 
   /** Suspended while playing: end the session everywhere and show the login page with a notice. */
@@ -112,7 +125,8 @@ export class AuthService {
         },
         error: (err: HttpErrorResponse) => {
           // Only drop the session when the token is really invalid, not when the server is down.
-          if (err.status === 401 || err.status === 404) this.logout();
+          if (err.status === 401 && err.error?.message === SESSION_REPLACED) this.kickReplaced();
+          else if (err.status === 401 || err.status === 404) this.logout();
           else if (err.status === 403 && err.error?.message === BANNED_MESSAGE) {
             this.bannedNotice.set(true);
             this.logout();
@@ -132,6 +146,7 @@ export class AuthService {
     this.user.set(res.user);
     this.restoring.set(false);
     this.bannedNotice.set(false);
+    this.replacedNotice.set(false);
     this.welcome.set(true);
     this.loadAudioSettings();
   }
@@ -160,6 +175,10 @@ export const sessionExpiredInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((err: unknown) => {
       if (err instanceof HttpErrorResponse && err.status === 403 && err.error?.message === BANNED_MESSAGE && req.headers.has('Authorization')) {
         injector.get(AuthService).kickBanned();
+        return throwError(() => err);
+      }
+      if (err instanceof HttpErrorResponse && err.status === 401 && err.error?.message === SESSION_REPLACED && req.headers.has('Authorization')) {
+        injector.get(AuthService).kickReplaced();
         return throwError(() => err);
       }
       if (err instanceof HttpErrorResponse && err.status === 401 && req.headers.has('Authorization')) {

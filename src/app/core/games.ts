@@ -40,6 +40,7 @@ export const GAMES: GameInfo[] = (
   },
   {
     id: 'sudoku',
+    onlineRanked: true,
     name: 'Sudoku Düellosu',
     short: 'Sudoku',
     icon: '🔢',
@@ -49,10 +50,11 @@ export const GAMES: GameInfo[] = (
     accent: '#38bdf8',
     available: true,
     glyphs: ['7', '3', '9'],
-    facts: ['Kolay · Orta · Zor', 'Hata cezası +10 sn', 'Botlara karşı'],
+    facts: ['Kolay · Orta · Zor', 'Hata cezası +10 sn', 'Dereceli lig'],
   },
   {
     id: 'memory',
+    onlineRanked: true,
     name: 'Hafıza Kartları',
     short: 'Hafıza',
     icon: '🃏',
@@ -62,7 +64,7 @@ export const GAMES: GameInfo[] = (
     accent: '#34d399',
     available: true,
     glyphs: ['🂡', '🂱', '🃁'],
-    facts: ['16 – 64 kart', 'Aynı deste', 'Botlara karşı'],
+    facts: ['16 – 64 kart', 'Aynı deste', 'Dereceli lig'],
   },
   ] as GameInfo[]
 ).map((g) => {

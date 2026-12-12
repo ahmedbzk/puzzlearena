@@ -9,7 +9,7 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { SessionService } from './session.service';
 import { User } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomInt } from 'crypto';
@@ -40,7 +40,7 @@ export class AuthService {
 
   constructor(
     private prisma: PrismaService,
-    private jwt: JwtService,
+    private sessions: SessionService,
     private users: UsersService,
     private mailer: MailerService,
   ) {}
@@ -361,7 +361,8 @@ export class AuthService {
   }
 
   private async session(user: User) {
-    const token = await this.jwt.signAsync({ sub: user.id, username: user.username });
+    // A new sign-in ends the account's session on any other device.
+    const token = await this.sessions.start(user.id, user.username);
     return { token, user: await this.users.toPublic(user) };
   }
 }

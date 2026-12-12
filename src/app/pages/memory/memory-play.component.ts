@@ -8,7 +8,7 @@ import { FaceComponent } from '../../shared/faces/face.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, SubmitMatchResponse, errorMessage } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
-import { BotRace, Racer } from '../../core/race/bot-race';
+import { BotRace, Racer, botRaceFor } from '../../core/race/bot-race';
 import { EmoteChannel } from '../../core/race/emote-channel';
 import { EmoteBarComponent } from '../../shared/emote-bar.component';
 import { MatchExitComponent } from '../../shared/match-exit.component';
@@ -103,6 +103,10 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private dealer: (card: number, t: number) => Promise<number> = () => Promise.reject();
   /** A card is being turned up (waiting for its face). */
   private flipping = false;
+  /** Card that is lifting while the server sends its face (shown at once, so a tap never feels lost). */
+  readonly pending = signal<number | null>(null);
+  /** A tap made while the board was busy (waiting for a face, or a wrong pair still showing): played next. */
+  private queued: MemoryCard | null = null;
   private ticketId: string | null = null;
   private startAt = 0;
   private startedAt = new Date();
@@ -144,7 +148,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
         const local = localFaces(match.seed, cards);
         this.dealer = (card) => Promise.resolve(local[card]);
       }
-      this.bots = new BotRace(match.seed, this.pairs(), match.levels.length, 1, match.speeds);
+      this.bots = botRaceFor('memory', match.seed, this.pairs(), this.pairs() * 2, match.levels);
     }
     this.refreshRacers(null);
     // Start counting only once the transition curtain is fully open, or "3" is spent behind it.
@@ -204,24 +208,36 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
 
   /** Turns a card up: its face comes from the server (which also logs the turn). */
   async flip(card: MemoryCard): Promise<void> {
-    if (this.phase() !== 'playing' || this.paused() || this.locked || this.flipping || this.isUp(card.index)) return;
+    if (this.phase() !== 'playing' || this.paused() || this.isUp(card.index) || this.pending() === card.index) return;
+    // Busy: keep the tap (the latest one) and play it as soon as the board is free.
+    if (this.locked || this.flipping) {
+      this.queued = card;
+      return;
+    }
     const t = performance.now() - this.startAt;
     this.flipping = true;
+    this.pending.set(card.index);
     let face: number;
     try {
       face = await this.dealer(card.index, t);
     } catch (err) {
       this.flipping = false;
+      this.pending.set(null);
+      this.queued = null;
       this.showToast(errorMessage(err));
       return;
     }
     this.flipping = false;
+    this.pending.set(null);
     if (this.phase() !== 'playing') return;
     this.faces.update((f) => f.map((v, i) => (i === card.index ? face : v)));
     const open = [...this.open(), card.index];
     this.open.set(open);
     this.sound.pickUp();
-    if (open.length < 2) return;
+    if (open.length < 2) {
+      this.playQueued();
+      return;
+    }
 
     this.moves.update((m) => m + 1);
     const [a, b] = open;
@@ -233,15 +249,23 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
       this.open.set([]);
       this.sound.join();
       if (next.size === this.deck().length) this.finish();
+      else this.playQueued();
     } else {
       this.locked = true;
       this.timeouts.push(
         setTimeout(() => {
           this.open.set([]);
           this.locked = false;
+          this.playQueued();
         }, MISMATCH_MS),
       );
     }
+  }
+
+  private playQueued(): void {
+    const card = this.queued;
+    this.queued = null;
+    if (card) void this.flip(card);
   }
 
   /** Largest card (3:4) that lets the whole grid fit the board area. */
@@ -251,7 +275,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     const g = bestGrid(this.size().cards, el.clientWidth, el.clientHeight, GAP);
     this.cols.set(g.cols);
     // Never edge to edge: at most 92% of the space, and never huge.
-    this.cardW.set(Math.max(40, Math.floor(Math.min(g.cardW, 130) * 0.92)));
+    this.cardW.set(Math.max(40, Math.floor(Math.min(g.cardW, 160) * 0.92)));
   }
 
   // ------------------------------------------------------------ match flow

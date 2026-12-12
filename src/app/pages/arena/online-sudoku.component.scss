@@ -2,9 +2,9 @@
 
 .sd-area {
   position: absolute;
-  top: 104px;
+  top: 24px;
   bottom: 84px;
-  left: 16px;
+  left: 190px;
   right: 286px;
   display: flex;
   align-items: center;
@@ -13,7 +13,7 @@
 }
 
 .sd-board {
-  height: min(100%, calc(calc(var(--vw) * 100) - 600px));
+  height: min(100%, calc(calc(var(--vw) * 100) - 760px));
   min-height: 300px;
   aspect-ratio: 1;
   display: grid;
@@ -111,7 +111,7 @@
 .pad-hint { margin: 0; text-align: center; font-size: 11px; color: var(--text-dim); }
 
 @container app (max-width: 900px) {
-  .sd-area { top: 120px; right: 12px; left: 12px; bottom: 150px; flex-direction: column; gap: 12px; }
+  .sd-area { top: 80px; right: 232px; left: 12px; bottom: 84px; flex-direction: column; gap: 12px; }
   .sd-board { height: auto; width: min(100%, calc(var(--vh) * 60)); }
   .sd-pad { width: min(100%, 420px); }
   .pad-grid { grid-template-columns: repeat(9, 1fr); }

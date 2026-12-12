@@ -1,5 +1,4 @@
 import { BANNED } from '../live/live-config';
-import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
   MessageBody,
@@ -15,6 +14,7 @@ import { ChatGateway } from '../chat/chat.gateway';
 import { AttackKind, QueueKind, SoloKind, Variant } from './arena.config';
 import { ArenaError, ArenaService, ArenaUser } from './arena.service';
 import { PlayStats } from './room';
+import { SESSION_REPLACED, SessionService, dropOlderSockets } from '../auth/session.service';
 
 function allowedOrigins(): string[] {
   return (process.env.CLIENT_ORIGIN ?? 'http://localhost:4300').split(',').map((o) => o.trim());
@@ -36,13 +36,15 @@ type Ack = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   constructor(
     private arena: ArenaService,
-    private jwt: JwtService,
+    private sessions: SessionService,
     private prisma: PrismaService,
     private chat: ChatGateway,
   ) {}
 
   afterInit(io: Namespace): void {
     this.arena.attach(io);
+    // Signed in on another device: this one's sockets go (its match can be resumed there).
+    this.sessions.replaced.subscribe(({ userId, sid }) => dropOlderSockets(io, 'arena', userId, sid));
   }
 
   /**
@@ -60,7 +62,14 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
   private async authenticate(socket: Socket): Promise<ArenaUser | null> {
     const token = String(socket.handshake.auth?.token ?? '');
     try {
-      const payload = await this.jwt.verifyAsync<{ sub: number }>(token);
+      const payload = await this.sessions.verify(token);
+      if (payload === 'replaced') {
+        socket.emit('arena:error', { message: SESSION_REPLACED });
+        socket.disconnect(true);
+        return null;
+      }
+      if (!payload) throw new Error('bad token');
+      socket.data.sid = payload.sid;
       const user = await this.prisma.user.findUnique({
         where: { id: payload.sub },
         select: { id: true, username: true, avatar: true },
@@ -197,6 +206,11 @@ export class ArenaGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
   @SubscribeMessage('arena:leave')
   leave(@ConnectedSocket() s: Socket) {
     return this.run(s, (u) => this.arena.leave(u.id));
+  }
+
+  @SubscribeMessage('arena:status')
+  status(@ConnectedSocket() s: Socket) {
+    return this.run(s, (u) => this.arena.pendingMatch(u.id));
   }
 
   @SubscribeMessage('arena:resume')

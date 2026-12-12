@@ -113,6 +113,7 @@
     <button (click)="zoom(1.25)" [title]="'play.zoomIn' | t">＋</button>
     <button (click)="zoom(0.8)" [title]="'play.zoomOut' | t">－</button>
     <button (click)="fit()" [title]="'play.fit' | t">⤢</button>
+    <button class="lock" [class.on]="viewLocked()" (click)="toggleViewLock()" [title]="'play.viewLockTitle' | t">{{ viewLocked() ? '🔒' : '🔓' }}<span>{{ 'play.viewLock' | t }}</span></button>
     <span class="sep"></span>
     <button (click)="sound.toggleMute()" [title]="(sound.muted() ? 'play.unmute' : 'play.mute') | t"><app-icon [name]="sound.muted() ? 'snd-mute' : 'snd-master'" /></button>
   </nav>

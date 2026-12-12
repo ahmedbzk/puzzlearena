@@ -63,11 +63,7 @@
                 <div class="pl-row" [style.--c]="s.color" [style.animation-delay.ms]="i * 50">
                   <app-avatar [emoji]="s.avatar" [frame]="look(s.name).frame" [size]="46" />
                   <span class="pl-info"><b>{{ s.name }}</b><small><app-icon name="bot" /> Bot</small></span>
-                  <select class="lvl-select" [style.--lc]="levelInfo(levels()[i - 1]).color" [value]="levels()[i - 1]" (change)="setLevel(i - 1, $any($event.target).value)" [title]="'hub.botLevel' | t">
-                    @for (l of botLevels; track l.id) {
-                      <option [value]="l.id" [selected]="l.id === (levels()[i - 1])">{{ l.icon }} {{ l.name }}</option>
-                    }
-                  </select>
+                  <app-bot-level-select [value]="levels()[i - 1]" (changed)="setLevel(i - 1, $event)" [title]="'hub.botLevel' | t" />
                   @if (players() > 2) {
                     <button class="pl-kick" (click)="removeBot(i - 1)" [title]="'hub.removeBot' | t">✕</button>
                   }
@@ -78,11 +74,7 @@
           @if (playMode() === 'bots' && players() < 4) {
             <div class="pl-add">
               <span class="pl-add-label"><app-icon name="bot" /> {{ 'hub.addBot' | t | noEmoji }}</span>
-              <select class="lvl-select" [style.--lc]="levelInfo(newBotLevel()).color" [value]="newBotLevel()" (change)="newBotLevel.set($any($event.target).value)" [title]="'hub.newBotLevel' | t">
-                @for (l of botLevels; track l.id) {
-                  <option [value]="l.id" [selected]="l.id === (newBotLevel())">{{ l.icon }} {{ l.name }}</option>
-                }
-              </select>
+              <app-bot-level-select [value]="newBotLevel()" (changed)="newBotLevel.set($event)" [title]="'hub.newBotLevel' | t" />
               <button class="add-go" (click)="addBot()">{{ 'hub.add' | t }}</button>
             </div>
           }

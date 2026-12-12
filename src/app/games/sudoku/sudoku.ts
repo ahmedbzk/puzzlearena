@@ -16,16 +16,14 @@ export interface SudokuLevel {
   empty: number;
   name: string;
   hint: string;
-  /** Bots need longer per cell on harder boards. */
-  botPace: number;
 }
 
 /** Few modes on purpose: three difficulties. */
 export const SUDOKU_LEVELS: SudokuLevel[] = (
   [
-  { empty: 35, name: 'Kolay', hint: '~4 dk', botPace: 1 },
-  { empty: 45, name: 'Orta', hint: '~8 dk', botPace: 1.45 },
-  { empty: 52, name: 'Zor', hint: '~12 dk', botPace: 1.9 },
+  { empty: 35, name: 'Kolay', hint: '~4 dk' },
+  { empty: 45, name: 'Orta', hint: '~8 dk' },
+  { empty: 52, name: 'Zor', hint: '~12 dk' },
   ] as SudokuLevel[]
 ).map((l) => localized(l, { name: `sudokuLevel.${l.empty}.name`, hint: `sudokuLevel.${l.empty}.hint` }));
 

@@ -38,6 +38,7 @@ import { HttpClient } from '@angular/common/http';
 import { API_URL } from '../../core/api/api.service';
 import { CommunityService } from '../../core/services/community.service';
 import { NotificationsService } from '../../core/services/notifications.service';
+import { ArenaClient } from '../../core/arena/arena-client.service';
 
 type LobbyModal = 'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 'tournament' | 'clan' | 'clanLocked';
 
@@ -68,6 +69,9 @@ export class LobbyComponent implements OnInit {
   readonly summary = signal<RewardSummary | null>(null);
   readonly modal = signal<LobbyModal | 'seasonEnd' | null>(null);
   private route = inject(ActivatedRoute);
+  private arena = inject(ArenaClient);
+  /** A running online match this player left (app reloaded or closed): offered as "Oyuna katıl". */
+  readonly rejoin = signal<{ game: string } | null>(null);
   private destroyRef = inject(DestroyRef);
   private http = inject(HttpClient);
   private seasons = inject(SeasonService);
@@ -88,8 +92,11 @@ export class LobbyComponent implements OnInit {
   /** Daily card: the streak the next claim keeps alive. */
   readonly streakHint = computed(() => {
     const s = this.summary();
-    if (!s?.streak || s.streak < 2) return translate(s?.dailyAvailable ? 'lobby.dailyReady' : 'lobby.dailyTomorrow');
-    return translate(s.dailyAvailable ? 'lobby.streakKeep' : 'lobby.streakDone', { n: s.streak });
+    if (s?.dailyAvailable) {
+      const day = s.trackDay ?? s.streak ?? 1;
+      return translate(day >= 2 ? 'lobby.streakKeep' : 'lobby.dailyReady', { n: day });
+    }
+    return translate(s?.streak && s.streak >= 2 ? 'lobby.streakDone' : 'lobby.dailyTomorrow', { n: s?.streak ?? 0 });
   });
 
   readonly daily = inject(DailyChallengeService);
@@ -107,6 +114,19 @@ export class LobbyComponent implements OnInit {
     return `${this.dailyGame()?.short ?? ''} · ${translate('lobby.dailyGameNow')}`;
   });
 
+  /** Asks the arena whether a match is still waiting; bot matches are never resumed. */
+  private checkRejoin(): void {
+    this.arena
+      .request<{ inRoom: boolean; game?: string }>('arena:status')
+      .then((r) => this.rejoin.set(r.ok && r.inRoom ? { game: r.game ?? 'jigsaw' } : null))
+      .catch(() => undefined);
+  }
+
+  rejoinMatch(): void {
+    this.rejoin.set(null);
+    void this.router.navigate(['/arena'], { queryParams: { rejoin: 1 } });
+  }
+
   ngOnInit(): void {
     // A bell notification can open a window here ("/?modal=clan"), also while the lobby is
     // already open (the page is not rebuilt then, only its query changes).
@@ -116,6 +136,7 @@ export class LobbyComponent implements OnInit {
       void this.router.navigate([], { queryParams: { modal: null }, queryParamsHandling: 'merge', replaceUrl: true });
     });
     this.notifications.refresh();
+    this.checkRejoin();
     this.loadSummary(true);
     void this.daily.load();
     if (TOURNAMENT_ENABLED) this.loadTournament();

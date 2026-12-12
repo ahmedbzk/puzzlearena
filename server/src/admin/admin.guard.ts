@@ -1,5 +1,5 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { SESSION_REPLACED, SessionService } from '../auth/session.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { isOwnerName } from './owner';
 
@@ -17,7 +17,7 @@ export interface AdminUser {
 @Injectable()
 export class AdminGuard implements CanActivate {
   constructor(
-    private jwt: JwtService,
+    private sessions: SessionService,
     private prisma: PrismaService,
   ) {}
 
@@ -25,12 +25,10 @@ export class AdminGuard implements CanActivate {
     const req = context.switchToHttp().getRequest();
     const [type, token] = String(req.headers.authorization ?? '').split(' ');
     if (type !== 'Bearer' || !token) throw new UnauthorizedException('Giriş yapmanız gerekiyor.');
-    let id: number;
-    try {
-      id = (await this.jwt.verifyAsync<{ sub: number }>(token)).sub;
-    } catch {
-      throw new UnauthorizedException('Oturum süresi doldu, tekrar giriş yapın.');
-    }
+    const payload = await this.sessions.verify(token);
+    if (payload === 'replaced') throw new UnauthorizedException(SESSION_REPLACED);
+    if (!payload) throw new UnauthorizedException('Oturum süresi doldu, tekrar giriş yapın.');
+    const id = payload.sub;
     const user = await this.prisma.user.findUnique({ where: { id }, select: { id: true, username: true, role: true, bannedAt: true } });
     if (!user || user.role !== 'admin' || user.bannedAt) throw new ForbiddenException('Bu alan sadece yöneticiler için.');
     req.admin = { id: user.id, username: user.username, owner: isOwnerName(user.username) } satisfies AdminUser;

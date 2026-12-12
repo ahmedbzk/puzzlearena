@@ -59,10 +59,49 @@ export function startViewport(): void {
   window.addEventListener('orientationchange', () => setTimeout(fit, 150));
 }
 
+type WebkitDocument = Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
+type WebkitElement = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+
+/**
+ * Whether this browser can put the page in full screen. iPhone Safari (and every iPhone
+ * browser, they all use Safari's engine) can't: only videos go full screen there.
+ */
+export function fullscreenSupported(): boolean {
+  const d = document as WebkitDocument;
+  return !!(d.fullscreenEnabled || d.webkitFullscreenEnabled);
+}
+
+/** Opened from the home screen (installed app): already without browser bars. */
+export function runningStandalone(): boolean {
+  return (
+    matchMedia('(display-mode: fullscreen)').matches ||
+    matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
+export function isFullscreen(): boolean {
+  const d = document as WebkitDocument;
+  return !!(d.fullscreenElement || d.webkitFullscreenElement);
+}
+
+/** Enters full screen (older iPad Safari only knows the webkit name). */
+export async function enterFullscreen(): Promise<void> {
+  const el = document.documentElement as WebkitElement;
+  if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+  else await el.webkitRequestFullscreen?.();
+}
+
+export async function exitFullscreen(): Promise<void> {
+  const d = document as WebkitDocument;
+  if (d.exitFullscreen) await d.exitFullscreen();
+  else await d.webkitExitFullscreen?.();
+}
+
 /** Full screen and, where the browser allows it, lock the screen sideways. */
 export async function goLandscape(): Promise<void> {
   try {
-    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    if (fullscreenSupported() && !isFullscreen()) await enterFullscreen();
   } catch {
     /* not allowed here (iPhone Safari): the player turns the phone */
   }

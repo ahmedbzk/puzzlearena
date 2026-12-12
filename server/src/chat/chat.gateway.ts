@@ -1,5 +1,4 @@
 import { BANNED } from '../live/live-config';
-import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
   MessageBody,
@@ -13,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { blockedBetween } from '../community/social-rules';
 import { cleanChat } from './profanity';
 import { CLAN_CHAT_KEEP } from '../clans/clan-rules';
+import { SESSION_REPLACED, SessionService, dropOlderSockets } from '../auth/session.service';
 
 export interface ClanLine {
   id: number;
@@ -73,12 +73,13 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
   private mutes = new Map<number, { until: number; checked: number }>();
 
   constructor(
-    private jwt: JwtService,
+    private sessions: SessionService,
     private prisma: PrismaService,
   ) {}
 
   afterInit(io: Namespace): void {
     this.io = io;
+    this.sessions.replaced.subscribe(({ userId, sid }) => dropOlderSockets(io, 'chat', userId, sid));
   }
 
   handleConnection(socket: Socket): Promise<void> {
@@ -89,7 +90,14 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
 
   private async authenticate(socket: Socket): Promise<ChatUser | null> {
     try {
-      const payload = await this.jwt.verifyAsync<{ sub: number }>(String(socket.handshake.auth?.token ?? ''));
+      const payload = await this.sessions.verify(String(socket.handshake.auth?.token ?? ''));
+      if (payload === 'replaced') {
+        socket.emit('chat:error', { message: SESSION_REPLACED });
+        socket.disconnect(true);
+        return null;
+      }
+      if (!payload) throw new Error('bad token');
+      socket.data.sid = payload.sid;
       const u = await this.prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, username: true, avatar: true, role: true } });
       if (!u || BANNED.has(u.id)) throw new Error('no user');
       const user: ChatUser = { id: u.id, name: u.username, avatar: u.avatar, role: u.role };

@@ -4,7 +4,7 @@ import { Observable, firstValueFrom } from 'rxjs';
 import { io, Socket } from 'socket.io-client';
 import { API_URL, readToken } from '../api/api.service';
 import { translate, translateServer } from '../i18n/i18n.service';
-import { AuthService } from './auth.service';
+import { AuthService, SESSION_REPLACED } from './auth.service';
 
 export type ClanRole = 'leader' | 'officer' | 'member';
 
@@ -206,7 +206,10 @@ export class ClanService {
       this.rejoinChat();
     });
     socket.on('disconnect', () => this.connected.set(false));
-    socket.on('chat:error', (e: { message?: string }) => this.chatError.set(e?.message ? translateServer(e.message) : translate('chat.offline')));
+    socket.on('chat:error', (e: { message?: string }) => {
+      if (e?.message === SESSION_REPLACED) this.auth.kickReplaced();
+      this.chatError.set(e?.message ? translateServer(e.message) : translate('chat.offline'));
+    });
     socket.on('clan:message', (l: ClanLine) => {
       this.lines.update((all) => [...all.slice(-99), l]);
       // Someone joined / left / changed role: the member list follows.

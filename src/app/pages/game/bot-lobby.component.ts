@@ -1,3 +1,4 @@
+import { BotLevelSelectComponent } from '../../shared/bot-level-select.component';
 import { Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { BOT_LEVELS, BotLevel, botLevel } from '../../core/play-modes';
@@ -36,7 +37,7 @@ export interface LobbyStart {
 @Component({
   selector: 'app-bot-lobby',
   standalone: true,
-  imports: [GameIconComponent, AvatarComponent, PartyBgComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
+  imports: [BotLevelSelectComponent, GameIconComponent, AvatarComponent, PartyBgComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
   template: `
     <div class="party-screen">
       <app-party-bg [accent]="color" [theme]="theme" />
@@ -67,11 +68,7 @@ export interface LobbyStart {
               <div class="pl-row" [style.--c]="b.color" [style.animation-delay.ms]="(i + 1) * 50">
                 <app-avatar [emoji]="b.avatar" [frame]="look(b.name).frame" [size]="46" />
                 <span class="pl-info"><b>{{ b.name }}</b><small><app-icon name="bot" /> Bot</small></span>
-                <select class="lvl-select" [style.--lc]="levelInfo(levels()[i]).color" [value]="levels()[i]" (change)="setLevel(i, $any($event.target).value)" [title]="'hub.botLevel' | t">
-                  @for (l of botLevels; track l.id) {
-                    <option [value]="l.id" [selected]="l.id === (levels()[i])">{{ l.icon }} {{ l.name }}</option>
-                  }
-                </select>
+                <app-bot-level-select [value]="levels()[i]" (changed)="setLevel(i, $event)" [title]="'hub.botLevel' | t" />
                 @if (rivals() > 1) {
                   <button class="pl-kick" (click)="removeBot(i)" [title]="'hub.removeBot' | t">✕</button>
                 }
@@ -80,11 +77,7 @@ export interface LobbyStart {
             @if (rivals() < 3) {
               <div class="pl-add">
                 <span class="pl-add-label"><app-icon name="bot" /> {{ 'hub.addBot' | t | noEmoji }}</span>
-                <select class="lvl-select" [style.--lc]="levelInfo(newBotLevel()).color" [value]="newBotLevel()" (change)="newBotLevel.set($any($event.target).value)" [title]="'hub.newBotLevel' | t">
-                  @for (l of botLevels; track l.id) {
-                    <option [value]="l.id" [selected]="l.id === (newBotLevel())">{{ l.icon }} {{ l.name }}</option>
-                  }
-                </select>
+                <app-bot-level-select [value]="newBotLevel()" (changed)="newBotLevel.set($event)" [title]="'hub.newBotLevel' | t" />
                 <button class="add-go" (click)="addBot()">{{ 'hub.add' | t }}</button>
               </div>
             }

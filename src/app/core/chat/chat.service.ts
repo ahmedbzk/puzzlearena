@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { io, Socket } from 'socket.io-client';
 import { API_URL, readToken } from '../api/api.service';
 import { translate, translateServer } from '../i18n/i18n.service';
-import { AuthService } from '../services/auth.service';
+import { AuthService, SESSION_REPLACED } from '../services/auth.service';
 import { CommunityService } from '../services/community.service';
 
 export interface GlobalLine {
@@ -93,6 +93,7 @@ export class ChatService {
     });
     socket.on('chat:error', (e: { message?: string }) => {
       if (e?.message === 'Hesabın askıya alındı.') this.auth.kickBanned();
+      if (e?.message === SESSION_REPLACED) this.auth.kickReplaced();
       this.error.set(e?.message ? translateServer(e.message) : translate('chat.offline'));
     });
     socket.on('disconnect', () => this.connected.set(false));

@@ -77,7 +77,7 @@ export const GUIDE: Bundle = {
     // jigsaw: online modes (new)
     'guide.online.lead': 'Puzzle Yarışı artık <strong>online</strong> da oynanıyor. Oyna ekranından sana uygun modu seç; botlara karşı maçlar da her zaman açık.',
     'guide.online.quick.title': 'Hızlı Maç',
-    'guide.online.quick.text': 'Hemen eşleş, 4 kişilik derecesiz yarış. Oyuncu az ise boşlukları botlar doldurur.',
+    'guide.online.quick.text': 'Hemen eşleş, 4 kişilik derecesiz yarış.',
     'guide.online.ranked.title': 'Dereceli',
     'guide.online.ranked.text': 'Sadece gerçek oyunculara karşı. Sıralamana göre lig puanı kazanır ya da kaybedersin.',
     'guide.online.duel.title': 'Düello',
@@ -249,7 +249,7 @@ export const GUIDE: Bundle = {
     'guide.jigsaw.modesNote': 'The piece count may differ by a few depending on the picture\'s aspect ratio (e.g. 99 instead of 100).',
     'guide.online.lead': 'Puzzle Race is now playable <strong>online</strong> too. Pick the mode that suits you from the Play screen; matches against bots are always available as well.',
     'guide.online.quick.title': 'Quick Match',
-    'guide.online.quick.text': 'Get matched right away for an unranked 4-player race. If there aren\'t enough players, bots fill the empty seats.',
+    'guide.online.quick.text': 'Get matched right away for an unranked 4-player race.',
     'guide.online.ranked.title': 'Ranked',
     'guide.online.ranked.text': 'Real players only. You win or lose league points depending on your placing.',
     'guide.online.duel.title': 'Duel',

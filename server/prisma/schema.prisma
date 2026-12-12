@@ -41,6 +41,8 @@ model User {
   /// aren't paid for an account made on the inviter's own network.
   signupIpHash       String?   @map("signup_ip_hash") @db.VarChar(40)
   lastIpHash         String?   @map("last_ip_hash") @db.VarChar(40)
+  /// Latest sign-in (also in its token): a sign-in elsewhere ends the older session.
+  sessionId          String?   @map("session_id") @db.VarChar(36)
   /// Heartbeat from the open app (friends list: online = seen in the last 2 minutes).
   lastSeenAt         DateTime? @map("last_seen_at")
   /// Energy (oyun hakkı): rewarded matches cost 1. See src/users/energy.ts.
@@ -273,6 +275,8 @@ model DailyClaim {
   day       String   @db.VarChar(10)
   /// Consecutive days including this one (1, 2, 3 …).
   streak    Int
+  /// Day of the 7-day reward track (1..7), by the calendar: a missed day is skipped. 0 = older claim.
+  trackDay  Int      @default(0) @map("track_day")
   coins     Int
   createdAt DateTime @default(now()) @map("created_at")
 

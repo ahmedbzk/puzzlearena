@@ -5,6 +5,7 @@ import { AudioPrefs, SoundService } from '../../core/services/sound.service';
 import { HapticsService } from '../../core/services/haptics.service';
 import { LangFlagComponent } from '../lang-flag.component';
 import { MODAL_STYLES } from './modal.styles';
+import { enterFullscreen, exitFullscreen, fullscreenSupported, isFullscreen, runningStandalone } from '../../core/viewport';
 import { GameIconComponent } from '../game-icon.component';
 
 type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; label: string; hint: string; icon: string; preview: 'sfx' | 'ui' | 'music' };
@@ -63,10 +64,18 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
         </div>
 
         <h3><app-icon name="disp-monitor" /> {{ 'settings.display' | t }}</h3>
-        <div class="row">
-          <span class="r-label"><span class="r-icon"><app-icon [name]="fullscreen() ? 'disp-window' : 'disp-full'" /></span> {{ 'settings.fullscreen' | t }}</span>
-          <button class="toggle" [class.on]="fullscreen()" (click)="toggleFullscreen()"><span></span></button>
-        </div>
+        @if (fsSupported) {
+          <div class="row">
+            <span class="r-label"><span class="r-icon"><app-icon [name]="fullscreen() ? 'disp-window' : 'disp-full'" /></span> {{ 'settings.fullscreen' | t }}</span>
+            <button class="toggle" [class.on]="fullscreen()" (click)="toggleFullscreen()"><span></span></button>
+          </div>
+        } @else if (!standalone) {
+          <!-- iPhone: the browser can't go full screen; the home-screen app opens without bars. -->
+          <div class="row fs-hint">
+            <span class="r-label"><span class="r-icon"><app-icon name="disp-full" /></span> {{ 'settings.fullscreen' | t }}</span>
+            <small>{{ 'settings.fullscreenIos' | t }}</small>
+          </div>
+        }
         @if (haptics.supported) {
           <div class="row">
             <span class="r-label"><span class="r-icon"><app-icon name="snd-game" /></span> {{ 'settings.haptics' | t }}</span>
@@ -131,6 +140,8 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
       .s-icon, .r-icon { display: grid; place-items: center; flex-shrink: 0; font-size: 34px; line-height: 0; app-icon { vertical-align: 0; } }
       .r-icon { font-size: 26px; }
       .r-label { display: flex; align-items: center; gap: 12px; }
+      .fs-hint { flex-wrap: wrap; gap: 6px; }
+      .fs-hint small { flex: 1 1 100%; opacity: 0.75; line-height: 1.35; }
       .s-body { flex: 1; }
       .s-top { display: flex; justify-content: space-between; b { color: #fde68a; } }
       small { font-size: 12px; color: var(--text-dim); }
@@ -185,17 +196,21 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
     { key: 'uiVolume', label: 'settings.ui', hint: 'settings.uiHint', icon: 'snd-ui', preview: 'ui' },
     { key: 'musicVolume', label: 'settings.music', hint: 'settings.musicHint', icon: 'snd-music', preview: 'music' },
   ];
-  readonly fullscreen = signal(!!document.fullscreenElement);
+  readonly fsSupported = fullscreenSupported();
+  readonly standalone = runningStandalone();
+  readonly fullscreen = signal(isFullscreen());
   private saveTimer?: ReturnType<typeof setTimeout>;
 
-  private onFs = () => this.fullscreen.set(!!document.fullscreenElement);
+  private onFs = () => this.fullscreen.set(isFullscreen());
 
   ngOnInit(): void {
     document.addEventListener('fullscreenchange', this.onFs);
+    document.addEventListener('webkitfullscreenchange', this.onFs);
   }
 
   ngOnDestroy(): void {
     document.removeEventListener('fullscreenchange', this.onFs);
+    document.removeEventListener('webkitfullscreenchange', this.onFs);
     // Flush a pending save when the window closes mid-drag.
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
@@ -219,8 +234,8 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   }
 
   toggleFullscreen(): void {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void document.documentElement.requestFullscreen().catch(() => undefined);
+    if (isFullscreen()) void exitFullscreen().catch(() => undefined);
+    else void enterFullscreen().catch(() => undefined);
   }
 
   /** Sliders fire continuously; save once the player stops moving them. */

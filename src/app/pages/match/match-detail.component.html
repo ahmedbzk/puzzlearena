@@ -67,7 +67,7 @@
                 } @else {
                   {{ p.name }}
                 }
-                @if (p.isBot) {
+                @if (p.isBot && (m.kind === 'bots' || m.kind === 'private')) {
                   <span class="tag">{{ 'match.bot' | t }}</span>
                 }
                 @if (p.isMe) {
@@ -87,8 +87,8 @@
                   </div>
                 }
               </td>
-              <td class="num">{{ p.isBot ? '-' : '+' + p.xpGained }}</td>
-              <td class="num">{{ p.isBot ? '-' : '+' + p.coinsGained }}</td>
+              <td class="num">{{ p.isBot && (m.kind === 'bots' || m.kind === 'private') ? '-' : '+' + p.xpGained }}</td>
+              <td class="num">{{ p.isBot && (m.kind === 'bots' || m.kind === 'private') ? '-' : '+' + p.coinsGained }}</td>
               <td class="num">
                 @if (p.ratingChange !== null) {
                   <span [class.up]="p.ratingChange > 0" [class.down]="p.ratingChange < 0">

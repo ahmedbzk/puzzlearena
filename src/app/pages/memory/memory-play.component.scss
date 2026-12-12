@@ -1,15 +1,15 @@
-/* Card table: the space under the top bar (clock + chips), left of the rivals panel, with air around it. */
+/* Card table: the whole height left of the right column (clock + standings), clear of the exit buttons. */
 .board {
   position: absolute;
-  top: 170px;
-  left: 140px;
-  right: 300px;
-  bottom: 40px;
+  top: 24px;
+  left: 200px;
+  right: 290px;
+  bottom: 24px;
   display: grid;
   place-items: center;
 }
-/* Günün Oyunu has no rivals panel: the cards get that side too. */
-.board.solo { right: 140px; }
+/* Günün Oyunu: only the clock on the right. */
+.board.solo { right: 290px; }
 .grid { display: grid; gap: 10px; }
 
 .card {
@@ -30,6 +30,8 @@
 }
 .card.up .inner { transform: rotateY(180deg); }
 .card:hover:not(.up) .inner { transform: translateY(-3px) rotateY(8deg); }
+/* Tapped, face on its way from the server: the card starts turning at once. */
+.card.pending .inner { transform: translateY(-6px) rotateY(70deg); transition-duration: 0.18s; }
 
 .face {
   position: absolute;
@@ -67,7 +69,7 @@
 }
 
 @container app (max-width: 900px) {
-  .board, .board.solo { left: 24px; right: 24px; bottom: 300px; }
+  .board, .board.solo { top: 80px; left: 16px; right: 232px; bottom: 16px; }
 }
 
 /* "Get ready": the cards wiggle to pull the eye to the board. */

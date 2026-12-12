@@ -146,21 +146,15 @@ export interface BotLevelInfo {
   icon: string;
   name: string;
   color: string;
-  /** Local bot races: BotRace time multiplier per step (higher = slower bots). */
-  speed: number;
 }
 export const BOT_LEVELS: BotLevelInfo[] = (
   [
-  { id: 'easy', icon: '🐢', name: 'Kolay', color: '#4ade80', speed: 1.4 },
-  { id: 'normal', icon: '🙂', name: 'Orta', color: '#38bdf8', speed: 1 },
-  { id: 'hard', icon: '🔥', name: 'Zor', color: '#fb923c', speed: 0.8 },
-  { id: 'expert', icon: '💀', name: 'Usta', color: '#f43f5e', speed: 0.62 },
+  { id: 'easy', icon: '🐢', name: 'Kolay', color: '#4ade80' },
+  { id: 'normal', icon: '🙂', name: 'Orta', color: '#38bdf8' },
+  { id: 'hard', icon: '🔥', name: 'Zor', color: '#fb923c' },
+  { id: 'expert', icon: '💀', name: 'Usta', color: '#f43f5e' },
   ] as BotLevelInfo[]
 ).map((l) => localized(l, { name: `botLevel.${l.id}` }));
-/** Lobby difficulty per bot from a query param like "easy,hard,normal". */
-export function botSpeeds(param: string | null | undefined): number[] {
-  return (param ?? '').split(',').filter(Boolean).map((id) => botLevel(id).speed);
-}
 
 export function botLevel(id: string | null | undefined): BotLevelInfo {
   return BOT_LEVELS.find((l) => l.id === id) ?? BOT_LEVELS[1];

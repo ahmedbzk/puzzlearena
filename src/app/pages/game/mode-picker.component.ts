@@ -61,7 +61,8 @@ export class ModePickerComponent {
   }
 
   readonly step = signal<'modes' | 'private'>('modes');
-  readonly playMode = signal<PlayMode>('quick');
+  /** OYNA opens with Botlar picked (practice, no energy); another card is one tap away. */
+  readonly playMode = signal<PlayMode>('bots');
   readonly joinOpen = signal(false);
   readonly joinCode = signal('');
 
@@ -80,6 +81,11 @@ export class ModePickerComponent {
   readonly roomPass = signal('');
 
   constructor() {
+    // Botlar closed from the panel: start on the first open card instead.
+    effect(() => {
+      const open = this.playModes.map((m) => m.id);
+      if (open.length && !open.includes(this.playMode())) untracked(() => this.playMode.set(open[0]));
+    });
     // A new game: its own default sizes.
     effect(() => {
       const g = this.game();
