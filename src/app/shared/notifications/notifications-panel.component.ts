@@ -8,7 +8,7 @@ import { GameIconComponent } from '../game-icon.component';
 import { MODAL_STYLES } from '../modals/modal.styles';
 
 /** Kind of notification → its picture. */
-const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce', system: 'bell', gift: 'gift', clan_unlock: 'clan' };
+const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce', system: 'bell', gift: 'gift', clan_unlock: 'clan', support: 'chat' };
 
 /**
  * The bell's list: notifications from the team (to this player or everyone) and running
@@ -24,16 +24,22 @@ const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce'
         <div class="panel-box" style="--w: 520px" (click)="$event.stopPropagation()">
           <button class="close" (click)="notif.close()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
           <h2 class="title"><app-icon name="bell" /> {{ 'notif.title' | t }}</h2>
+          @if (canClear()) {
+            <div class="tools">
+              <button class="clear" (click)="notif.dismissAll()">🗑 {{ 'notif.clearAll' | t }}</button>
+            </div>
+          }
 
           <ul class="list">
             @if (notif.emailReminder()) {
-              <li class="item remind" (click)="go('/profil', { sekme: 'hesap' })">
+              <li class="item remind" [attr.title]="'notif.locked' | t" (click)="go('/profil', { sekme: 'hesap' })">
                 <span class="ico"><app-icon name="account" /></span>
                 <span class="txt">
                   <b>{{ (auth.user()?.email ? 'notif.emailTitle' : 'notif.addEmailTitle') | t }}</b>
                   <small>{{ 'notif.emailBody' | t }}</small>
                 </span>
                 <span class="go">{{ 'notif.toAccount' | t }} ›</span>
+                <span class="lock">🔒</span>
               </li>
             }
             @for (n of notif.items(); track n.id) {
@@ -55,6 +61,11 @@ const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce'
                 </span>
                 @if (n.route) {
                   <span class="go">{{ 'notif.open' | t }} ›</span>
+                }
+                @if (n.dismissible) {
+                  <button class="del" [attr.aria-label]="'notif.delete' | t" [attr.title]="'notif.delete' | t" (click)="$event.stopPropagation(); notif.dismiss(n.id)">✕</button>
+                } @else {
+                  <span class="lock" [attr.title]="'notif.locked' | t">🔒</span>
                 }
               </li>
             } @empty {
@@ -108,6 +119,34 @@ const KIND_ICON: Record<string, string> = { campaign: 'chest', admin: 'announce'
       .new { color: #3b1d00; background: #fbbf24; }
       .tag { color: #fff; background: #db2777; }
       .go { flex-shrink: 0; font-size: 12px; font-weight: 900; color: #fde68a; white-space: nowrap; }
+      .tools { display: flex; justify-content: flex-end; margin-top: 8px; }
+      .clear {
+        padding: 6px 12px;
+        border-radius: 99px;
+        border: 2px solid rgba(248, 113, 113, 0.45);
+        background: rgba(248, 113, 113, 0.12);
+        color: #fecaca;
+        font-size: 12px;
+        font-weight: 900;
+        cursor: pointer;
+        &:hover { background: rgba(248, 113, 113, 0.22); }
+      }
+      .del {
+        flex-shrink: 0;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.14);
+        background: rgba(0, 0, 0, 0.25);
+        color: #cbd5e1;
+        font-size: 13px;
+        font-weight: 900;
+        line-height: 1;
+        cursor: pointer;
+        transition: background 0.15s, color 0.15s;
+        &:hover { background: rgba(248, 113, 113, 0.3); color: #fff; border-color: rgba(248, 113, 113, 0.6); }
+      }
+      .lock { flex-shrink: 0; font-size: 14px; opacity: 0.6; }
       .empty { display: grid; justify-items: center; gap: 10px; padding: 30px 0; color: var(--text-dim); font-weight: 700; app-icon { opacity: 0.6; } }
       @keyframes slide { from { opacity: 0; transform: translateY(10px); } }
     `,
@@ -118,6 +157,10 @@ export class NotificationsPanelComponent {
   readonly auth = inject(AuthService);
   private i18n = inject(I18nService);
   private router = inject(Router);
+
+  canClear(): boolean {
+    return this.notif.items().some((n) => n.dismissible);
+  }
 
   icon(kind: string): string {
     return KIND_ICON[kind] ?? 'bell';

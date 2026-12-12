@@ -84,6 +84,24 @@ export class MatchesService {
     });
   }
 
+  /**
+   * Memory: the whole board, shown face up for 2 s before the countdown. Only before the
+   * first card is turned, once per ticket (a second call is refused).
+   */
+  async preview(userId: number, ticketId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId);
+      const ticket = await tx.matchTicket.findFirst({
+        where: { id: ticketId, userId, gameType: 'memory', usedAt: null, createdAt: { gte: new Date(Date.now() - TICKET_TTL_MS) } },
+      });
+      if (!ticket || ticket.seed === null || ticket.mode === null) throw new BadRequestException('Maç bileti bulunamadı.');
+      if (ticket.flipLog) throw new BadRequestException('Kartlar zaten gösterildi.');
+      // An empty log marks the preview as given.
+      await tx.matchTicket.update({ where: { id: ticketId }, data: { flipLog: '[]' } });
+      return { faces: deckFaces(ticket.seed, ticket.mode) };
+    });
+  }
+
   submit(userId: number, dto: SubmitMatchDto) {
     const previous = this.submitLocks.get(userId) ?? Promise.resolve();
     const run = previous.catch(() => undefined).then(() => this.submitNow(userId, dto));

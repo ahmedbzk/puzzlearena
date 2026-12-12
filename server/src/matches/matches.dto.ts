@@ -76,6 +76,12 @@ export class StartMatchDto {
 }
 
 /** A memory card turned up in a bot match: the server answers with its face. */
+export class PreviewDto {
+  @IsString()
+  @MaxLength(36)
+  ticketId: string;
+}
+
 export class FlipCardDto {
   @IsString()
   @MaxLength(36)

@@ -74,6 +74,10 @@ export interface RoundInfo {
   serverNow: number;
   /** Rush: when time runs out. */
   endsAt: number | null;
+  /** After the first finisher: when the others' time runs out (server epoch ms). */
+  graceEndsAt?: number | null;
+  /** Memory: every face, for the 1 s look before the countdown (only on rounds with a countdown). */
+  preview?: number[];
   kind: ArenaKind;
   /** jigsaw / sudoku / memory. */
   game?: string;
@@ -147,7 +151,7 @@ export type ArenaEvent =
   | { type: 'room:update'; data: RoomView }
   | { type: 'match:round'; data: RoundInfo }
   | { type: 'match:progress'; data: { id: string; progress: number; energy?: number; solved?: number } }
-  | { type: 'match:finished'; data: { id: string; finishedAt: number; round: number } }
+  | { type: 'match:finished'; data: { id: string; finishedAt: number; round: number; endsAt?: number | null } }
   | { type: 'round:end'; data: { round: number; eliminated: string[]; survivors: string[] } }
   | { type: 'match:attack'; data: AttackEvent }
   | { type: 'match:emote'; data: { id: string; emoji: string } }

@@ -20,6 +20,7 @@ import { LogoComponent } from '../../shared/logo.component';
 import { DailyRewardModalComponent } from '../../shared/modals/daily-reward-modal.component';
 import { QuestsModalComponent } from '../../shared/modals/quests-modal.component';
 import { SeasonPassModalComponent } from '../../shared/modals/season-pass-modal.component';
+import { SupportModalComponent } from '../../shared/modals/support-modal.component';
 import { SettingsModalComponent } from '../../shared/modals/settings-modal.component';
 import { FxTargetDirective } from '../../shared/currency-fx.component';
 import { GameIconComponent } from '../../shared/game-icon.component';
@@ -40,7 +41,7 @@ import { CommunityService } from '../../core/services/community.service';
 import { NotificationsService } from '../../core/services/notifications.service';
 import { ArenaClient } from '../../core/arena/arena-client.service';
 
-type LobbyModal = 'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 'tournament' | 'clan' | 'clanLocked';
+type LobbyModal = 'daily' | 'quests' | 'season' | 'settings' | 'support' | 'achievements' | 'tournament' | 'clan' | 'clanLocked';
 
 /**
  * Game-style lobby HUD: profile top-left, coins + menu top-right, side buttons,
@@ -49,7 +50,7 @@ type LobbyModal = 'daily' | 'quests' | 'season' | 'settings' | 'achievements' | 
 @Component({
   selector: 'app-lobby',
   standalone: true,
-  imports: [MyClanTagComponent, LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent, AchievementsModalComponent, TournamentModalComponent, SeasonEndModalComponent, ClanModalComponent, ClanLockedModalComponent, ClanCrestComponent],
+  imports: [MyClanTagComponent, LevelBarComponent, EnergyPillComponent, TranslatePipe, AvatarComponent, LogoComponent, DailyRewardModalComponent, QuestsModalComponent, SeasonPassModalComponent, SettingsModalComponent, SupportModalComponent, FxTargetDirective, GameIconComponent, CampaignsComponent, AchievementsModalComponent, TournamentModalComponent, SeasonEndModalComponent, ClanModalComponent, ClanLockedModalComponent, ClanCrestComponent],
   templateUrl: './lobby.component.html',
   styleUrl: './lobby.component.scss',
 })
@@ -131,7 +132,13 @@ export class LobbyComponent implements OnInit {
     // A bell notification can open a window here ("/?modal=clan"), also while the lobby is
     // already open (the page is not rebuilt then, only its query changes).
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((q) => {
-      if (q.get('modal') !== 'clan') return;
+      const want = q.get('modal');
+      if (want === 'support') {
+        this.open('support');
+        void this.router.navigate([], { queryParams: { modal: null }, queryParamsHandling: 'merge', replaceUrl: true });
+        return;
+      }
+      if (want !== 'clan') return;
       this.open(this.clanLocked() ? 'clanLocked' : 'clan');
       void this.router.navigate([], { queryParams: { modal: null }, queryParamsHandling: 'merge', replaceUrl: true });
     });

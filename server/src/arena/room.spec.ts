@@ -41,7 +41,7 @@ describe('arena room', () => {
     room.dispose();
   });
 
-  it('competitive modes: no watching rivals while still racing', () => {
+  it('every mode: no watching rivals while still racing', () => {
     const { room } = makeRoom('duel', 2);
     playing(room, 5_000);
     assert.equal(typeof room.watch(1, 's1', 'u2'), 'string');
@@ -51,8 +51,40 @@ describe('arena room', () => {
 
     const quick = makeRoom('quick', 2).room;
     playing(quick, 5_000);
-    assert.equal(typeof quick.watch(1, 's1', 'u2'), 'object');
-    quick.dispose();
+    try {
+      assert.equal(typeof quick.watch(1, 's1', 'u2'), 'string');
+    } finally {
+      quick.dispose();
+    }
+  });
+
+  it('closes a 4-player race once 3 have finished', () => {
+    const { room } = makeRoom('quick', 4);
+    playing(room, 60_000);
+    try {
+      for (const id of [1, 2, 3]) room.find(id)!.finishedAt = 30_000 + id;
+      (room as unknown as { checkRoundOver(): void }).checkRoundOver();
+      assert.equal(room.phase, 'ended');
+    } finally {
+      room.dispose();
+    }
+  });
+
+  it('starts the others\' clock when the first player finishes', () => {
+    const { room, sent } = makeRoom('quick', 3);
+    playing(room, 100_000);
+    try {
+      assert.equal(room.graceEndsAt, null);
+      (room as unknown as { markFinished(p: unknown, ms: number): void }).markFinished(room.find(1)!, 100_000);
+      // 60 % of the winner's time, at least 45 s.
+      const left = room.graceEndsAt! - Date.now();
+      assert.ok(left > 59_000 && left <= 60_000, 'grace ' + left);
+      const ev = sent.find((s) => s.event === 'match:finished')!;
+      assert.equal((ev.payload as { endsAt: number }).endsAt, room.graceEndsAt);
+      assert.equal(room.phase, 'playing');
+    } finally {
+      room.dispose();
+    }
   });
 
   it('royale: a player who leaves is knocked out and placed last', () => {

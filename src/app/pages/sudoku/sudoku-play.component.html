@@ -1,6 +1,7 @@
 <div class="play" [style.background]="tableCss(tableBackground())">
   <app-table-bg [value]="tableBackground()" />
   <app-match-exit [confirm]="phase() !== 'finished'" (exit)="home()" />
+  <app-match-alerts [graceLeft]="graceLeft()" [idleLeft]="idleLeft()" />
   <app-match-pause [enabled]="phase() === 'playing' && !daily"[paused]="paused()" (toggle)="togglePause()" (exit)="home()" />
   @if (tutorialSteps(); as steps) {
     <app-match-tutorial [steps]="steps" (done)="endTutorial()" />
@@ -78,7 +79,7 @@
     <div class="sd-pad">
       <div class="pad-grid">
         @for (d of digits; track d) {
-          <button class="pad-key" [class.done]="!remaining()[d]" [disabled]="!remaining()[d] || phase() !== 'playing'" (click)="input(d)">
+          <button class="pad-key" [class.done]="!remaining()[d]" [class.hint]="hintDigit() === d" [disabled]="!remaining()[d] || phase() !== 'playing'" (click)="input(d)">
             <b>{{ d }}</b>
             <small>{{ remaining()[d] }}</small>
           </button>
@@ -118,6 +119,9 @@
         <h2>{{ res.placement === 1 ? ('play.champion' | t) : ('play.placed' | t: { n: res.placement }) }}</h2>
         <p class="time">{{ 'play.time' | t }} <strong>{{ format(res.timeMs) }}</strong> · ❌ {{ 'play.sudokuMistakes' | t: { n: mistakes() } }}</p>
         <div class="save">
+          @if (forfeitNote(); as fn) {
+            <span class="err">{{ fn | t }}</span>
+          } @else {
           @if (savedResult(); as r) {
             @if (r.practice) {
               <span class="muted"><span class="itx" [innerHTML]="'play.practice' | t  | icons"></span></span>
@@ -130,6 +134,7 @@
             <span class="err">{{ 'play.saveFailed' | t: { error: saveError() ?? '' } }}</span>
           } @else {
             <span class="muted">{{ 'play.saving' | t }}</span>
+          }
           }
         </div>
         <ol class="standings">

@@ -80,12 +80,17 @@ export const PARTY_KINDS = ['private', 'quick', 'ranked', 'duel', 'royale'] as c
 export type PartyKind = (typeof PARTY_KINDS)[number];
 export const PRIVATE_MODES = [24, 48, 100, 150, 300, 500];
 
-/** Countdown before every round: room for loading the puzzle plus a full 5-4-3-2-1 on screen. */
-export const COUNTDOWN_MS = 6_500;
+/**
+ * Lobby → first move: loading and the curtain, the opening show (easy rounds keep the picture /
+ * the cards up for 2 s, the jigsaw pieces then fly ~1.6 s) and a full 5-4-3-2-1.
+ */
+export const COUNTDOWN_MS = 10_500;
 /** After the first finisher, the others get this long (scaled by the winner's time) before the round closes. */
 export function graceAfterWinner(winnerMs: number): number {
   return Math.min(10 * 60_000, Math.max(45_000, Math.round(winnerMs * 0.6)));
 }
+/** Safety cap on one round (a stuck room still ends); a round also ends when all but one finished. */
+export const MATCH_MAX_MS = 60 * 60_000;
 /** A disconnected player is dropped from a running match after this long. */
 export const RECONNECT_GRACE_MS = 30_000;
 

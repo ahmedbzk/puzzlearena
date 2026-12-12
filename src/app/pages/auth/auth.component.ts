@@ -93,6 +93,12 @@ export class AuthComponent implements OnInit {
 
   constructor() {
     if (this.invite) this.tab.set('register');
+    // "Şifreni değiştir" from the another-device warning: open the reset form, account name filled in.
+    const reset = this.route.snapshot.queryParamMap.get('sifre');
+    if (reset !== null) {
+      if (reset !== '1') this.login.login = reset.slice(0, 191);
+      this.switchTab('forgot');
+    }
     // Already signed in (e.g. opened /giris by hand): go straight to the lobby.
     void this.auth.ensureSession().then((ok) => ok && this.router.navigateByUrl('/'));
   }

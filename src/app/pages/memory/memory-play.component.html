@@ -1,6 +1,7 @@
 <div class="play" [style.background]="tableCss(tableBackground())">
   <app-table-bg [value]="tableBackground()" />
   <app-match-exit [confirm]="phase() !== 'finished'" (exit)="home()" />
+  <app-match-alerts [graceLeft]="graceLeft()" [idleLeft]="idleLeft()" />
   <app-match-pause [enabled]="phase() === 'playing' && !daily" [paused]="paused()" (toggle)="togglePause()" (exit)="home()" />
   @if (tutorialSteps(); as steps) {
     <app-match-tutorial [steps]="steps" (done)="endTutorial()" />
@@ -56,7 +57,7 @@
   </div>
 
   <!-- Card table -->
-  <div class="board" #board [class.solo]="daily" [class.attn]="phase() === 'countdown' && countdown() === 'HAZIR'">
+  <div class="board" #board [class.veil]="veil()" [class.solo]="daily" [class.attn]="phase() === 'countdown' && countdown() === 'HAZIR'">
     <div class="grid" [style.grid-template-columns]="'repeat(' + cols() + ', ' + cardW() + 'px)'">
       @for (card of deck(); track card.index) {
         <button
@@ -64,13 +65,14 @@
           [class.up]="isUp(card.index)"
           [class.pending]="pending() === card.index"
           [class.matched]="matched().has(card.index)"
+          [class.hint]="hintPair().includes(card.index)"
           [style.width.px]="cardW()"
           [style.height.px]="cardW() * 4 / 3"
           (click)="flip(card)"
         >
           <span class="inner">
             <span class="face back"><span class="logo"><img src="assets/brand/logo-250.webp" alt="" draggable="false" /></span></span>
-            <span class="face front" [style.font-size.px]="cardW() * 0.55">{{ isUp(card.index) ? faceText(faces()[card.index]) : "" }}</span>
+            <span class="face front" [style.font-size.px]="cardW() * 0.55">{{ isUp(card.index) ? faceText(shownFace(card.index)) : "" }}</span>
           </span>
         </button>
       }
@@ -85,6 +87,9 @@
     <div class="toast" [innerHTML]="t | icons"></div>
   }
 
+  @if (phase() === 'intro') {
+    <div class="overlay intro-block"></div>
+  }
   @if (phase() === 'countdown') {
     <div class="overlay countdown">
       @for (c of [countdown()]; track c) {
@@ -103,6 +108,9 @@
         <h2>{{ res.placement === 1 ? ('play.champion' | t) : ('play.placed' | t: { n: res.placement }) }}</h2>
         <p class="time">{{ 'play.time' | t }} <strong>{{ format(res.timeMs) }}</strong> · {{ 'memory.moves' | t: { n: moves() } }}</p>
         <div class="save">
+          @if (forfeitNote(); as fn) {
+            <span class="err">{{ fn | t }}</span>
+          } @else {
           @if (savedResult(); as r) {
             @if (r.practice) {
               <span class="muted"><span class="itx" [innerHTML]="'play.practice' | t  | icons"></span></span>
@@ -115,6 +123,7 @@
             <span class="err">{{ 'play.saveFailed' | t: { error: saveError() ?? '' } }}</span>
           } @else {
             <span class="muted">{{ 'play.saving' | t }}</span>
+          }
           }
         </div>
         <ol class="standings">

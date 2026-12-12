@@ -69,3 +69,7 @@
 @container app (max-width: 900px) {
   .board { top: 80px; left: 16px; right: 232px; bottom: 84px; }
 }
+
+/* Idle help (10 s without a move). */
+.card.hint { border-radius: 12px; box-shadow: 0 0 0 3px #facc15, 0 0 18px rgba(250, 204, 21, 0.85); animation: hint-glow 1.2s ease-in-out infinite; }
+@keyframes hint-glow { 50% { box-shadow: 0 0 0 4px #fde047, 0 0 26px rgba(250, 204, 21, 1); } }

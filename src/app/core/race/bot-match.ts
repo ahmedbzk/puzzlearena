@@ -25,7 +25,24 @@ export function lobbyBots(rivals: string | null, levels: string | null): BotLeve
   return Array.from({ length: n }, (_, i) => picked[i] ?? 'normal');
 }
 
+/** The bot levels last raced in a game and size ("Tekrar oyna" on the result page uses them). */
+export function lastBotLevels(game: GameId, mode: number, count: number): BotLevel[] {
+  let saved: BotLevel[] = [];
+  try {
+    const v = JSON.parse(localStorage.getItem('pa.lastBots.' + game) ?? 'null');
+    if (v && v.mode === mode && Array.isArray(v.levels)) saved = v.levels.map((id: string) => botLevel(id).id);
+  } catch {
+    // no saved choice
+  }
+  return Array.from({ length: Math.min(3, Math.max(1, count)) }, (_, i) => saved[i] ?? 'normal');
+}
+
 export async function startBotMatch(api: ApiService, loggedIn: boolean, game: GameId, mode: number, levels: BotLevel[], onStart?: (r: StartMatchResponse) => void): Promise<BotMatch> {
+  try {
+    localStorage.setItem('pa.lastBots.' + game, JSON.stringify({ mode, levels }));
+  } catch {
+    // storage full / blocked
+  }
   const local = (error: string | null): BotMatch => ({ ticketId: null, seed: randomSeed(), levels, error });
   if (!loggedIn) return local(null);
   try {

@@ -529,6 +529,19 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 };
 
 /** Turns a Nest error response into one readable sentence (server messages are Turkish). */
+export type SupportCategory = 'bug' | 'account' | 'payment' | 'suggestion' | 'other';
+export interface SupportTicket {
+  id: number;
+  category: SupportCategory;
+  message: string;
+  /** open: waiting for the team · answered: the team wrote · closed: solved */
+  status: 'open' | 'answered' | 'closed';
+  createdAt: string;
+  updatedAt: string;
+  /** The conversation after the first message, oldest first. */
+  messages: { id: number; from: 'user' | 'team'; text: string; createdAt: string }[];
+}
+
 export function errorMessage(err: unknown): string {
   if (err instanceof HttpErrorResponse) {
     if (err.status === 0) return translate('social.errNetwork');
@@ -558,6 +571,24 @@ export class ApiService {
   /** "Şifremi unuttum": a code to the account's e-mail, then code + new password. */
   forgot(login: string): Observable<{ ok: boolean }> {
     return this.http.post<{ ok: boolean }>(`${API_URL}/auth/forgot`, { login }, langHeader());
+  }
+
+  // ------------------------------------------------------------ support ("Destek")
+
+  supportTickets(): Observable<{ tickets: SupportTicket[]; openLimit: number }> {
+    return this.http.get<{ tickets: SupportTicket[]; openLimit: number }>(`${API_URL}/support`);
+  }
+
+  sendSupport(body: { category: SupportCategory; message: string; device: string }): Observable<{ ticket: SupportTicket }> {
+    return this.http.post<{ ticket: SupportTicket }>(`${API_URL}/support`, body);
+  }
+
+  replySupport(id: number, text: string): Observable<{ ticket: SupportTicket }> {
+    return this.http.post<{ ticket: SupportTicket }>(`${API_URL}/support/${id}/reply`, { text });
+  }
+
+  closeSupport(id: number): Observable<{ ticket: SupportTicket }> {
+    return this.http.post<{ ticket: SupportTicket }>(`${API_URL}/support/${id}/close`, {});
   }
 
   reset(body: { login: string; code: string; password: string }): Observable<AuthResponse> {
@@ -594,6 +625,11 @@ export class ApiService {
   }
 
   /** Memory bot match: turn a card up; the server answers with its face (it keeps the deck). */
+  /** Memory bot match: every face once, for the 2 s look before the countdown. */
+  memoryPreview(ticketId: string): Observable<{ faces: number[] }> {
+    return this.http.post<{ faces: number[] }>(`${API_URL}/matches/preview`, { ticketId });
+  }
+
   flipCard(ticketId: string, card: number, t: number): Observable<{ face: number }> {
     return this.http.post<{ face: number }>(`${API_URL}/matches/flip`, { ticketId, card, t: Math.max(0, Math.round(t)) });
   }

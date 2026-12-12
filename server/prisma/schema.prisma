@@ -71,42 +71,43 @@ model User {
   /// When the inviter took the reward for this player (once).
   referralRewardedAt DateTime? @map("referral_rewarded_at")
 
-  matches        MatchPlayer[]
-  items          UserItem[]
-  ratings        UserRating[]
-  purchases      Purchase[]
-  dailyClaims    DailyClaim[]
-  challengeRuns  DailyChallengeRun[]
-  friendsOut     Friendship[]        @relation("FriendFrom")
-  tickets        MatchTicket[]
-  friendsIn      Friendship[]        @relation("FriendTo")
-  questClaims    QuestClaim[]
-  coinTxns       CoinTransaction[]
-  gemTxns        GemTransaction[]
-  settings       UserSettings?
-  replays        MatchReplay[]
-  dailyResults   DailyResult[]
-  rushResults    RushResult[]
-  seasonProgress SeasonProgress[]
-  seasonClaims   SeasonClaim[]
-  seasonResults  SeasonResult[]
-  clanMember     ClanMember?
-  clanRequests   ClanRequest[]
-  blocks         UserBlock[]         @relation("Blocker")
-  blockedBy      UserBlock[]         @relation("Blocked")
-  reportsMade    PlayerReport[]      @relation("Reporter")
-  reportsAgainst PlayerReport[]      @relation("ReportTarget")
-  inbox          InboxMessage[]
-  inboxStates    InboxState[]
-  achievements   AchievementClaim[]
+  matches          MatchPlayer[]
+  items            UserItem[]
+  ratings          UserRating[]
+  purchases        Purchase[]
+  dailyClaims      DailyClaim[]
+  challengeRuns    DailyChallengeRun[]
+  friendsOut       Friendship[]        @relation("FriendFrom")
+  tickets          MatchTicket[]
+  friendsIn        Friendship[]        @relation("FriendTo")
+  questClaims      QuestClaim[]
+  coinTxns         CoinTransaction[]
+  gemTxns          GemTransaction[]
+  settings         UserSettings?
+  replays          MatchReplay[]
+  dailyResults     DailyResult[]
+  rushResults      RushResult[]
+  seasonProgress   SeasonProgress[]
+  seasonClaims     SeasonClaim[]
+  seasonResults    SeasonResult[]
+  clanMember       ClanMember?
+  clanRequests     ClanRequest[]
+  blocks           UserBlock[]         @relation("Blocker")
+  blockedBy        UserBlock[]         @relation("Blocked")
+  reportsMade      PlayerReport[]      @relation("Reporter")
+  supportTickets   SupportTicket[]
+  reportsAgainst   PlayerReport[]      @relation("ReportTarget")
+  inbox            InboxMessage[]
+  inboxStates      InboxState[]
+  achievements     AchievementClaim[]
   tournamentClaims TournamentClaim[]
-  cheatFlags     CheatFlag[]
-  activity       UserActivity[]
-  emailCodes     EmailCode[]
-  chatSent       ChatMessage[]       @relation("ChatFrom")
-  chatReceived   ChatMessage[]       @relation("ChatTo")
-  notifications  Notification[]
-  notifReads     NotificationRead[]
+  cheatFlags       CheatFlag[]
+  activity         UserActivity[]
+  emailCodes       EmailCode[]
+  chatSent         ChatMessage[]       @relation("ChatFrom")
+  chatReceived     ChatMessage[]       @relation("ChatTo")
+  notifications    Notification[]
+  notifReads       NotificationRead[]
 
   @@map("users")
 }
@@ -759,12 +760,12 @@ model EmailCode {
 
 /// Private messages between friends (the global chat lives only in memory).
 model ChatMessage {
-  id        Int       @id @default(autoincrement())
-  fromId    Int       @map("from_id")
-  toId      Int       @map("to_id")
-  text      String    @db.VarChar(300)
-  createdAt DateTime  @default(now()) @map("created_at")
-  readAt    DateTime? @map("read_at")
+  id         Int       @id @default(autoincrement())
+  fromId     Int       @map("from_id")
+  toId       Int       @map("to_id")
+  text       String    @db.VarChar(300)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  readAt     DateTime? @map("read_at")
   /// Deleted by its sender for both sides: hidden from players, kept for reports, purged after 30 days.
   deletedAt  DateTime? @map("deleted_at")
   /// "Clear chat": hidden on the sender's / the receiver's side only.
@@ -782,19 +783,21 @@ model ChatMessage {
 /// Bell notifications ("Bildirimler"): personal (userId) or for everyone (userId null).
 /// Active campaigns get one automatically (campaignId), so they show up under the bell too.
 model Notification {
-  id         Int       @id @default(autoincrement())
-  userId     Int?      @map("user_id")
+  id          Int       @id @default(autoincrement())
+  userId      Int?      @map("user_id")
   /// admin | campaign | system
-  kind       String    @default("admin") @db.VarChar(16)
+  kind        String    @default("admin") @db.VarChar(16)
   /// LocalText JSON ({"tr": "...", "en": "..."}).
-  title      String    @db.Text
-  body       String    @db.Text
+  title       String    @db.Text
+  body        String    @db.Text
   /// In-app route the notification opens (e.g. /market).
-  route      String?   @db.VarChar(120)
-  campaignId Int?      @unique @map("campaign_id")
-  sentBy     String?   @map("sent_by") @db.VarChar(32)
-  createdAt  DateTime  @default(now()) @map("created_at")
-  expiresAt  DateTime? @map("expires_at")
+  route       String?   @db.VarChar(120)
+  campaignId  Int?      @unique @map("campaign_id")
+  sentBy      String?   @map("sent_by") @db.VarChar(32)
+  /// The player may delete it from the bell (false = stays until it expires or the team removes it).
+  dismissible Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  expiresAt   DateTime? @map("expires_at")
 
   user     User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
   campaign Campaign?          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
@@ -810,6 +813,8 @@ model NotificationRead {
   notificationId Int      @map("notification_id")
   userId         Int      @map("user_id")
   readAt         DateTime @default(now()) @map("read_at")
+  /// The player deleted it from the bell (used for notifications sent to everyone).
+  hidden         Boolean  @default(false)
 
   notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -946,4 +951,47 @@ model ClanChestClaim {
 
   @@id([userId, week])
   @@map("clan_chest_claims")
+}
+
+/// "Destek": a player tells the team about a problem; the team answers in the admin panel.
+model SupportTicket {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  /// bug | account | payment | suggestion | other
+  category  String    @db.VarChar(16)
+  message   String    @db.VarChar(1000)
+  /// Device / screen / page, filled by the app (helps reproduce the problem).
+  device    String?   @db.VarChar(255)
+  /// open (waiting for the team) | answered (waiting for the player) | closed (solved)
+  status    String    @default("open") @db.VarChar(12)
+  /// Old single answer; answers now live in SupportMessage.
+  reply     String?   @db.VarChar(1000)
+  handledBy String?   @map("handled_by") @db.VarChar(32)
+  handledAt DateTime? @map("handled_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages SupportMessage[]
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@map("support_tickets")
+}
+
+/// One message in a support conversation after the first (the first is SupportTicket.message).
+model SupportMessage {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int      @map("ticket_id")
+  /// user | team
+  sender    String   @db.VarChar(8)
+  /// Team member's username (null for the player).
+  author    String?  @db.VarChar(32)
+  text      String   @db.VarChar(1000)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
 }

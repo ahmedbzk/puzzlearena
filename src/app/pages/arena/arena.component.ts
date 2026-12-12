@@ -4,7 +4,7 @@ import { MyClanTagComponent } from '../../shared/clan/my-clan-tag.component';
 import { viewW } from '../../core/viewport';
 import { EnergyService } from '../../core/services/energy.service';
 import { AvatarComponent } from '../../shared/avatar.component';
-import { Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild, computed, inject, signal, effect, untracked } from '@angular/core';
 import { TableBgComponent, tableCss } from '../../shared/table-bg/table-bg.component';
 import { avatarText } from '../../shared/faces/faces';
 import { FaceComponent } from '../../shared/faces/face.component';
@@ -39,6 +39,9 @@ import { TranslatePipe, localized, translate, translateServer } from '../../core
 import { createJigsawLayout } from '../../games/jigsaw/core/jigsaw-layout';
 import { JigsawAction, JigsawRecorder, actionItem, decodeReplay, encodeReplay } from '../../games/jigsaw/core/replay';
 import { Spectator } from './spectator';
+import { IdleWatch } from '../../core/race/idle-watch';
+import { JIGSAW_FLY_MS, MEMORY_TURN_MS, previewMs } from '../../core/race/intro-time';
+import { MatchAlertsComponent } from '../../shared/match-alerts.component';
 import { MatchExitComponent } from '../../shared/match-exit.component';
 import { BOT_LEVELS, BotLevel, PLAYER_OPTIONS, PlayMode, SEATS_NOTE, botLevel, modeCard, OnlineGame, pieceOptions } from '../../core/play-modes';
 import { PartyBgComponent } from '../../shared/party-bg';
@@ -60,7 +63,8 @@ import { loadPicture, pictureCanvas, roomPictureData } from '../../core/art/room
 import { RoomSettingsFormComponent } from '../../shared/room-settings-form.component';
 import { GameSetupService } from '../../core/services/game-setup.service';
 
-type Screen = 'connecting' | 'password' | 'queue' | 'lobby' | 'loading' | 'countdown' | 'playing' | 'waiting' | 'between' | 'out' | 'result' | 'error';
+type Screen = 'connecting' | 'password' | 'queue' | 'lobby' | 'loading' | 'intro' | 'countdown' | 'playing' | 'waiting' | 'between' | 'out' | 'result' | 'error';
+const MENU_MUSIC_SCREENS = new Set<Screen>(['connecting', 'password', 'queue', 'lobby', 'error']);
 
 /** Labels for the online modes (also used by the setup screen). */
 export const KIND_INFO: Record<ArenaKind, { name: string; icon: string }> = {
@@ -85,8 +89,6 @@ const ATTACK_COST = 6;
 const ACTIONS_KEY = 'pa.arena.actions';
 /** Sudoku/memory moves of the current board (a reload rebuilds the board from them). */
 const BOARD_KEY = 'pa.arena.board';
-/** Modes where rivals' boards open only once your own puzzle is done (server: room.ts NO_PEEKING). */
-const NO_PEEKING: ReadonlySet<ArenaKind> = new Set<ArenaKind>(['ranked', 'duel', 'royale']);
 /** Server text for a party trying ranked (translated through the server-message table). */
 /** Countdown value for the final "go" beat (shown translated). */
 const GO = 'GO';
@@ -98,7 +100,7 @@ const GO = 'GO';
 @Component({
   selector: 'app-arena',
   standalone: true,
-  imports: [BotLevelSelectComponent, MyClanTagComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, MatchRewardsComponent, RoomChatComponent, OnlineSudokuComponent, OnlineMemoryComponent, RoomSettingsFormComponent],
+  imports: [MatchAlertsComponent, BotLevelSelectComponent, MyClanTagComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, MatchRewardsComponent, RoomChatComponent, OnlineSudokuComponent, OnlineMemoryComponent, RoomSettingsFormComponent],
   templateUrl: './arena.component.html',
   styleUrls: ['../play/play.component.scss', './arena.component.scss'],
 })
@@ -134,6 +136,44 @@ export class ArenaComponent implements OnInit, OnDestroy {
   private setup = inject(GameSetupService);
 
   readonly screen = signal<Screen>('connecting');
+  /** After the first finisher: when our time runs out (server clock); null before that. */
+  readonly graceEndsAt = signal<number | null>(null);
+  /** Shown only while we are still racing. */
+  readonly graceLeft = computed(() => {
+    const end = this.graceEndsAt();
+    return end !== null && this.screen() === 'playing' && this.kind() !== 'rush' ? Math.max(0, end - this.serverClock()) : null;
+  });
+  /** The AFK warning's countdown (null: no warning up). */
+  readonly idleLeft = signal<number | null>(null);
+  /** Memory: the faces shown for 1 s before the countdown. */
+  readonly memoryPeek = signal<number[] | null>(null);
+  /** Sudoku/memory idle help: bumped to show a hint on the board, 0 hides it. */
+  readonly boardHint = signal(0);
+  /** The opening show for the next countdown (pieces fly apart / memory cards shown), if any. */
+  private pendingShow: ((ms: number) => Promise<void>) | null = null;
+  /** How long the opening show would like (by difficulty); it gets less if the round starts sooner. */
+  private showWanted = 2800;
+  /**
+   * AFK rule: a hint after 10 s without a touch, a warning at 30 s, and after 40 s the player
+   * leaves the match (last place). Not in Günün Oyunu (solo, its own clock).
+   */
+  private idle = new IdleWatch({
+    hint: () => (this.game() === 'jigsaw' ? this.engine?.showHint() : this.boardHint.update((n) => n + 1)),
+    clear: () => {
+      this.engine?.clearHint();
+      this.boardHint.set(0);
+    },
+    out: () => this.leave(),
+  });
+  /**
+   * Music follows the screen: room lobby, queue and errors play the menu music, a match the match loop.
+   * The result screen keeps whatever the placement jingle (sound.matchOver) left: it brings the menu music back.
+   */
+  private readonly screenMusic = effect(() => {
+    const screen = this.screen();
+    if (screen === 'result') return;
+    untracked(() => this.sound.music(MENU_MUSIC_SCREENS.has(screen) ? 'menu' : 'match'));
+  });
   readonly error = signal<string | null>(null);
   readonly queue = signal<QueueStatus | null>(null);
   readonly room = signal<RoomView | null>(null);
@@ -238,7 +278,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly canWatchRivals = computed(() => {
     const me = this.me();
     // Sudoku/memory: everyone has the same board, so a rival's board would show the answers.
-    if ((!NO_PEEKING.has(this.kind()) && this.game() === 'jigsaw') || !me) return true;
+    // Every mode: no copying from a rival's board mid-race (server: room.ts noPeeking).
+    if (!me) return true;
     return me.finishedAt !== null || me.knockedOut !== null || me.left || this.screen() === 'result';
   });
   readonly canAddBot = computed(() => {
@@ -426,6 +467,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.idle.destroy();
     this.subs.unsubscribe();
     clearInterval(this.clock);
     clearInterval(this.lostTimer);
@@ -525,6 +567,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
         }));
         break;
       case 'match:finished':
+        if (e.data.endsAt) this.graceEndsAt.set(e.data.endsAt);
         if (e.data.id === this.watchId() && this.spectator?.isBot) this.spectator.setBotProgress(1);
         this.patchParticipant(e.data.id, (p) => ({ ...p, finishedAt: e.data.finishedAt, progress: 1 }));
         if (e.data.id === this.myId() && this.kind() !== 'rush') {
@@ -701,8 +744,10 @@ export class ArenaComponent implements OnInit, OnDestroy {
     this.sentLinks = [];
     this.matchSeenAt ??= this.arena.serverNow();
     // Back in the race (royale's next round): rivals' boards close in competitive modes.
-    if (NO_PEEKING.has(info.kind) || this.game() !== 'jigsaw') this.stopWatching();
+    this.stopWatching();
     const token = ++this.engineToken;
+    // A new round (or a rejoin): the time left after the first finisher, if already running.
+    this.graceEndsAt.set(info.graceEndsAt ?? null);
     const game = ((info as RoundInfo & { game?: string }).game ?? this.room()?.game ?? this.game()) as GameId;
     this.game.set(game);
     const continuingRush = this.kind() === 'rush' && !resuming && (!!this.engine || (game !== 'jigsaw' && this.screen() === 'playing'));
@@ -723,6 +768,11 @@ export class ArenaComponent implements OnInit, OnDestroy {
       this.boardRestore.set(resuming ? this.loadBoardMoves(info) : []);
       if (!resuming) this.clearBoardMoves();
       if (!resuming) this.memoryFound.set([]);
+      const faces = info.preview;
+      this.pendingShow = game === 'memory' && faces && !resuming ? (ms) => this.peekMemory(faces, ms, token) : null;
+      this.showWanted = previewMs('memory', info.mode) + MEMORY_TURN_MS;
+      // The cards are already face up when the curtain opens (no closed → open → closed flicker).
+      this.memoryPeek.set(this.pendingShow ? faces! : null);
       if (info.startsAt - this.arena.serverNow() > 300) await this.runCountdown(info.startsAt, token);
       else this.go();
       return;
@@ -753,6 +803,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
       const wide = viewW() > 900;
       engine.setSafeArea({ top: 100, right: wide ? 270 : 12, bottom: 70, left: 12 });
       await engine.init(this.stageRef.nativeElement);
+      // The opening show starts from the solved picture: never show the scattered table first.
+      if (!resuming) engine.showAssembled();
     });
     if (this.destroyed || token !== this.engineToken) {
       engine.destroy();
@@ -765,6 +817,10 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
     // Rebuild our own progress after a reload from the locally saved moves.
     if (resuming) this.restoreActions(info);
+    // Picture held by difficulty (shorter if the clock is tight), then the pieces fly to the table.
+    const hold = previewMs('jigsaw', layout.pieceCount);
+    this.showWanted = hold + JIGSAW_FLY_MS;
+    this.pendingShow = resuming ? null : (ms) => engine.playIntro(ms / 1000, Math.max(0.3, Math.min(hold, ms - JIGSAW_FLY_MS) / 1000));
 
     if (info.startsAt - this.arena.serverNow() > 300) {
       await this.runCountdown(info.startsAt, token);
@@ -781,6 +837,19 @@ export class ArenaComponent implements OnInit, OnDestroy {
   private async runCountdown(startsAt: number, token: number): Promise<void> {
     await this.curtain.whenRevealed();
     if (this.destroyed || token !== this.engineToken) return;
+    // Opening show in the time before 5-4-3-2-1 (jigsaw: pieces fly apart; memory: every card shown).
+    const show = this.pendingShow;
+    this.pendingShow = null;
+    const room = startsAt - this.arena.serverNow() - 5000;
+    if (show && room > 1800) {
+      this.screen.set('intro');
+      await show(Math.min(this.showWanted, room - 400));
+      if (this.destroyed || token !== this.engineToken) return;
+    } else if (show) {
+      // No time for the show (late join): start from the normal table / closed cards.
+      this.memoryPeek.set(null);
+      this.engine?.showTable();
+    }
     const wait = startsAt - this.arena.serverNow();
     if (wait <= 300) {
       this.go();
@@ -806,7 +875,23 @@ export class ArenaComponent implements OnInit, OnDestroy {
     });
   }
 
+  private async peekMemory(faces: number[], ms: number, token: number): Promise<void> {
+    // Shown since the board appeared; 1 s from the moment the curtain is open.
+    this.memoryPeek.set(faces);
+    await new Promise<void>((resolve) => this.later(Math.max(300, ms - MEMORY_TURN_MS), resolve));
+    if (token !== this.engineToken) return;
+    this.memoryPeek.set(null);
+    this.sound.swoosh();
+    await new Promise<void>((resolve) => this.later(500, resolve));
+  }
+
   private go(): void {
+    // Round already running (joined late): no opening show, start from the table / closed cards.
+    this.memoryPeek.set(null);
+    if (this.pendingShow) {
+      this.pendingShow = null;
+      this.engine?.showTable();
+    }
     if (this.game() !== 'jigsaw') {
       this.screen.set('playing');
       this.boardOn.set(true);
@@ -918,7 +1003,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
     this.screen.set('result');
     if (res.user) this.auth.setUser(res.user);
     const me = res.me;
-    this.later(300, () => (me?.placement === 1 ? this.sound.win() : this.sound.lose()));
+    this.later(300, () => this.sound.matchOver(me?.placement ?? null));
     this.clearActions();
     this.clearBoardMoves();
     this.uploadReplay(res);
@@ -1346,6 +1431,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
   private onClock(): void {
     this.flushOutbox();
+    this.idle.check(this.screen() === 'playing' && this.kind() !== 'daily');
+    this.idleLeft.set(this.idle.outIn());
     const now = this.arena.serverNow();
     this.serverClock.set(now);
     const r = this.round();

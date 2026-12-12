@@ -13,6 +13,7 @@ interface NotifRow {
   createdAt: string;
   expiresAt: string | null;
   read: number;
+  dismissible: boolean;
 }
 interface NotifPage {
   total: number;
@@ -27,12 +28,12 @@ interface Rule {
 }
 
 /** Kinds of bell notification, in the order the panel lists them, with the choices each allows. */
-const KINDS: { id: string; label: string; hint: string; until: string; choices: Keep[] }[] = [
-  { id: 'email', label: 'E-posta ekle / onayla hatırlatması', hint: 'Hesabında onaylı e-posta olmayan oyunculara listenin en üstünde gösterilir.', until: 'E-posta eklenip onaylanana kadar kalsın', choices: ['until', 'off'] },
-  { id: 'clan_unlock', label: 'Klanlar açıldı', hint: '5. seviyeye ulaşan, klanı olmayan oyuncuya bir kez gönderilir.', until: 'Oyuncu bir klana girene kadar kalsın', choices: ['until', 'days', 'forever', 'off'] },
-  { id: 'gift', label: 'Arkadaştan hediye', hint: 'Bir arkadaş market ürünü hediye edince gelir.', until: '', choices: ['days', 'forever'] },
-  { id: 'admin', label: 'Panelden gönderilen bildirim', hint: 'Bu sayfadan gönderdiklerin. Gönderirken seçtiğin "geçerlilik" ayrıca geçerlidir.', until: '', choices: ['days', 'forever'] },
-  { id: 'campaign', label: 'Kampanya', hint: 'Aktif kampanyalar zile kendiliğinden düşer.', until: 'Kampanya bitene kadar kalsın', choices: ['until', 'days'] },
+const KINDS: { id: string; label: string; hint: string; until: string; choices: Keep[]; del: string }[] = [
+  { id: 'email', label: 'E-posta ekle / onayla hatırlatması', hint: 'Hesabında onaylı e-posta olmayan oyunculara listenin en üstünde gösterilir.', until: 'E-posta eklenip onaylanana kadar kalsın', choices: ['until', 'off'], del: '🔒 Hayır (zorunlu)' },
+  { id: 'clan_unlock', label: 'Klanlar açıldı', hint: '5. seviyeye ulaşan, klanı olmayan oyuncuya bir kez gönderilir.', until: 'Oyuncu bir klana girene kadar kalsın', choices: ['until', 'days', 'forever', 'off'], del: '✓ Evet' },
+  { id: 'gift', label: 'Arkadaştan hediye', hint: 'Bir arkadaş market ürünü hediye edince gelir.', until: '', choices: ['days', 'forever'], del: '✓ Evet' },
+  { id: 'admin', label: 'Panelden gönderilen bildirim', hint: 'Bu sayfadan gönderdiklerin. Gönderirken seçtiğin "geçerlilik" ayrıca geçerlidir.', until: '', choices: ['days', 'forever'], del: 'Gönderirken seçilir' },
+  { id: 'campaign', label: 'Kampanya', hint: 'Aktif kampanyalar zile kendiliğinden düşer.', until: 'Kampanya bitene kadar kalsın', choices: ['until', 'days'], del: '✓ Evet' },
 ];
 const KEEP_LABEL: Record<Keep, string> = { days: 'Okunduktan … gün sonra silinsin', forever: 'Hiç silinmesin', until: '', off: 'Gösterilmesin' };
 
@@ -43,6 +44,7 @@ const empty = () => ({
   body: {} as LocalText,
   route: '',
   expiresDays: 7,
+  dismissible: true,
 });
 
 /** Quick in-app routes for the notification button. */
@@ -74,7 +76,7 @@ const ROUTES = [
 
     <div class="card">
       <h2 style="margin-top: 0">Bildirimler ne zaman silinir?</h2>
-      <p class="note" style="margin-top: 0">Her bildirim türü için ayrı seç. Okunmamış bildirimler hiçbir zaman silinmez; "gün" sayısı oyuncunun zili açtığı andan itibaren sayılır.</p>
+      <p class="note" style="margin-top: 0">Oyuncular zildeki bildirimleri ✕ ile tek tek ya da "Tümünü sil" ile silebilir; yalnızca zorunlu olanlar (🔒) silinemez. Her bildirim türü için ayrı seç. Okunmamış bildirimler hiçbir zaman silinmez; "gün" sayısı oyuncunun zili açtığı andan itibaren sayılır.</p>
       @if (rules(); as r) {
         <table>
           @for (k of kinds; track k.id) {
@@ -92,6 +94,7 @@ const ROUTES = [
                   <input type="number" min="1" max="365" style="width: 80px" [ngModel]="r[k.id].days" (ngModelChange)="setDays(k.id, $event)" /> gün
                 }
               </td>
+              <td style="width: 150px"><small class="muted">Oyuncu silebilir:</small><br />{{ k.del }}</td>
             </tr>
           }
         </table>
@@ -128,6 +131,13 @@ const ROUTES = [
         </label>
         <label class="f">Yol<input [(ngModel)]="d.route" placeholder="/market" /></label>
         <label class="f">Geçerlilik (gün)<input type="number" min="0" max="365" [(ngModel)]="d.expiresDays" /><small>0 = süresiz.</small></label>
+        <label class="f">Oyuncu silebilsin mi?
+          <select [(ngModel)]="d.dismissible">
+            <option [ngValue]="true">Evet, oyuncu silebilir</option>
+            <option [ngValue]="false">Hayır, zorunlu (🔒)</option>
+          </select>
+          <small>Zorunlu bildirim, geçerlilik süresi dolana ya da sen buradan silene kadar oyuncunun zilinde kalır.</small>
+        </label>
       </div>
       <div class="row" style="margin-top: 14px">
         <button class="primary" [disabled]="busy() || !d.title['tr']" (click)="send()">{{ d.audience === 'all' ? 'Herkese gönder' : 'Gönder' }}</button>
@@ -138,7 +148,7 @@ const ROUTES = [
     <h2>Gönderilenler</h2>
     <div class="table-wrap">
       <table>
-        <tr><th>Tarih</th><th>Kime</th><th>Başlık</th><th>Bağlantı</th><th class="num">Okuyan</th><th>Son gün</th><th></th></tr>
+        <tr><th>Tarih</th><th>Kime</th><th>Başlık</th><th>Bağlantı</th><th class="num">Okuyan</th><th>Son gün</th><th>Silinebilir</th><th></th></tr>
         @for (n of list()?.items ?? []; track n.id) {
           <tr>
             <td class="muted" style="white-space: nowrap">{{ dt(n.createdAt) }}</td>
@@ -147,10 +157,11 @@ const ROUTES = [
             <td class="muted">{{ n.route ?? '—' }}</td>
             <td class="num">{{ n.read }}</td>
             <td class="muted">{{ n.expiresAt ? dt(n.expiresAt) : 'süresiz' }}</td>
+            <td>{{ n.dismissible ? '✓ Evet' : '🔒 Zorunlu' }}</td>
             <td><button class="small danger" (click)="remove(n)">Sil</button></td>
           </tr>
         } @empty {
-          <tr><td colspan="7" class="muted">Henüz bildirim gönderilmedi.</td></tr>
+          <tr><td colspan="8" class="muted">Henüz bildirim gönderilmedi.</td></tr>
         }
       </table>
     </div>

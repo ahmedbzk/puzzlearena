@@ -24,8 +24,11 @@ import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { MedalComponent } from '../../shared/medal.component';
 import { MatchRewardsComponent } from '../../shared/match-rewards.component';
+import { IdleWatch, graceAfterWinner } from '../../core/race/idle-watch';
+import { MEMORY_TURN_MS, previewMs } from '../../core/race/intro-time';
+import { MatchAlertsComponent } from '../../shared/match-alerts.component';
 
-type Phase = 'countdown' | 'playing' | 'finished';
+type Phase = 'intro' | 'countdown' | 'playing' | 'finished';
 type SaveState =
   | { kind: 'saving' }
   | { kind: 'saved'; res: SubmitMatchResponse }
@@ -41,7 +44,7 @@ const READY_MS = 1600;
 @Component({
   selector: 'app-memory-play',
   standalone: true,
-  imports: [GameIconComponent, MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, IconsPipe, MedalComponent, MatchRewardsComponent],
+  imports: [MatchAlertsComponent, GameIconComponent, MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, IconsPipe, MedalComponent, MatchRewardsComponent],
   templateUrl: './memory-play.component.html',
   styleUrls: ['../play/play.component.scss', './memory-play.component.scss'],
 })
@@ -59,7 +62,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   daily: DailyRunner | null = null;
   private destroyed = false;
 
-  readonly phase = signal<Phase>('countdown');
+  readonly phase = signal<Phase>('intro');
   readonly countdown = signal('HAZIR');
   readonly deck = signal<MemoryCard[]>([]);
   readonly open = signal<number[]>([]);
@@ -70,6 +73,21 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly toast = signal<string | null>(null);
   readonly result = signal<{ placement: number; timeMs: number; standings: Racer[] } | null>(null);
   readonly save = signal<SaveState>({ kind: 'saving' });
+  /** The match ended without the player finishing (idle too long / every bot done): the reason's text key. */
+  readonly forfeitNote = signal<string | null>(null);
+  /** The 2 s look at the whole board before the countdown (null = cards face down). */
+  readonly peek = signal<number[] | null>(null);
+  /** Board hidden until the opening show, so it never flashes closed → open → closed. */
+  readonly veil = signal(true);
+  /** Idle help: these cards get a yellow frame (a pair the player has already seen, if any). */
+  readonly hintPair = signal<number[]>([]);
+  /** Faces the player has seen (the preview, then every card turned up). */
+  private known: (number | null)[] = [];
+  private idle?: IdleWatch;
+  /** After the first bot finished: how long the player has left (null: nobody finished yet). */
+  readonly graceLeft = signal<number | null>(null);
+  /** The AFK warning's countdown (null: no warning up). */
+  readonly idleLeft = signal<number | null>(null);
   readonly cardW = signal(100);
   /** Grid columns, chosen to fit the screen (see bestGrid). */
   readonly cols = signal(4);
@@ -132,6 +150,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     this.deck.set(hiddenDeck(cards));
     this.faces.set(Array(cards).fill(null));
 
+    let match0: { ticketId: string | null; seed: number } | null = null;
     if (this.daily) {
       // Günün Oyunu: the server times the run and reveals every card.
       this.dealer = (card) => firstValueFrom(this.api.flipDailyCard(card)).then((r) => r.face);
@@ -141,6 +160,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
       if (this.destroyed) return;
       if (match.error) this.showToast(match.error);
       this.ticketId = match.ticketId;
+      match0 = { ticketId: match.ticketId, seed: match.seed };
       const ticketId = match.ticketId;
       if (ticketId) this.dealer = (card, t) => firstValueFrom(this.api.flipCard(ticketId, card, t)).then((r) => r.face);
       else {
@@ -151,10 +171,13 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
       this.bots = botRaceFor('memory', match.seed, this.pairs(), this.pairs() * 2, match.levels);
     }
     this.refreshRacers(null);
+    // The open cards are ready behind the curtain (the board stays hidden until the show).
+    const preview = this.loadPreview(match0);
     // Start counting only once the transition curtain is fully open, or "3" is spent behind it.
     void this.curtain
       .whenRevealed()
       .then(() => (this.destroyed ? undefined : this.firstTime('memory')))
+      .then(() => (this.destroyed ? undefined : this.showPreview(preview)))
       .then(() => {
         if (!this.destroyed) this.runCountdown();
       });
@@ -168,6 +191,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.idle?.destroy();
     clearInterval(this.timer);
     this.timeouts.forEach(clearTimeout);
     this.resizeObserver?.disconnect();
@@ -203,7 +227,53 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   // ------------------------------------------------------------ cards
 
   isUp(i: number): boolean {
-    return this.open().includes(i) || this.matched().has(i);
+    return this.peek() !== null || this.open().includes(i) || this.matched().has(i);
+  }
+
+  /** Face to draw on a card (the preview's, or the one the server revealed). */
+  shownFace(i: number): number | null {
+    return this.peek()?.[i] ?? this.faces()[i];
+  }
+
+  /**
+   * Before the countdown every card is shown face up (easy 2 s, medium 1.5 s, hard 1 s), then
+   * turned down again. This lays the board face up while it is still hidden: bot matches get it
+   * from the server once (before any card is turned); a local practice board knows it already.
+   * Günün Oyunu has no preview (the server keeps its deck).
+   */
+  private async loadPreview(source: { ticketId: string | null; seed: number } | null): Promise<boolean> {
+    if (!source) {
+      this.veil.set(false);
+      return false;
+    }
+    try {
+      const faces = source.ticketId ? (await firstValueFrom(this.api.memoryPreview(source.ticketId))).faces : localFaces(source.seed, this.size().cards);
+      if (this.destroyed) return false;
+      this.known = [...faces];
+      this.peek.set(faces);
+      return true;
+    } catch {
+      this.veil.set(false);
+      return false;
+    }
+  }
+
+  private async showPreview(ready: Promise<boolean>): Promise<void> {
+    const ok = await ready;
+    if (this.destroyed) return;
+    this.sound.music('match');
+    // Two frames with the cards already face up, so they appear open (no flip on the way in).
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    this.veil.set(false);
+    if (!ok) return;
+    this.phase.set('intro');
+    this.sound.swoosh();
+    await new Promise<void>((resolve) => this.timeouts.push(setTimeout(resolve, previewMs('memory', this.size().cards))));
+    if (this.destroyed) return;
+    this.peek.set(null);
+    this.sound.swoosh();
+    // Let the cards finish turning back before "HAZIR".
+    await new Promise<void>((resolve) => this.timeouts.push(setTimeout(resolve, MEMORY_TURN_MS)));
   }
 
   /** Turns a card up: its face comes from the server (which also logs the turn). */
@@ -231,6 +301,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     this.pending.set(null);
     if (this.phase() !== 'playing') return;
     this.faces.update((f) => f.map((v, i) => (i === card.index ? face : v)));
+    this.known[card.index] = face;
     const open = [...this.open(), card.index];
     this.open.set(open);
     this.sound.pickUp();
@@ -302,6 +373,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private runCountdown(): void {
     // The match music starts with the countdown (not behind the tutorial or loading).
     this.sound.music('match');
+    this.phase.set('countdown');
     const steps = ['HAZIR', '5', '4', '3', '2', '1', 'BAŞLA!'];
     steps.forEach((label, i) =>
       this.timeouts.push(
@@ -321,7 +393,57 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     this.startAt = performance.now();
     this.startedAt = new Date();
     this.timer = setInterval(() => this.tick(), 100);
+    // AFK rule: hint after 10 s, out (last place) after 40 s without a touch. Not in Günün Oyunu.
+    if (!this.daily) {
+      this.idle = new IdleWatch({
+        hint: () => this.showHint(),
+        clear: () => this.hintPair.set([]),
+        out: () => this.forfeit('idle.out'),
+      });
+    }
   }
+
+  /** A pair whose two faces the player has seen; otherwise one card not turned yet. */
+  private showHint(): void {
+    const matched = this.matched();
+    const firstAt = new Map<number, number>();
+    for (let i = 0; i < this.known.length; i++) {
+      const f = this.known[i];
+      if (f === null || f === undefined || matched.has(i)) continue;
+      const other = firstAt.get(f);
+      if (other !== undefined) return this.hintPair.set([other, i]);
+      firstAt.set(f, i);
+    }
+    const unseen = this.deck().findIndex((c) => !matched.has(c.index) && (this.known[c.index] ?? null) === null);
+    const any = this.deck().findIndex((c) => !matched.has(c.index));
+    const pick = unseen >= 0 ? unseen : any;
+    this.hintPair.set(pick >= 0 ? [pick] : []);
+  }
+
+  /**
+   * The match ends without the player finishing: idle too long, or every bot is done
+   * (all but one finished, nothing left to race for). Last place, nothing is saved (practice).
+   */
+  private forfeit(note: string, asLast = true): void {
+    if (this.phase() !== 'playing') return;
+    this.graceLeft.set(null);
+    this.idleLeft.set(null);
+    clearInterval(this.timer);
+    this.idle?.destroy();
+    this.hintPair.set([]);
+    const timeMs = this.elapsed();
+    const standings = this.refreshRacers(null);
+    const me = standings.find((r) => r.isPlayer)!;
+    // Idle / everyone else done: last. Time up: unfinished players by progress.
+    const ordered = asLast ? [...standings.filter((r) => !r.isPlayer), me] : standings;
+    const placement = ordered.indexOf(me) + 1;
+    this.racers.set(ordered);
+    this.phase.set('finished');
+    this.forfeitNote.set(note);
+    this.sound.matchOver(placement);
+    this.result.set({ placement, timeMs, standings: ordered });
+  }
+
 
   private tick(): void {
     // Today's attempt was refused by the server: stop the board, the result card explains why.
@@ -334,6 +456,18 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
     this.elapsed.set(now);
     this.bots?.update(now);
     this.refreshRacers(null);
+    this.idle?.check(!this.paused());
+    this.idleLeft.set(this.idle?.outIn() ?? null);
+    // 3 of 4 done (every bot): the last place is decided, the match closes.
+    if (this.bots?.racers.length && this.bots.racers.every((b) => b.finishedAt !== null)) return this.forfeit('play.allFinished');
+    // The first finisher starts the clock for the rest (like online matches).
+    const firsts = (this.bots?.racers ?? []).map((b) => b.finishedAt).filter((t): t is number => t !== null);
+    if (firsts.length && this.phase() === 'playing') {
+      const first = Math.min(...firsts);
+      const left = first + graceAfterWinner(first) - now;
+      this.graceLeft.set(Math.max(0, left));
+      if (left <= 0) return this.forfeit('play.timeUp', false);
+    }
     for (const bot of this.bots?.racers ?? []) {
       if (bot.finishedAt !== null && !this.announced.has(bot.id)) {
         this.announced.add(bot.id);
@@ -346,6 +480,10 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   private finish(): void {
     if (this.phase() === 'finished') return;
     clearInterval(this.timer);
+    this.idle?.destroy();
+    this.graceLeft.set(null);
+    this.idleLeft.set(null);
+    this.hintPair.set([]);
     const timeMs = performance.now() - this.startAt;
     this.elapsed.set(timeMs);
     this.bots?.update(timeMs);
@@ -361,8 +499,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
         const saved = this.savedResult();
         const decided = saved ? serverStandings(saved, standings) : null;
         const place = decided && saved ? saved.placement : placement;
-        if (place === 1 || this.daily) this.sound.win();
-        else this.sound.lose();
+        this.sound.matchOver(this.daily ? 1 : place);
         this.result.set({ placement: place, timeMs, standings: decided ?? standings });
       }, 900),
     );

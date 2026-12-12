@@ -66,6 +66,7 @@ export const routes: Routes = [
       { path: '', loadComponent: () => import('./pages/admin/admin-dashboard.component').then((m) => m.AdminDashboardComponent) },
       { path: 'analiz', loadComponent: () => import('./pages/admin/admin-analytics.component').then((m) => m.AdminAnalyticsComponent) },
       { path: 'sikayetler', loadComponent: () => import('./pages/admin/admin-reports.component').then((m) => m.AdminReportsComponent) },
+      { path: 'destek', loadComponent: () => import('./pages/admin/admin-support.component').then((m) => m.AdminSupportComponent) },
       { path: 'posta', loadComponent: () => import('./pages/admin/admin-mail.component').then((m) => m.AdminMailComponent) },
       { path: 'bildirimler', loadComponent: () => import('./pages/admin/admin-notifications.component').then((m) => m.AdminNotificationsComponent) },
       { path: 'oyuncular', loadComponent: () => import('./pages/admin/admin-users.component').then((m) => m.AdminUsersComponent) },

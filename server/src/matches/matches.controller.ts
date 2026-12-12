@@ -3,7 +3,7 @@ import { LIMIT } from '../common/throttle';
 import { closedReason } from '../live/live-config';
 import { Body, Controller, ForbiddenException, DefaultValuePipe, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, AuthUser, CurrentUser } from '../auth/auth.guard';
-import { FlipCardDto, SaveReplayDto, StartMatchDto, SubmitMatchDto } from './matches.dto';
+import { FlipCardDto, PreviewDto, SaveReplayDto, StartMatchDto, SubmitMatchDto } from './matches.dto';
 import { MatchesService } from './matches.service';
 
 @Controller('matches')
@@ -25,6 +25,13 @@ export class MatchesController {
   @Post('flip')
   flip(@CurrentUser() user: AuthUser, @Body() dto: FlipCardDto) {
     return this.matches.flip(user.id, dto.ticketId, dto.card, dto.t);
+  }
+
+  /** Memory: every face, once, before the first flip (the 2 s look before the countdown). */
+  @Throttle(LIMIT.spend)
+  @Post('preview')
+  preview(@CurrentUser() user: AuthUser, @Body() dto: PreviewDto) {
+    return this.matches.preview(user.id, dto.ticketId);
   }
 
   @Throttle(LIMIT.spend)

@@ -40,6 +40,12 @@ export class AuthService {
   readonly bannedNotice = signal(false);
   /** Set when the session ended because the account was signed in on another device. */
   readonly replacedNotice = signal(false);
+  /**
+   * Signed in on another device while this one was open: a warning card over the current screen
+   * (lobby or match) suggests changing the password. Holds the account name for the reset form
+   * ('' when unknown); null = no card.
+   */
+  readonly replacedPrompt = signal<string | null>(null);
 
   constructor() {
     if (readToken()) this.restore = this.loadProfile();
@@ -47,12 +53,16 @@ export class AuthService {
     this.arena.replaced.subscribe(() => this.kickReplaced());
   }
 
-  /** Signed in on another device: only one device may be signed in, so this one goes to the login page. */
+  /**
+   * Signed in on another device: only one device may be signed in, so this session ends.
+   * The screen stays where it is under a warning card (ReplacedNoticeComponent); its buttons
+   * lead to the login page or straight to the password reset.
+   */
   kickReplaced(): void {
     if (!this.loggedIn() && !readToken()) return;
     this.replacedNotice.set(true);
+    this.replacedPrompt.set(this.user()?.username ?? '');
     this.logout();
-    if (!location.hash.startsWith('#/giris')) location.hash = '#/giris';
   }
 
   /** Suspended while playing: end the session everywhere and show the login page with a notice. */
@@ -147,6 +157,7 @@ export class AuthService {
     this.restoring.set(false);
     this.bannedNotice.set(false);
     this.replacedNotice.set(false);
+    this.replacedPrompt.set(null);
     this.welcome.set(true);
     this.loadAudioSettings();
   }

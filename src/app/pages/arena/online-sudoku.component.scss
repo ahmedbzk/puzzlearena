@@ -117,3 +117,8 @@
   .pad-grid { grid-template-columns: repeat(9, 1fr); }
   .pad-key { height: 48px; b { font-size: 20px; } }
 }
+
+/* Idle help (10 s without a move): where a digit goes, and which key. */
+.sd-cell.hint { position: relative; z-index: 1; box-shadow: inset 0 0 0 3px #facc15, 0 0 14px rgba(250, 204, 21, 0.8); animation: hint-glow 1.2s ease-in-out infinite; }
+.pad-key.hint { box-shadow: 0 0 0 3px #facc15, 0 0 16px rgba(250, 204, 21, 0.7); animation: hint-glow 1.2s ease-in-out infinite; }
+@keyframes hint-glow { 50% { filter: brightness(1.25); } }

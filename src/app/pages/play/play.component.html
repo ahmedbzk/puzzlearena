@@ -3,6 +3,7 @@
   <div #stage class="stage" [class.attn]="phase() === 'countdown' && countdown() === 'HAZIR'"></div>
 
   <app-match-exit [confirm]="phase() === 'countdown' || phase() === 'playing'" (exit)="home()" />
+  <app-match-alerts [graceLeft]="graceLeft()" [idleLeft]="idleLeft()" />
   <app-match-pause [enabled]="phase() === 'playing' && !daily" [paused]="paused()" (toggle)="togglePause()" (exit)="home()" />
   @if (tutorialSteps(); as steps) {
     <app-match-tutorial [steps]="steps" (done)="endTutorial()" />
@@ -129,6 +130,9 @@
     </div>
   }
 
+  @if (phase() === 'intro') {
+    <div class="overlay intro-block"></div>
+  }
   @if (phase() === 'countdown') {
     <div class="overlay countdown">
       <!-- @for over a single value re-creates the element, restarting the animation. -->
@@ -148,6 +152,9 @@
         <h2>{{ res.placement === 1 ? ('play.champion' | t) : ('play.placed' | t: { n: res.placement }) }}</h2>
         <p class="time">{{ 'play.time' | t }} <strong>{{ format(res.timeMs) }}</strong></p>
         <div class="save">
+          @if (forfeitNote(); as fn) {
+            <span class="err">{{ fn | t }}</span>
+          } @else {
           @if (savedResult(); as r) {
             @if (r.practice) {
               <span class="muted"><span class="itx" [innerHTML]="'play.practice' | t  | icons"></span></span>
@@ -165,6 +172,7 @@
             <span class="muted">{{ 'play.saving' | t }}</span>
           } @else {
             <span class="muted"><a (click)="goLogin()">{{ 'play.login' | t }}</a>{{ 'play.loginRest' | t }}</span>
+          }
           }
         </div>
         <ol class="standings">

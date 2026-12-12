@@ -231,10 +231,20 @@
   animation: spin 0.8s linear infinite;
 }
 
+/* Opening show (pieces flying apart / every card shown): nothing can be touched yet, the board stays clear. */
+.intro-block {
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: auto;
+  touch-action: none;
+}
+
 .countdown {
   background: rgba(5, 7, 18, 0.3);
   backdrop-filter: none;
-  pointer-events: none;
+  /* Swallows taps: nothing on the board (cells, keys, pieces) works before "BAŞLA!". Exit and HUD sit above. */
+  pointer-events: auto;
+  touch-action: none;
   .count {
     font-size: 160px;
     font-weight: 900;

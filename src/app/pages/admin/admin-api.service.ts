@@ -137,6 +137,12 @@ export class AdminApi {
   private toastTimer?: ReturnType<typeof setTimeout>;
   /** Open player reports (badge in the menu). */
   readonly reportCount = signal(0);
+  /** Unanswered "Destek" messages (red number in the menu). */
+  readonly supportCount = signal(0);
+
+  refreshSupportCount(): void {
+    this.get<{ open: number }>('support/count').subscribe({ next: (r) => this.supportCount.set(r.open), error: () => undefined });
+  }
 
   refreshReportCount(): void {
     this.get<{ open: number }>('reports/count').subscribe({ next: (r) => this.reportCount.set(r.open), error: () => undefined });

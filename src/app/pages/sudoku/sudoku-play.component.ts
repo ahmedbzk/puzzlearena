@@ -24,6 +24,8 @@ import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { MedalComponent } from '../../shared/medal.component';
 import { MatchRewardsComponent } from '../../shared/match-rewards.component';
+import { IdleWatch, graceAfterWinner } from '../../core/race/idle-watch';
+import { MatchAlertsComponent } from '../../shared/match-alerts.component';
 
 type Phase = 'countdown' | 'playing' | 'finished';
 type SaveState = { kind: 'saving' } | { kind: 'saved'; res: SubmitMatchResponse } | { kind: 'error'; message: string };
@@ -38,7 +40,7 @@ const READY_MS = 1600;
 @Component({
   selector: 'app-sudoku-play',
   standalone: true,
-  imports: [GameIconComponent, MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, IconsPipe, MedalComponent, MatchRewardsComponent],
+  imports: [MatchAlertsComponent, GameIconComponent, MatchTutorialComponent, MatchPauseComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, IconsPipe, MedalComponent, MatchRewardsComponent],
   templateUrl: './sudoku-play.component.html',
   styleUrls: ['../play/play.component.scss', './sudoku-play.component.scss'],
 })
@@ -72,6 +74,19 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   readonly toast = signal<string | null>(null);
   readonly result = signal<{ placement: number; timeMs: number; standings: Racer[] } | null>(null);
   readonly save = signal<SaveState>({ kind: 'saving' });
+  /** The match ended without the player finishing (idle too long / every bot done): the reason's text key. */
+  readonly forfeitNote = signal<string | null>(null);
+  /** Idle help: this empty cell gets a yellow frame, its digit's key too. */
+  readonly hintCell = signal<number | null>(null);
+  readonly hintDigit = computed(() => {
+    const c = this.hintCell();
+    return c === null ? null : this.solution[c];
+  });
+  private idle?: IdleWatch;
+  /** After the first bot finished: how long the player has left (null: nobody finished yet). */
+  readonly graceLeft = signal<number | null>(null);
+  /** The AFK warning's countdown (null: no warning up). */
+  readonly idleLeft = signal<number | null>(null);
   readonly emotes = new EmoteChannel();
 
   readonly cells = Array.from({ length: 81 }, (_, i) => i);
@@ -149,6 +164,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.idle?.destroy();
     clearInterval(this.timer);
     this.timeouts.forEach(clearTimeout);
     this.emotes.dispose();
@@ -189,6 +205,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
       area: sameArea && s !== i,
       same: !!v && v === this.selectedValue() && s !== i,
       bad: w?.cell === i,
+      hint: this.hintCell() === i,
       // thick lines between the 3×3 boxes
       bt: rowOf(i) % 3 === 0,
       bl: colOf(i) % 3 === 0,
@@ -202,6 +219,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   }
 
   select(i: number): void {
+    if (this.phase() !== 'playing') return;
     this.selected.set(i);
   }
 
@@ -328,7 +346,61 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
     this.startAt = performance.now();
     this.startedAt = new Date();
     this.timer = setInterval(() => this.tick(), 100);
+    // AFK rule: hint after 10 s, out (last place) after 40 s without a touch. Not in Günün Oyunu.
+    if (!this.daily) {
+      this.idle = new IdleWatch({
+        hint: () => this.showHint(),
+        clear: () => this.hintCell.set(null),
+        out: () => this.forfeit('idle.out'),
+      });
+    }
   }
+
+  /** Picks an empty cell, preferring one whose digit is already forced (fewest candidates). */
+  private showHint(): void {
+    const values = this.values();
+    let best: number | null = null;
+    let bestCount = 10;
+    for (let i = 0; i < 81; i++) {
+      if (values[i]) continue;
+      const seen = new Set<number>();
+      for (let j = 0; j < 81; j++) {
+        if (values[j] && (rowOf(j) === rowOf(i) || colOf(j) === colOf(i) || boxOf(j) === boxOf(i))) seen.add(values[j]);
+      }
+      const count = 9 - seen.size;
+      if (count < bestCount) {
+        bestCount = count;
+        best = i;
+      }
+    }
+    this.hintCell.set(best);
+  }
+
+  /**
+   * The match ends without the player finishing: idle too long, or every bot is done
+   * (all but one finished, nothing left to race for). Last place, nothing is saved (practice).
+   */
+  private forfeit(note: string, asLast = true): void {
+    if (this.phase() !== 'playing') return;
+    this.graceLeft.set(null);
+    this.idleLeft.set(null);
+    clearInterval(this.timer);
+    this.idle?.destroy();
+    this.hintCell.set(null);
+    this.selected.set(null);
+    const timeMs = this.elapsed();
+    const standings = this.refreshRacers(null);
+    const me = standings.find((r) => r.isPlayer)!;
+    // Idle / everyone else done: last. Time up: unfinished players by progress.
+    const ordered = asLast ? [...standings.filter((r) => !r.isPlayer), me] : standings;
+    const placement = ordered.indexOf(me) + 1;
+    this.racers.set(ordered);
+    this.phase.set('finished');
+    this.forfeitNote.set(note);
+    this.sound.matchOver(placement);
+    this.result.set({ placement, timeMs, standings: ordered });
+  }
+
 
   private now(): number {
     return performance.now() - this.startAt + this.penalty;
@@ -345,6 +417,18 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
     this.elapsed.set(now);
     this.bots?.update(now);
     this.refreshRacers(null);
+    this.idle?.check(!this.paused());
+    this.idleLeft.set(this.idle?.outIn() ?? null);
+    // 3 of 4 done (every bot): the last place is decided, the match closes.
+    if (this.bots?.racers.length && this.bots.racers.every((b) => b.finishedAt !== null)) return this.forfeit('play.allFinished');
+    // The first finisher starts the clock for the rest (like online matches).
+    const firsts = (this.bots?.racers ?? []).map((b) => b.finishedAt).filter((t): t is number => t !== null);
+    if (firsts.length && this.phase() === 'playing') {
+      const first = Math.min(...firsts);
+      const left = first + graceAfterWinner(first) - now;
+      this.graceLeft.set(Math.max(0, left));
+      if (left <= 0) return this.forfeit('play.timeUp', false);
+    }
     for (const bot of this.bots?.racers ?? []) {
       if (bot.finishedAt !== null && !this.announced.has(bot.id)) {
         this.announced.add(bot.id);
@@ -357,6 +441,10 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   private finish(): void {
     if (this.phase() === 'finished') return;
     clearInterval(this.timer);
+    this.idle?.destroy();
+    this.graceLeft.set(null);
+    this.idleLeft.set(null);
+    this.hintCell.set(null);
     const timeMs = this.now();
     this.elapsed.set(timeMs);
     this.bots?.update(timeMs);
@@ -372,8 +460,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
         const saved = this.savedResult();
         const decided = saved ? serverStandings(saved, standings) : null;
         const place = decided && saved ? saved.placement : placement;
-        if (place === 1 || this.daily) this.sound.win();
-        else this.sound.lose();
+        this.sound.matchOver(this.daily ? 1 : place);
         this.result.set({ placement: place, timeMs, standings: decided ?? standings });
       }, 900),
     );

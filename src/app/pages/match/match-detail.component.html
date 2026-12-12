@@ -30,6 +30,9 @@
       <div class="my-place">
         <span class="big"><app-medal [place]="p.placement" other="dot" /></span>
         <strong>{{ 'match.youPlaced' | t: { n: p.placement } }}</strong>
+        @if (canPlayAgain()) {
+          <button class="candy green again" (click)="playAgain()">↻ {{ 'arena.playAgain' | t }}</button>
+        }
       </div>
     }
   </section>

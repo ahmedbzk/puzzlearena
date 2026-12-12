@@ -38,6 +38,12 @@ export const MATCH: Bundle = {
     'match.timePerMove': 'Hamle başına süre',
     'match.seconds': '{n} sn',
     'match.loading': 'Maç yükleniyor…',
+    // AFK rule / all rivals done
+    'match.timeLeft': 'Kalan süre',
+    'idle.banner': 'Hamle yapmazsan {n} saniye içinde oyundan çıkarılıp sonuncu olacaksın! Devam etmek için ekrana dokun.',
+    'play.timeUp': 'Süre doldu, maç sona erdi.',
+    'idle.out': 'Uzun süre hamle yapmadığın için maç senin için sona erdi.',
+    'play.allFinished': 'Rakiplerinin hepsi bitirdi, maç sona erdi.',
   },
   en: {
     'match.number': 'Match #{id}',
@@ -75,5 +81,11 @@ export const MATCH: Bundle = {
     'match.timePerMove': 'Time per move',
     'match.seconds': '{n} s',
     'match.loading': 'Loading match…',
+    // AFK rule / all rivals done
+    'match.timeLeft': 'Time left',
+    'idle.banner': 'Make a move or in {n} seconds you will be removed and placed last! Tap the screen to keep playing.',
+    'play.timeUp': 'Time is up, the match is over.',
+    'idle.out': 'The match ended for you because you made no move for too long.',
+    'play.allFinished': 'All your rivals finished, the match is over.',
   },
 };

@@ -156,6 +156,8 @@
 .learn { background: linear-gradient(180deg, #4cc3ff, #1e90ff 55%, #1667e8); --lip: #0f47a8; }
 .profile { background: linear-gradient(180deg, #f07cff, #d946ef 55%, #b62ad9); --lip: #861aa3; }
 .settings { background: linear-gradient(180deg, #8392a8, #5b6b82 55%, #46536a); --lip: #2b3445; }
+.support { background: linear-gradient(180deg, #5eead4, #14b8a6 55%, #0d9488); --lip: #0b6b63; }
+.tile .t-icon.emoji { font-size: clamp(26px, calc(var(--vh) * 4), 36px); }
 
 // ============================================================ center stage
 .stage {
@@ -533,6 +535,18 @@
   .bottom .play-col { flex-direction: row; align-items: stretch; gap: 12px; }
   .bottom .play-col .daily-game { align-self: stretch; max-width: 280px; }
   .bottom .play-col .play { width: auto; min-width: clamp(190px, calc(var(--vw) * 17), 280px); }
+  /* Five side buttons (Destek included): icon beside the label, so they fit above the reward row. */
+  .left { gap: 10px; }
+  .tile {
+    width: 168px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 6px 12px 7px;
+    .t-icon { font-size: 28px; }
+    .t-icon.emoji { font-size: 24px; }
+    .t-label { font-size: 15px; }
+  }
 }
 
 /* Saturday tournament card: pulses while the tournament is live. */

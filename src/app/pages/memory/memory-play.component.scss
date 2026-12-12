@@ -10,6 +10,9 @@
 }
 /* Günün Oyunu: only the clock on the right. */
 .board.solo { right: 290px; }
+/* Hidden until the opening show; no flip animation while hidden. */
+.board.veil { visibility: hidden; }
+.board.veil .card .inner { transition: none; }
 .grid { display: grid; gap: 10px; }
 
 .card {
@@ -80,3 +83,7 @@
   25% { rotate: -5deg; translate: 0 -3px; }
   75% { rotate: 5deg; translate: 0 -3px; }
 }
+
+/* Idle help (10 s without a move): a pair already seen, or a card worth turning. */
+.card.hint { border-radius: 12px; box-shadow: 0 0 0 3px #facc15, 0 0 18px rgba(250, 204, 21, 0.85); animation: hint-glow 1.2s ease-in-out infinite; }
+@keyframes hint-glow { 50% { box-shadow: 0 0 0 4px #fde047, 0 0 26px rgba(250, 204, 21, 1); } }

@@ -28,7 +28,8 @@ export type HapticKind = keyof typeof PATTERNS;
 export class HapticsService {
   /** The device can vibrate at all (otherwise the setting is hidden). */
   readonly supported = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-  readonly enabled = signal(readEnabled());
+  /** Vibration was removed from the settings (2026-12-12): it stays off on every device. */
+  readonly enabled = signal(false);
   private lastAt = 0;
 
   toggle(): void {
@@ -59,10 +60,3 @@ export class HapticsService {
   }
 }
 
-function readEnabled(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_KEY) !== '0';
-  } catch {
-    return true;
-  }
-}

@@ -2,11 +2,11 @@ import { Component, EventEmitter, OnDestroy, OnInit, Output, inject, signal } fr
 import { ApiService } from '../../core/api/api.service';
 import { I18nService, Lang, TranslatePipe, availableLanguages } from '../../core/i18n/i18n.service';
 import { AudioPrefs, SoundService } from '../../core/services/sound.service';
-import { HapticsService } from '../../core/services/haptics.service';
 import { LangFlagComponent } from '../lang-flag.component';
 import { MODAL_STYLES } from './modal.styles';
 import { enterFullscreen, exitFullscreen, fullscreenSupported, isFullscreen, runningStandalone } from '../../core/viewport';
 import { GameIconComponent } from '../game-icon.component';
+import { SupportModalComponent } from './support-modal.component';
 
 type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; label: string; hint: string; icon: string; preview: 'sfx' | 'ui' | 'music' };
 
@@ -14,7 +14,7 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
 @Component({
   selector: 'app-settings-modal',
   standalone: true,
-  imports: [GameIconComponent, TranslatePipe, LangFlagComponent],
+  imports: [GameIconComponent, TranslatePipe, LangFlagComponent, SupportModalComponent],
   template: `
     <div class="backdrop" (click)="closed.emit()">
       <div class="panel-box" style="--w: 520px" (click)="$event.stopPropagation()">
@@ -76,15 +76,18 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
             <small>{{ 'settings.fullscreenIos' | t }}</small>
           </div>
         }
-        @if (haptics.supported) {
-          <div class="row">
-            <span class="r-label"><span class="r-icon"><app-icon name="snd-game" /></span> {{ 'settings.haptics' | t }}</span>
-            <button class="toggle" [class.on]="haptics.enabled()" (click)="haptics.toggle()"><span></span></button>
-          </div>
-        }
+
+        <h3>💬 {{ 'settings.support' | t }}</h3>
+        <button class="row support-row" (click)="supportOpen.set(true)">
+          <span class="r-label"><span class="r-icon">💬</span> {{ 'settings.supportHint' | t }}</span>
+          <span class="go">{{ 'support.title' | t }} ›</span>
+        </button>
 
       </div>
     </div>
+    @if (supportOpen()) {
+      <app-support-modal (closed)="supportOpen.set(false)" />
+    }
   `,
   styles: [
     MODAL_STYLES,
@@ -156,6 +159,7 @@ type Slider = { key: 'masterVolume' | 'sfxVolume' | 'uiVolume' | 'musicVolume'; 
         background: rgba(255, 255, 255, 0.06);
         font-weight: 700;
       }
+      .support-row { width: 100%; border: none; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; &:hover { background: rgba(255, 255, 255, 0.1); } }
       .go { flex-shrink: 0; color: #fde68a; font-size: 13px; font-weight: 900; }
       .toggle {
         position: relative;
@@ -185,7 +189,6 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
 
   private api = inject(ApiService);
   readonly sound = inject(SoundService);
-  readonly haptics = inject(HapticsService);
   readonly i18n = inject(I18nService);
   /** Built-in languages plus those added in the admin panel. */
   readonly languages = availableLanguages;
@@ -199,6 +202,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   readonly fsSupported = fullscreenSupported();
   readonly standalone = runningStandalone();
   readonly fullscreen = signal(isFullscreen());
+  readonly supportOpen = signal(false);
   private saveTimer?: ReturnType<typeof setTimeout>;
 
   private onFs = () => this.fullscreen.set(isFullscreen());

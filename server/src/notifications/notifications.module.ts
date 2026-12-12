@@ -111,7 +111,7 @@ export class NotificationsService {
         // A switched-off campaign takes its notification away too.
         NOT: { campaign: { active: false } },
       },
-      include: { reads: { where: { userId }, select: { readAt: true } } },
+      include: { reads: { where: { userId }, select: { readAt: true, hidden: true } } },
       orderBy: { createdAt: 'desc' },
       take: LIST_MAX,
     });
@@ -120,6 +120,8 @@ export class NotificationsService {
     const nowMs = now.getTime();
     const drop: number[] = [];
     const kept = rows.filter((n) => {
+      // Deleted by the player (notifications sent to everyone keep a hidden mark).
+      if (n.reads[0]?.hidden) return false;
       const rule = ruleFor(n.kind);
       let gone = false;
       if (rule.keep === 'off') gone = true;
@@ -141,6 +143,7 @@ export class NotificationsService {
       route: n.route,
       createdAt: n.createdAt.getTime(),
       read: n.reads.length > 0,
+      dismissible: n.dismissible,
     }));
     return { items, unread: items.filter((i) => !i.read).length, emailReminder: ruleFor('email').keep !== 'off' };
   }
@@ -151,6 +154,43 @@ export class NotificationsService {
     const ids = items.filter((i) => !i.read).map((i) => i.id);
     if (ids.length) await this.prisma.notificationRead.createMany({ data: ids.map((notificationId) => ({ notificationId, userId })), skipDuplicates: true });
     return this.list(userId);
+  }
+
+  /** The player deletes one notification from the bell (not the ones the team marked as compulsory). */
+  async dismiss(userId: number, id: number) {
+    const n = await this.prisma.notification.findUnique({ where: { id }, select: { id: true, userId: true, kind: true, dismissible: true } });
+    if (!n || (n.userId !== null && n.userId !== userId)) throw new NotFoundException('Bildirim bulunamadı.');
+    if (!n.dismissible) throw new BadRequestException('Bu bildirim silinemez.');
+    await this.hide(userId, [n]);
+    return this.list(userId);
+  }
+
+  /** "Tümünü sil": every deletable notification in the list goes. */
+  async dismissAll(userId: number) {
+    const { items } = await this.list(userId);
+    const ids = items.filter((i) => i.dismissible).map((i) => i.id);
+    if (ids.length) {
+      const rows = await this.prisma.notification.findMany({ where: { id: { in: ids } }, select: { id: true, userId: true, kind: true } });
+      await this.hide(userId, rows);
+    }
+    return this.list(userId);
+  }
+
+  /**
+   * The player's own notifications are deleted for good; one sent to everyone, a campaign or
+   * "Klanlar açıldı" (whose row marks it as sent) only gets a hidden mark for this player.
+   */
+  private async hide(userId: number, rows: { id: number; userId: number | null; kind: string }[]) {
+    const own = rows.filter((n) => n.userId === userId && n.kind !== CLAN_UNLOCK_NOTE.kind).map((n) => n.id);
+    const marks = rows.filter((n) => !own.includes(n.id)).map((n) => n.id);
+    if (own.length) await this.prisma.notification.deleteMany({ where: { id: { in: own }, userId } });
+    for (const notificationId of marks) {
+      await this.prisma.notificationRead.upsert({
+        where: { notificationId_userId: { notificationId, userId } },
+        create: { notificationId, userId, hidden: true },
+        update: { hidden: true },
+      });
+    }
   }
 
   // ------------------------------------------------------------ admin
@@ -180,6 +220,7 @@ export class NotificationsService {
         createdAt: n.createdAt,
         expiresAt: n.expiresAt,
         read: n._count.reads,
+        dismissible: n.dismissible,
       })),
     };
   }
@@ -197,6 +238,8 @@ export class NotificationsService {
       route: route(b.route),
       sentBy: admin.username,
       expiresAt: days ? new Date(Date.now() + days * DAY_MS) : null,
+      // Compulsory ones stay in the bell until they expire or the team deletes them.
+      dismissible: b.dismissible !== false,
     };
     let sent: number;
     if (b.audience === 'all') {
@@ -213,7 +256,7 @@ export class NotificationsService {
       await this.prisma.notification.createMany({ data: users.map((u) => ({ ...base, userId: u.id })) });
       sent = users.length;
     }
-    await this.log(admin, 'notification.send', b.audience === 'all' ? 'herkes' : `${sent} oyuncu`, { title: title.tr, route: base.route, days });
+    await this.log(admin, 'notification.send', b.audience === 'all' ? 'herkes' : `${sent} oyuncu`, { title: title.tr, route: base.route, days, dismissible: base.dismissible });
     return { sent };
   }
 
@@ -246,6 +289,16 @@ export class NotificationsController {
   @Get()
   list(@CurrentUser() user: AuthUser) {
     return this.svc.list(user.id);
+  }
+
+  @Delete()
+  dismissAll(@CurrentUser() user: AuthUser) {
+    return this.svc.dismissAll(user.id);
+  }
+
+  @Delete(':id')
+  dismiss(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.svc.dismiss(user.id, id);
   }
 
   @Post('read-all')

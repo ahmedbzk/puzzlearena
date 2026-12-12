@@ -94,8 +94,22 @@ export class SoundService {
     this.tone('sfx', final ? 1040 : 520, final ? 0.35 : 0.15, 'square', 0.06);
   }
 
-  /** Victory fanfare: "ta-ta-ta-taaa", a big major chord, then a sparkle on top. */
-  win(): void {
+  /**
+   * Match over: the match loop stops, a short jingle for the placement plays
+   * (1st fanfare, 2nd silver, 3rd bronze, otherwise a gentle "next time"),
+   * then the menu music comes back unless something else picked a track meanwhile.
+   */
+  matchOver(place: number | null): void {
+    this.setTrack(null);
+    const seconds = place === 1 ? this.win() : place === 2 ? this.silver() : place === 3 ? this.bronze() : this.lose();
+    const token = this.musicToken;
+    setTimeout(() => {
+      if (token === this.musicToken) this.setTrack('menu');
+    }, (seconds + 0.6) * 1000);
+  }
+
+  /** Victory fanfare: "ta-ta-ta-taaa", a big major chord, then a sparkle on top. Returns its length (s). */
+  win(): number {
     this.haptics.play('win');
     // Brass-like pickup: three quick G's into a held C (square + triangle layered).
     const fanfare: [number, number, number][] = [
@@ -114,11 +128,37 @@ export class SoundService {
     // Sparkles rising over the chord.
     [1568, 2093, 1760, 2637, 2349, 3136].forEach((f, i) => this.tone('sfx', f, 0.22, 'sine', 0.035, 1.0 + i * 0.11));
     this.click('sfx', 0.25);
+    return 2.3;
   }
 
-  lose(): void {
+  /** 2nd place: a bright rising arpeggio into a held G major chord with a shimmer. */
+  silver(): number {
+    this.haptics.play('win');
+    [392, 494, 587, 784].forEach((f, i) => {
+      this.tone('sfx', f, 0.2, 'triangle', 0.07, i * 0.11);
+      this.tone('sfx', f * 2, 0.16, 'sine', 0.025, i * 0.11);
+    });
+    for (const f of [196, 392, 494, 587, 784]) this.tone('sfx', f, 1.1, 'triangle', f < 250 ? 0.07 : 0.045, 0.5);
+    [1175, 1568, 1976].forEach((f, i) => this.tone('sfx', f, 0.2, 'sine', 0.03, 0.6 + i * 0.12));
+    return 1.6;
+  }
+
+  /** 3rd place: a short, warm "ta-daa" on an F major chord. */
+  bronze(): number {
+    this.haptics.play('win');
+    this.tone('sfx', 349, 0.14, 'triangle', 0.075, 0);
+    this.tone('sfx', 440, 0.14, 'triangle', 0.075, 0.14);
+    for (const f of [175, 349, 440, 523]) this.tone('sfx', f, 0.95, 'triangle', f < 200 ? 0.07 : 0.05, 0.3);
+    this.tone('sfx', 1047, 0.25, 'sine', 0.025, 0.45);
+    return 1.3;
+  }
+
+  /** Not on the podium (or knocked out): three falling notes settling on a soft minor chord. */
+  lose(): number {
     this.haptics.play('error');
     [440, 392, 330].forEach((f, i) => this.tone('sfx', f, 0.3, 'triangle', 0.08, i * 0.12));
+    for (const f of [220, 262, 330]) this.tone('sfx', f, 0.8, 'sine', 0.04, 0.42);
+    return 1.2;
   }
 
   // ------------------------------------------------------------ interface sounds (ui)
@@ -163,9 +203,28 @@ export class SoundService {
   private step = 0;
   private nextStepAt = 0;
   private unlocked = false;
+  /** Bumped on every track choice, so a late "back to the menu music" after a jingle never overrides a newer one. */
+  private musicToken = 0;
+  /**
+   * Set by the router (AppComponent) before a screen changes: outside match screens the match
+   * loop is refused, so a countdown or a late timer of a match just left cannot start it again.
+   */
+  private matchMusicAllowed = true;
 
   /** Chooses the background music (null = silence). Starts once the browser allows audio. */
   music(track: MusicTrack | null): void {
+    if (track === 'match' && !this.matchMusicAllowed) track = 'menu';
+    this.setTrack(track);
+  }
+
+  /** Called on navigation: is the screen being opened a match screen? */
+  allowMatchMusic(allowed: boolean): void {
+    this.matchMusicAllowed = allowed;
+    if (!allowed && this.wantedTrack === 'match') this.setTrack('menu');
+  }
+
+  private setTrack(track: MusicTrack | null): void {
+    this.musicToken++;
     this.wantedTrack = track;
     if (this.unlocked) this.startTrack(track);
   }

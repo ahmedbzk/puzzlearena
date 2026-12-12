@@ -13,6 +13,7 @@ import {
   BotLevel,
   RUSH_DURATION_MS,
   Variant,
+  MATCH_MAX_MS,
   graceAfterWinner,
   royaleCut,
   speedSlackMs,
@@ -20,6 +21,7 @@ import {
 import type { PartyKind } from './arena.config';
 import { BOT_PROFILES, BOT_SKILLS, BotSim, Rng, randomSeed, subSeed } from './shared';
 import { GameRules, MemorySteps, StepTracker, rulesOf } from './games';
+import { deckFaces } from '../daily-challenge/board-gen';
 
 export type Phase = 'lobby' | 'countdown' | 'playing' | 'between' | 'ended';
 
@@ -140,8 +142,6 @@ const CHAT_KEEP = 30;
 export const CHAT_MAX = 200;
 
 export interface RoomChatLine { id: number; pid: string; name: string; avatar: string; text: string; at: number }
-/** Modes where a player may only watch rivals once they are done with their own board. */
-const NO_PEEKING: ReadonlySet<ArenaKind> = new Set<ArenaKind>(['ranked', 'duel', 'royale']);
 /** Moves kept per puzzle for spectators (same cap as a replay). */
 const MAX_ACTION_LOG = 20_000;
 const ACTION_KINDS: Record<string, number> = { d: 3, r: 2, e: 0, s: 2 };
@@ -179,6 +179,8 @@ export class Room {
   startedAt = new Date();
   /** Epoch ms when the current round is force-closed (after the first finisher, or rush time-out). */
   deadline: number | null = null;
+  /** Set when the first player finishes: the others' time runs out then (shown on their screens). */
+  graceEndsAt: number | null = null;
   private timer?: ReturnType<typeof setInterval>;
   private pending: ReturnType<typeof setTimeout>[] = [];
   private botCounter = 0;
@@ -378,7 +380,10 @@ export class Room {
     const size = this.kind === 'royale' ? this.royaleSizes[Math.min(round, this.royaleSizes.length - 1)] : this.kind === 'rush' ? this.rules.rushSizes[0] : this.settings.mode;
     this.spec = this.makeSpec(round, size);
     this.roundStartsAt = Date.now() + COUNTDOWN_MS;
-    this.deadline = this.kind === 'rush' ? this.roundStartsAt + RUSH_DURATION_MS : null;
+    // No clock after the first finisher any more: a round ends when all but one have finished
+    // (idle players are dropped by the client's AFK rule). The cap only stops a stuck room.
+    this.deadline = this.roundStartsAt + (this.kind === 'rush' ? RUSH_DURATION_MS : MATCH_MAX_MS);
+    this.graceEndsAt = null;
     this.phase = 'countdown';
     // Back in play (royale's next round): no more watching the rivals' boards.
     if (this.noPeeking()) for (const p of this.alive()) for (const sid of p.sockets) this.unwatch(sid);
@@ -426,7 +431,8 @@ export class Room {
    * sudoku/memory never at all (everyone has the same board, so it would show the answers).
    */
   private noPeeking(): boolean {
-    return NO_PEEKING.has(this.kind) || this.game !== 'jigsaw';
+    // Every mode (2026-12-12): watching a rival mid-race is copying; boards open once you are done.
+    return true;
   }
 
   private roundPayload(spec: RoundSpec, startsAt: number) {
@@ -434,7 +440,10 @@ export class Room {
       ...this.publicSpec(spec),
       startsAt,
       serverNow: Date.now(),
-      endsAt: this.deadline,
+      endsAt: this.kind === 'rush' ? this.deadline : null,
+      graceEndsAt: this.graceEndsAt,
+      // Memory: every card is shown for 2 s before the countdown (only when there is a countdown).
+      preview: this.game === 'memory' && startsAt - Date.now() > 3_000 ? deckFaces(spec.seed, spec.mode) : undefined,
       kind: this.kind,
       game: this.game,
       rounds: this.kind === 'royale' ? this.royaleSizes.length : 1,
@@ -652,9 +661,12 @@ export class Room {
     p.finishedAt = Math.round(elapsed);
     p.finishStamp = Date.now();
     p.totalMs += p.finishedAt;
-    this.host.broadcast(this, 'match:finished', { id: p.id, finishedAt: p.finishedAt, round: this.spec?.round ?? 0 });
-    // The first finisher starts the clock for everyone else.
-    if (this.deadline === null) this.deadline = Date.now() + graceAfterWinner(p.finishedAt);
+    // The first finisher starts the clock for everyone else (everyone sees how long is left).
+    if (this.graceEndsAt === null) {
+      this.graceEndsAt = Date.now() + graceAfterWinner(p.finishedAt);
+      this.deadline = Math.min(this.deadline ?? Infinity, this.graceEndsAt);
+    }
+    this.host.broadcast(this, 'match:finished', { id: p.id, finishedAt: p.finishedAt, round: this.spec?.round ?? 0, endsAt: this.graceEndsAt });
     this.checkRoundOver();
   }
 
@@ -687,6 +699,10 @@ export class Room {
       if (finished.length >= survivors) return this.closeRound(false);
     } else if (humansIn.every((p) => p.finishedAt !== null)) {
       return this.closeRound(false);
+    } else {
+      // All but one have finished (e.g. 3 of 4): the last place is decided, close the match.
+      const racing = alive.filter((p) => !p.left);
+      if (racing.length >= 2 && racing.filter((p) => p.finishedAt === null).length <= 1) return this.closeRound(false);
     }
   }
 

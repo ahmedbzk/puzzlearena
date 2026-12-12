@@ -46,6 +46,7 @@
             <button (click)="go('/market')"><app-icon name="basket" /> {{ 'lobby.market' | t }}</button>
             <button (click)="go('/oyunlar', { hedef: 'egitim' })"><app-icon name="learn" /> {{ 'lobby.learn' | t }}</button>
             <button (click)="open('settings')"><app-icon name="gear" /> {{ 'lobby.settings' | t }}</button>
+            <button (click)="open('support')"><span class="m-ico">💬</span> {{ 'lobby.support' | t }}</button>
             @if (u.role === 'admin') {
               <button (click)="go('/admin')"><app-icon name="key" /> {{ 'lobby.admin' | t }}</button>
             }
@@ -74,6 +75,10 @@
     <button class="tile settings" (click)="open('settings')">
       <span class="t-icon"><app-icon name="gear" /></span>
       <span class="t-label">{{ 'lobby.settings' | t }}</span>
+    </button>
+    <button class="tile support" (click)="open('support')">
+      <span class="t-icon emoji">💬</span>
+      <span class="t-label">{{ 'lobby.support' | t }}</span>
     </button>
   </nav>
 
@@ -252,6 +257,9 @@
   }
   @case ('settings') {
     <app-settings-modal (closed)="modal.set(null)" />
+  }
+  @case ('support') {
+    <app-support-modal (closed)="modal.set(null)" />
   }
   @case ('clanLocked') {
     <app-clan-locked-modal (closed)="modal.set(null)" />

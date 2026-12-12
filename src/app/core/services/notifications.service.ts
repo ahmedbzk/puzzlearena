@@ -14,6 +14,8 @@ export interface AppNotification {
   route: string | null;
   createdAt: number;
   read: boolean;
+  /** The player may delete it (the team can send compulsory ones). */
+  dismissible: boolean;
 }
 
 interface NotificationList {
@@ -84,10 +86,29 @@ export class NotificationsService {
     });
   }
 
+  /** Deletes one notification from the bell (removed at once, the server confirms). */
+  dismiss(id: number): void {
+    this.items.update((list) => list.filter((n) => n.id !== id));
+    this.http.delete<NotificationList>(`${API_URL}/notifications/${id}`).subscribe({ next: (r) => this.applyKeepMarks(r), error: () => this.refresh() });
+  }
+
+  /** Deletes every notification the player may delete. */
+  dismissAll(): void {
+    this.items.update((list) => list.filter((n) => !n.dismissible));
+    this.http.delete<NotificationList>(`${API_URL}/notifications`).subscribe({ next: (r) => this.applyKeepMarks(r), error: () => this.refresh() });
+  }
+
   close(): void {
     this.open.set(false);
     // Next time the list opens without the "new" marks.
     this.items.update((list) => list.map((n) => ({ ...n, read: true })));
+  }
+
+  /** After a delete while the bell is open: the list keeps its "new" marks until it closes. */
+  private applyKeepMarks(r: NotificationList): void {
+    const seen = new Map(this.items().map((n) => [n.id, n.read]));
+    this.items.set(r.items.map((n) => ({ ...n, read: seen.get(n.id) ?? n.read })));
+    this.unread.set(r.unread);
   }
 
   private apply(r: NotificationList): void {

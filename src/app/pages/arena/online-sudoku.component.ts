@@ -16,7 +16,7 @@ import { boxOf, colOf, createSudoku, peers, rowOf } from '../../games/sudoku/sud
     <div class="sd-area">
       <div class="sd-board">
         @for (i of cells; track i) {
-          <button class="sd-cell" [class]="cellClass(i)" (click)="selected.set(i)">
+          <button class="sd-cell" [class]="cellClass(i)" (click)="active() && selected.set(i)">
             @if (values()[i]; as v) {
               <span class="sd-val">{{ v }}</span>
             } @else if (wrong()?.cell === i) {
@@ -35,7 +35,7 @@ import { boxOf, colOf, createSudoku, peers, rowOf } from '../../games/sudoku/sud
       <div class="sd-pad">
         <div class="pad-grid">
           @for (d of digits; track d) {
-            <button class="pad-key" [disabled]="!remaining()[d] || !active()" (click)="input(d)">
+            <button class="pad-key" [class.hint]="hintDigit() === d" [disabled]="!remaining()[d] || !active()" (click)="input(d)">
               <b>{{ d }}</b>
               <small>{{ remaining()[d] }}</small>
             </button>
@@ -57,11 +57,18 @@ export class OnlineSudokuComponent implements OnChanges {
   /** Moves already made (a reload rebuilds the board from them). */
   readonly restore = input<[number, number][]>([]);
   readonly active = input(false);
+  /** Idle help: a new number shows a hint (yellow frame on a cell and its digit), 0 hides it. */
+  readonly hint = input(0);
   readonly link = output<[number, number]>();
   readonly progress = output<number>();
   readonly total = output<number>();
   readonly solved = output<void>();
   readonly mistake = output<number>();
+  readonly hintCell = signal<number | null>(null);
+  readonly hintDigit = computed(() => {
+    const c = this.hintCell();
+    return c === null ? null : this.solution[c];
+  });
 
   private sound = inject(SoundService);
   readonly cells = Array.from({ length: 81 }, (_, i) => i);
@@ -88,6 +95,7 @@ export class OnlineSudokuComponent implements OnChanges {
   });
 
   ngOnChanges(ch: SimpleChanges): void {
+    if (ch['hint']) this.hintCell.set(this.hint() > 0 ? this.pickHint() : null);
     // Only a new board (or its saved moves) rebuilds it; turning it on/off does not.
     if (!ch['seed'] && !ch['mode'] && !ch['restore']) return;
     const { puzzle, solution } = createSudoku(this.seed(), this.mode());
@@ -124,11 +132,31 @@ export class OnlineSudokuComponent implements OnChanges {
       area: sameArea && s !== i,
       same: !!v && v === this.selectedValue() && s !== i,
       bad: this.wrong()?.cell === i,
+      hint: this.hintCell() === i,
       bt: rowOf(i) % 3 === 0,
       bl: colOf(i) % 3 === 0,
       bb: rowOf(i) === 8,
       br: colOf(i) === 8,
     };
+  }
+
+  /** An empty cell, preferring one whose digit is already forced (fewest candidates). */
+  private pickHint(): number | null {
+    const values = this.values();
+    let best: number | null = null;
+    let bestCount = 10;
+    for (let i = 0; i < 81; i++) {
+      if (values[i]) continue;
+      const seen = new Set<number>();
+      for (let j = 0; j < 81; j++) {
+        if (values[j] && (rowOf(j) === rowOf(i) || colOf(j) === colOf(i) || boxOf(j) === boxOf(i))) seen.add(values[j]);
+      }
+      if (9 - seen.size < bestCount) {
+        bestCount = 9 - seen.size;
+        best = i;
+      }
+    }
+    return best;
   }
 
   hasNote(i: number, d: number): boolean {

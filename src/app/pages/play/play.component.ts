@@ -33,8 +33,11 @@ import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { MedalComponent } from '../../shared/medal.component';
 import { MatchRewardsComponent } from '../../shared/match-rewards.component';
+import { IdleWatch, graceAfterWinner } from '../../core/race/idle-watch';
+import { JIGSAW_FLY_MS, previewMs } from '../../core/race/intro-time';
+import { MatchAlertsComponent } from '../../shared/match-alerts.component';
 
-type Phase = 'loading' | 'countdown' | 'playing' | 'finished';
+type Phase = 'loading' | 'intro' | 'countdown' | 'playing' | 'finished';
 
 interface MatchResult {
   placement: number;
@@ -55,7 +58,7 @@ const READY_MS = 1600;
 @Component({
   selector: 'app-play',
   standalone: true,
-  imports: [MatchTutorialComponent, MatchPauseComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, GameIconComponent, IconsPipe, MedalComponent, MatchRewardsComponent],
+  imports: [MatchAlertsComponent, MatchTutorialComponent, MatchPauseComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, TranslatePipe, DailyResultComponent, GameIconComponent, IconsPipe, MedalComponent, MatchRewardsComponent],
   templateUrl: './play.component.html',
   styleUrl: './play.component.scss',
 })
@@ -113,6 +116,13 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   readonly toast = signal<string | null>(null);
   readonly result = signal<MatchResult | null>(null);
   readonly save = signal<SaveState>({ kind: 'guest' });
+  /** The match ended without the player finishing (idle too long / every bot done): the reason's text key. */
+  readonly forfeitNote = signal<string | null>(null);
+  private idle?: IdleWatch;
+  /** After the first bot finished: how long the player has left (null: nobody finished yet). */
+  readonly graceLeft = signal<number | null>(null);
+  /** The AFK warning's countdown (null: no warning up). */
+  readonly idleLeft = signal<number | null>(null);
   readonly savedResult = computed(() => {
     const s = this.save();
     return s.kind === 'saved' ? s.res : null;
@@ -243,6 +253,8 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
       const wide = viewW() > 900;
       this.engine.setSafeArea({ top: 100, right: wide ? 270 : 12, bottom: 70, left: 12 });
       await this.engine.init(this.stageRef.nativeElement);
+      // The opening show starts from the solved picture (see intro()): never show the scattered table first.
+      this.engine.showAssembled();
       this.engine.setViewLocked(this.viewLocked());
     });
 
@@ -257,11 +269,15 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     if (this.destroyed) return;
     await this.zone.run(() => this.firstTime('jigsaw'));
     if (this.destroyed) return;
+    // The picture appears solved, then the pieces fly to the table; the countdown follows.
+    await this.zone.run(() => this.intro());
+    if (this.destroyed) return;
     this.zone.run(() => this.runCountdown());
   }
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.idle?.destroy();
     clearInterval(this.timer);
     this.timeouts.forEach(clearTimeout);
     this.engine?.destroy();
@@ -274,6 +290,8 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   /** Opens a bot's board: acted out from its progress, like in online matches. */
   async watch(r: Racer): Promise<void> {
     if (r.isPlayer) return this.stopWatching();
+    // No copying: rivals' boards open once your own puzzle is done.
+    if (this.phase() !== 'finished') return this.showToast(translate('srv.watchAfterFinish'));
     if (!this.specPuzzle) return;
     if (this.watchId() === r.id) return this.stopWatching();
     this.spectator?.destroy();
@@ -431,8 +449,17 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
 
   // ------------------------------------------------------------ match flow
 
+  private async intro(): Promise<void> {
+    this.phase.set('intro');
+    this.sound.music('match');
+    // Solved picture (easy 2 s, medium 1.5 s, hard 1 s), then the pieces fly to the table on the right.
+    const hold = previewMs('jigsaw', this.totalSteps() + 1);
+    this.timeouts.push(setTimeout(() => this.sound.swoosh(), hold));
+    await this.engine?.playIntro((hold + JIGSAW_FLY_MS) / 1000, hold / 1000);
+  }
+
   private runCountdown(): void {
-    // The match music starts with the countdown (not behind the tutorial or loading).
+    // The match music starts with the opening show (not behind the tutorial or loading).
     this.sound.music('match');
     this.phase.set('countdown');
     const steps = ['HAZIR', '5', '4', '3', '2', '1', 'BAŞLA!'];
@@ -462,6 +489,42 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     if (this.showPreview()) this.playStats.previewUsed = true;
     if (this.ghost()) this.playStats.ghostUsed = true;
     this.timer = setInterval(() => this.tick(), 100);
+    // AFK rule: hint after 10 s, out (last place) after 40 s without a touch. Not in Günün Oyunu (solo, own clock).
+    if (!this.daily) {
+      this.idle = new IdleWatch({
+        hint: () => this.engine?.showHint(),
+        clear: () => this.engine?.clearHint(),
+        out: () => this.forfeit('idle.out'),
+      });
+    }
+  }
+
+  /**
+   * The match ends without the player finishing: idle too long, or every bot is done
+   * (all but one finished, nothing left to race for). Last place, nothing is saved (practice).
+   */
+  private forfeit(note: string, asLast = true): void {
+    if (this.phase() !== 'playing') return;
+    this.graceLeft.set(null);
+    this.idleLeft.set(null);
+    clearInterval(this.timer);
+    this.idle?.destroy();
+    this.engine?.clearHint();
+    this.engine?.setInteractive(false);
+    const timeMs = performance.now() - this.startAt;
+    this.elapsed.set(timeMs);
+    this.bots?.update(timeMs);
+    const standings = this.refreshRacers(null);
+    const me = standings.find((r) => r.isPlayer)!;
+    // Idle / everyone else done: last. Time up: unfinished players by progress.
+    const ordered = asLast ? [...standings.filter((r) => !r.isPlayer), me] : standings;
+    const placement = ordered.indexOf(me) + 1;
+    this.racers.set(ordered);
+    this.phase.set('finished');
+    this.forfeitNote.set(note);
+    this.stopWatching();
+    this.sound.matchOver(placement);
+    this.result.set({ placement, timeMs, standings: ordered });
   }
 
   private tick(): void {
@@ -476,6 +539,18 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     this.elapsed.set(now);
     this.bots?.update(now);
     this.refreshRacers(null);
+    this.idle?.check(!this.paused());
+    this.idleLeft.set(this.idle?.outIn() ?? null);
+    // 3 of 4 done (every bot): the last place is decided, the match closes.
+    if (this.bots?.racers.length && this.bots.racers.every((b) => b.finishedAt !== null)) return this.forfeit('play.allFinished');
+    // The first finisher starts the clock for the rest (like online matches).
+    const firsts = (this.bots?.racers ?? []).map((b) => b.finishedAt).filter((t): t is number => t !== null);
+    if (firsts.length && this.phase() === 'playing') {
+      const first = Math.min(...firsts);
+      const left = first + graceAfterWinner(first) - now;
+      this.graceLeft.set(Math.max(0, left));
+      if (left <= 0) return this.forfeit('play.timeUp', false);
+    }
     const watched = this.bots?.racers.find((b) => b.id === this.watchId());
     if (watched && this.spectator) {
       const p = watched.finishedAt !== null ? 1 : watched.progress;
@@ -493,6 +568,10 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
   private finish(): void {
     if (this.phase() === 'finished') return;
     clearInterval(this.timer);
+    this.idle?.destroy();
+    this.graceLeft.set(null);
+    this.idleLeft.set(null);
+    this.engine?.clearHint();
     const timeMs = performance.now() - this.startAt;
     this.elapsed.set(timeMs);
     this.bots?.update(timeMs);
@@ -508,8 +587,7 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
         const saved = this.savedResult();
         const decided = saved ? serverStandings(saved, standings) : null;
         const place = decided && saved ? saved.placement : placement;
-        if (place === 1 || this.daily) this.sound.win();
-        else this.sound.lose();
+        this.sound.matchOver(this.daily ? 1 : place);
         this.result.set({ placement: place, timeMs, standings: decided ?? standings });
       }, 1400),
     );

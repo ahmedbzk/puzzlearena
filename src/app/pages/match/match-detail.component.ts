@@ -12,6 +12,8 @@ import { useBackgroundGame } from '../../core/background-game.service';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { MedalComponent } from '../../shared/medal.component';
+import { EnergyService } from '../../core/services/energy.service';
+import { lastBotLevels } from '../../core/race/bot-match';
 
 @Component({
   selector: 'app-match-detail',
@@ -26,11 +28,51 @@ export class MatchDetailComponent implements OnInit {
   private api = inject(ApiService);
   private router = inject(Router);
   private setBgGame = useBackgroundGame();
+  private energy = inject(EnergyService);
   readonly kindLabel = (k: string) => KIND_LABELS[k] ?? k;
 
   watch(userId: number | null): void {
     const m = this.match();
     if (m && userId !== null) this.router.navigate(['/tekrar', m.id, userId]);
+  }
+
+  /** "Tekrar oyna": only for your own match, and not for Günün Oyunu (one try a day). */
+  readonly canPlayAgain = computed(() => {
+    const m = this.match();
+    return !!m && !!this.me() && m.kind !== 'daily';
+  });
+
+  /** Starts the same game again: bot matches at once (same size, rivals and levels), online modes in the same mode. */
+  async playAgain(): Promise<void> {
+    const m = this.match();
+    if (!m) return;
+    const game = m.gameType as GameId;
+    if (m.kind === 'bots') {
+      const rivals = Math.max(1, m.players.filter((p) => p.isBot).length);
+      const zorluk = lastBotLevels(game, m.mode, rivals).join(',');
+      if (game === 'memory') this.router.navigate(['/hafiza'], { queryParams: { kart: m.mode, rakip: rivals, zorluk } });
+      else if (game === 'sudoku') this.router.navigate(['/sudoku'], { queryParams: { zor: m.mode, rakip: rivals, zorluk } });
+      else {
+        const picture = ART_THEMES.some((t) => t.id === m.picture) ? m.picture : undefined;
+        this.router.navigate(['/play'], { queryParams: { pieces: m.mode, picture, variant: m.variant, rakip: rivals, zorluk } });
+      }
+      return;
+    }
+    if (m.kind === 'quick' || m.kind === 'ranked') {
+      if (!(await this.energy.gate())) return;
+      this.router.navigate(['/arena'], { queryParams: { kind: m.kind, game, mode: m.mode, variant: 'classic', players: 4 } });
+      return;
+    }
+    if (m.kind === 'rush') {
+      this.router.navigate(['/arena'], { queryParams: { kind: 'rush', game } });
+      return;
+    }
+    if (m.kind === 'duel' || m.kind === 'royale') {
+      this.router.navigate(['/arena'], { queryParams: { kind: 'private', party: m.kind, game, mode: m.mode, variant: m.variant } });
+      return;
+    }
+    // Private rooms: back to the game's mode list (the room itself is gone).
+    this.router.navigate(['/oyun', game]);
   }
 
   readonly match = signal<MatchDetail | null>(null);

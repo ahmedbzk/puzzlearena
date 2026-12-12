@@ -25,6 +25,7 @@ const MISS_MS = 750;
             [class.up]="isUp(card.index)"
             [class.pending]="pending() === card.index"
             [class.matched]="matched().has(card.index)"
+            [class.hint]="hintPair().includes(card.index)"
             [style.width.px]="cardW()"
             [style.height.px]="(cardW() * 4) / 3"
             [disabled]="!active()"
@@ -32,7 +33,7 @@ const MISS_MS = 750;
           >
             <span class="inner">
               <span class="face back"><span class="logo"><img src="assets/brand/logo-250.webp" alt="" draggable="false" /></span></span>
-              <span class="face front" [style.font-size.px]="cardW() * 0.55">{{ isUp(card.index) ? faceText(faces()[card.index]) : '' }}</span>
+              <span class="face front" [style.font-size.px]="cardW() * 0.55">{{ isUp(card.index) ? faceText(peek()?.[card.index] ?? faces()[card.index]) : '' }}</span>
             </span>
           </button>
         }
@@ -48,6 +49,13 @@ export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestro
   /** Pairs already found: [cardA, cardB, face]. */
   readonly restore = input<[number, number, number][]>([]);
   readonly active = input(false);
+  /** Every face, shown for the 2 s look before the countdown (null = face down). */
+  readonly peek = input<number[] | null>(null);
+  /** Idle help: a new number shows a hint (a pair already seen, else a card to turn), 0 hides it. */
+  readonly hint = input(0);
+  readonly hintPair = signal<number[]>([]);
+  /** Faces the player has seen: the preview, then each card turned up. */
+  private known: (number | null)[] = [];
   /** Asks the server for a card's face (only the player's own board has it). */
   readonly reveal = input<((card: number) => Promise<number>) | null>(null);
   readonly link = output<[number, number]>();
@@ -75,8 +83,12 @@ export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestro
   private missTimer?: ReturnType<typeof setTimeout>;
 
   ngOnChanges(ch: SimpleChanges): void {
+    const peek = this.peek();
+    if (ch['peek'] && peek) this.known = [...peek];
+    if (ch['hint']) this.hintPair.set(this.hint() > 0 ? this.pickHint() : []);
     // Only a new board (or its saved moves) rebuilds it; turning it on/off does not.
     if (!ch['seed'] && !ch['mode'] && !ch['restore']) return;
+    if (!ch['peek']) this.known = [];
     const deck = hiddenDeck(this.mode());
     const size = deckSize(this.mode());
     this.cols.set(size.cols);
@@ -113,7 +125,22 @@ export class OnlineMemoryComponent implements OnChanges, AfterViewInit, OnDestro
   }
 
   isUp(i: number): boolean {
-    return this.open().includes(i) || this.matched().has(i);
+    return this.peek() !== null || this.open().includes(i) || this.matched().has(i);
+  }
+
+  private pickHint(): number[] {
+    const matched = this.matched();
+    const faces = this.faces();
+    const firstAt = new Map<number, number>();
+    for (let i = 0; i < this.deck().length; i++) {
+      const f = this.known[i] ?? faces[i];
+      if (f === null || f === undefined || matched.has(i)) continue;
+      const other = firstAt.get(f);
+      if (other !== undefined) return [other, i];
+      firstAt.set(f, i);
+    }
+    const unseen = this.deck().findIndex((c) => !matched.has(c.index) && (this.known[c.index] ?? faces[c.index]) === null);
+    return unseen >= 0 ? [unseen] : [];
   }
 
   async flip(card: MemoryCard): Promise<void> {

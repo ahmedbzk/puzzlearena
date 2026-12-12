@@ -136,11 +136,14 @@ export function createJigsawLayout(opts: JigsawLayoutOptions): JigsawLayout {
     }
   }
 
+  // Board on the left, loose pieces in an area on its right (landscape screens, phones too):
+  // nothing is scattered above or below the board, where it ended up off-screen.
+  const pad = Math.max(pieceWidth, pieceHeight) * 0.5;
   const table = {
-    x: -width * 0.75,
-    y: -height * 0.5,
-    width: width * 2.5,
-    height: height * 2,
+    x: -pad,
+    y: -pad,
+    width: width * 2.7 + pad * 2,
+    height: height + pad * 2,
   };
 
   const scatterRng = new Rng(subSeed(opts.seed, 2));

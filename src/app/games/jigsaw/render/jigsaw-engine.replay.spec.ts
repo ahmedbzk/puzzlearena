@@ -139,6 +139,8 @@ describe('JigsawEngine (links, replay, rotation)', () => {
     live.gatherEdges();
     d(7, layout.pieces[7].correctX + 4.4, layout.pieces[7].correctY - 3.3);
     live.scramble(4, 12345);
+    // Let the scramble's flight finish (a piece mid-air can't be picked where its data says).
+    (live as unknown as { live: Set<{ progress(v: number): void }> }).live.forEach((t) => t.progress(1));
     d(8, layout.pieces[8].correctX - 2.2, layout.pieces[8].correctY + 1.9);
     d(12, P[11].x + layout.pieceWidth + 0.55, P[11].y + 0.45);
     expect(rec.actions.length).toBe(8);

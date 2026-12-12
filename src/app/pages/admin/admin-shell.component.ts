@@ -23,7 +23,7 @@ import { AdminApi } from './admin-api.service';
           @for (l of links; track l.path) {
             <a [routerLink]="l.path" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: l.path === '/admin' }">
               <app-icon [name]="l.icon" [size]="22" /> <span>{{ l.label }}</span>
-              @if (l.badge && api.reportCount()) {<b class="adm-badge">{{ api.reportCount() }}</b>}
+              @if (l.badge && badge(l.badge)) {<b class="adm-badge">{{ badge(l.badge) }}</b>}
             </a>
           }
         </nav>
@@ -175,13 +175,19 @@ export class AdminShellComponent {
 
   constructor() {
     this.api.refreshReportCount();
+    this.api.refreshSupportCount();
   }
 
-  readonly links: { path: string; label: string; icon: string; badge?: boolean }[] = [
+  badge(kind: 'reports' | 'support'): number {
+    return kind === 'support' ? this.api.supportCount() : this.api.reportCount();
+  }
+
+  readonly links: { path: string; label: string; icon: string; badge?: 'reports' | 'support' }[] = [
     { path: '/admin', label: 'Özet', icon: 'shieldlevel' },
     { path: '/admin/analiz', label: 'Analiz', icon: 'trophy' },
     { path: '/admin/oyuncular', label: 'Oyuncular', icon: 'friends' },
-    { path: '/admin/sikayetler', label: 'Şikâyetler', icon: 'swords', badge: true },
+    { path: '/admin/sikayetler', label: 'Şikâyetler', icon: 'swords', badge: 'reports' },
+    { path: '/admin/destek', label: 'Destek', icon: 'announce', badge: 'support' },
     { path: '/admin/posta', label: 'Duyurular & Hediye', icon: 'announce' },
     { path: '/admin/bildirimler', label: 'Bildirimler', icon: 'bell' },
     { path: '/admin/urunler', label: 'Mağaza Ürünleri', icon: 'basket' },

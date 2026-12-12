@@ -4,11 +4,11 @@
   @if (round(); as rd) {
     @if (game() === 'sudoku') {
       @for (k of [rd.seed + ':' + rd.round]; track k) {
-        <app-online-sudoku [seed]="rd.seed" [mode]="rd.mode" [restore]="boardRestore()" [active]="boardOn()" (link)="onBoardLink($event)" (progress)="onBoardProgress($event)" (total)="onBoardTotal($event)" (solved)="onBoardSolved()" (mistake)="onBoardMistake($event)" />
+        <app-online-sudoku [seed]="rd.seed" [mode]="rd.mode" [restore]="boardRestore()" [active]="boardOn()" [hint]="boardHint()" (link)="onBoardLink($event)" (progress)="onBoardProgress($event)" (total)="onBoardTotal($event)" (solved)="onBoardSolved()" (mistake)="onBoardMistake($event)" />
       }
     } @else if (game() === 'memory') {
       @for (k of [rd.seed + ':' + rd.round]; track k) {
-        <app-online-memory [seed]="rd.startsAt" [mode]="rd.mode" [restore]="memoryFound()" [reveal]="revealCard" [active]="boardOn()" (link)="onBoardLink($event)" (progress)="onBoardProgress($event)" (total)="onBoardTotal($event)" (solved)="onBoardSolved()" />
+        <app-online-memory [seed]="rd.startsAt" [mode]="rd.mode" [restore]="memoryFound()" [reveal]="revealCard" [active]="boardOn()" [peek]="memoryPeek()" [hint]="boardHint()" (link)="onBoardLink($event)" (progress)="onBoardProgress($event)" (total)="onBoardTotal($event)" (solved)="onBoardSolved()" />
       }
     }
   }
@@ -50,6 +50,7 @@
   </div>
 
   @if (round()) {
+    <app-match-alerts [graceLeft]="graceLeft()" [idleLeft]="idleLeft()" />
     <app-match-exit [confirm]="screen() === 'countdown' || screen() === 'playing'" [warning]="'arena.exitWarning' | t" (exit)="leave()" />
 
     <!-- Right column: clock + own progress, then the live standings -->
@@ -477,6 +478,10 @@
           </div>
         </div>
       }
+    }
+
+    @case ('intro') {
+      <div class="overlay intro-block"></div>
     }
 
     @case ('countdown') {

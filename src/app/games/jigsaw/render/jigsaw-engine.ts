@@ -224,6 +224,95 @@ export class JigsawEngine {
     return true;
   }
 
+  /**
+   * Opening show before the countdown: the picture appears solved, then every piece flies
+   * to its starting spot on the table. Resolves when the pieces have landed.
+   */
+  playIntro(seconds = 2.6, hold = 1): Promise<void> {
+    return new Promise((resolve) => {
+      if (this.destroyed || !this.pieces.length) return resolve();
+      const fly = 1.1;
+      const spread = Math.max(0.2, seconds - hold - fly);
+      this.showAssembled();
+      // Random take-off order, so the picture bursts apart instead of peeling row by row.
+      const order = this.pieces.map((p) => p).sort(() => Math.random() - 0.5);
+      order.forEach((p, i) => {
+        const delay = hold + (i / Math.max(1, order.length - 1)) * spread;
+        this.tween(p.view, { x: p.x, y: p.y, duration: fly, delay, ease: 'power3.out' });
+        this.tween(p.inner, { rotation: p.r * QUARTER, duration: fly, delay, ease: 'power2.out' });
+        this.tween(p.shadow, { alpha: 0.45, duration: 0.3, delay: delay + fly * 0.5 });
+      });
+      this.later(seconds, resolve);
+    });
+  }
+
+  /**
+   * Draws every piece on its place in the picture (no shadow, no turn), without moving the
+   * real game state: call it right after init(), so the scattered table is never seen before
+   * the opening show.
+   */
+  showAssembled(): void {
+    for (const p of this.pieces) {
+      gsap.killTweensOf(p.view);
+      gsap.killTweensOf(p.inner);
+      gsap.killTweensOf(p.shadow);
+      p.view.position.set(p.correctX, p.correctY);
+      p.inner.rotation = 0;
+      p.shadow.alpha = 0;
+    }
+  }
+
+  /** Puts every piece straight back on its table spot (after showAssembled(), when there is no time for the show). */
+  showTable(): void {
+    for (const p of this.pieces) {
+      gsap.killTweensOf(p.view);
+      gsap.killTweensOf(p.inner);
+      gsap.killTweensOf(p.shadow);
+      p.view.position.set(p.x, p.y);
+      p.inner.rotation = p.r * QUARTER;
+      p.shadow.alpha = 0.45;
+    }
+  }
+
+  private hintFx: Graphics[] = [];
+
+  /**
+   * Idle help: a yellow frame where one loose piece belongs, and the same frame on the piece.
+   * Prefers a piece that fits next to what is already on the board, then edge pieces.
+   */
+  showHint(): boolean {
+    this.clearHint();
+    if (this.destroyed || this.completed) return false;
+    const loose = this.pieces.filter((p) => !p.group.locked && !this.isHidden(p.group));
+    if (!loose.length) return false;
+    const onBoard = new Set(this.boardGroup.pieces.map((p) => p.index));
+    const byBoard = loose.filter((p) => neighbours(this.layout, p.index).some((n) => onBoard.has(n)));
+    const edges = loose.filter((p) => this.isEdgePiece(p.index));
+    const pool = byBoard.length ? byBoard : edges.length ? edges : loose;
+    const p = pool[Math.floor(Math.random() * pool.length)];
+    const width = Math.max(3, Math.max(this.layout.pieceWidth, this.layout.pieceHeight) * 0.06);
+    const target = new Graphics()
+      .poly(p.outline.map((v, i) => v + (i % 2 === 0 ? p.correctX : p.correctY)))
+      .fill({ color: 0xfacc15, alpha: 0.18 })
+      .stroke({ color: 0xfacc15, width, alpha: 1 });
+    this.fxLayer.addChild(target);
+    // On the piece itself (inside the rotating container, so it turns and moves with it).
+    const mark = new Graphics().poly(p.outline).stroke({ color: 0xfacc15, width, alpha: 1 });
+    p.inner.addChild(mark);
+    this.bringToFront(p.group);
+    for (const g of [target, mark]) gsap.to(g, { alpha: 0.35, duration: 0.6, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+    this.hintFx = [target, mark];
+    return true;
+  }
+
+  clearHint(): void {
+    for (const g of this.hintFx) {
+      gsap.killTweensOf(g);
+      g.destroy();
+    }
+    this.hintFx = [];
+  }
+
   /** Scramble attack: moves up to n loose single pieces (chosen from seed) to random table spots. */
   scramble(n: number, seed: number): void {
     this.endDrag();
@@ -319,13 +408,16 @@ export class JigsawEngine {
 
   private doGatherEdges(): void {
     const loose = this.pieces.filter((p) => !p.group.locked && p.group.pieces.length === 1 && this.isEdgePiece(p.index));
-    const { pieceWidth, pieceHeight, width } = this.layout;
-    const perRow = Math.max(1, Math.floor((width * 1.3) / (pieceWidth * 1.35)));
+    const { pieceWidth, pieceHeight, width, table } = this.layout;
+    // Into the pieces area right of the board, in rows from its top-left corner.
+    const left = width + Math.max(pieceWidth, pieceHeight) * 0.7;
+    const room = Math.max(pieceWidth, table.x + table.width - left - pieceWidth);
+    const perRow = Math.max(1, Math.floor(room / (pieceWidth * 1.35)) + 1);
     loose.forEach((p, i) => {
       const col = i % perRow;
       const row = Math.floor(i / perRow);
-      p.x = -width * 0.15 + col * pieceWidth * 1.35;
-      p.y = -pieceHeight * 1.6 - row * pieceHeight * 1.35;
+      p.x = left + col * pieceWidth * 1.35;
+      p.y = table.y + row * pieceHeight * 1.35;
       this.bringToFront(p.group);
       this.tween(p.view, { x: p.x, y: p.y, duration: 0.5, delay: i * 0.004, ease: 'power3.out' });
     });
@@ -333,6 +425,7 @@ export class JigsawEngine {
 
   destroy(): void {
     this.destroyed = true;
+    for (const g of this.hintFx) gsap.killTweensOf(g);
     this.resizeObserver?.disconnect();
     // Stop every tween/delayed call this engine started before its objects are destroyed.
     this.live.forEach((a) => a.kill());
