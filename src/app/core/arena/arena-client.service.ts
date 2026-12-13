@@ -29,6 +29,8 @@ export interface RoomParticipant {
   avatar: string;
   color: string;
   isBot: boolean;
+  /** A showcase room's host (league account): a bot shown as a player. */
+  asPlayer?: boolean;
   /** Difficulty the host picked for a lobby bot (null: the usual mix). */
   botLevel?: 'easy' | 'normal' | 'hard' | 'expert' | null;
   /** Cosmetics (shown when someone watches this board). */
@@ -56,6 +58,8 @@ export interface RoomView {
   ranked: boolean;
   phase: RoomPhase;
   hostId: string | null;
+  /** Showcase room: when its host starts the match (server clock); null = not counting. */
+  autoStartAt?: number | null;
   settings: RoomSettings;
   /** The room has a password (the password itself never reaches clients). */
   locked?: boolean;
@@ -113,6 +117,7 @@ export interface FinalStanding {
   avatar: string;
   color: string;
   isBot: boolean;
+  asPlayer?: boolean;
   finishedAt: number | null;
   progress: number;
   left: boolean;

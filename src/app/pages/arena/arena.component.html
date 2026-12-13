@@ -23,7 +23,7 @@
           <strong><span class="itx" [innerHTML]="'arena.watching' | t: { name: w.name }  | icons"></span></strong>
           <small>
             <span class="live-dot"></span>
-            {{ w.isBot && showBots() ? spectatorStyle() : ('arena.liveBoard' | t) }} ·
+            {{ botLike(w) && showBots() ? spectatorStyle() : ('arena.liveBoard' | t) }} ·
             @if (w.finishedAt !== null) {
               ✓ {{ format(w.finishedAt) }}
             } @else {
@@ -100,7 +100,7 @@
           </span>
           <div class="racer-body">
             <div class="racer-top">
-              <span class="name">{{ r.name }} @if (r.isBot && showBots()) {<app-icon name="bot" />}</span>
+              <span class="name">{{ r.name }} @if (botLike(r) && showBots()) {<app-icon name="bot" />}</span>
               @if (r.left) {
                 <span class="pct">{{ 'arena.left' | t }}</span>
               } @else if (r.knockedOut !== null) {
@@ -196,58 +196,81 @@
     }
 
     @case ('loading') {
-      <div class="overlay">
-        <div class="spinner"></div>
-        <p>{{ (kind() === 'daily' ? 'arena.loadingDaily' : 'arena.loadingPuzzle') | t }}</p>
-      </div>
-    }
-
-    @case ('queue') {
-      <div class="party-screen">
-        <app-hud-corner />
-        <app-party-bg [accent]="queueCard().color" />
-        <div class="party-card compact" [style.--c]="queueCard().color" [style.--g]="queueCard().gradient">
-        <button class="pc-back" (click)="leave()" [title]="'arena.stopSearch' | t"><app-icon class="bk" name="arrow-left" /></button>
-          <div class="mode-strip" style="border-radius: 30px 30px 0 0">
-            <span class="ms-big">@if (queueCard().art) {<app-icon [name]="queueCard().art!" />} @else { {{ queueCard().icon }} }</span>
-            <span><strong>{{ queueCard().name }}</strong><span class="txt">{{ queueCard().text }}</span></span>
-          </div>
-          <header class="pc-head">
-            <div class="pc-title">
-              <h2>{{ 'arena.searching' | t }}</h2>
-              <span class="code-pill local"><span class="spin"></span> {{ 'arena.sameStart' | t }}</span>
-            </div>
-          </header>
-
-          @if (multiQueues().length > 1) {
-            <div class="multi-q">
-              <small>{{ 'arena.searchingIn' | t }}</small>
-              @for (m of multiQueues(); track m.game) {
-                <span class="mq" [class.ranked]="m.ranked" [class.lead]="queue()?.game === m.game">
-                  <app-icon [name]="m.game" /> <b>{{ 'game.' + m.game + '.short' | t }}</b>
-                  <em>{{ m.status?.waiting ?? 1 }}/{{ m.status?.maxPlayers ?? '–' }}</em>
+      @if (kind() === 'daily') {
+        <div class="overlay">
+          <div class="spinner"></div>
+          <p>{{ 'arena.loadingDaily' | t }}</p>
+        </div>
+      } @else {
+        <div class="overlay mf" [class.found]="foundFromQueue()" [style.--g]="gameGradient()">
+          @if (foundFromQueue()) {<p class="mf-tag">{{ 'arena.matchFound' | t }}</p>}
+          <span class="mf-icon"><app-icon [name]="game()" /></span>
+          <h2 class="mf-name">{{ 'game.' + game() + '.name' | t }}</h2>
+          @if (foundFromQueue() && room(); as r) {
+            <div class="mf-ps">
+              @for (pp of r.participants; track pp.id; let i = $index) {
+                <span class="mf-p" [style.animation-delay.ms]="120 + i * 90">
+                  <span class="mm-av"><app-face [fill]="true" [value]="pp.avatar" /></span>
+                  <b>{{ pp.name }}</b>
                 </span>
               }
             </div>
           }
-          <section class="pc-seats">
+          <p class="mf-load"><span class="spinner sm"></span> {{ 'arena.loadingGame' | t }}</p>
+        </div>
+      }
+    }
+
+    @case ('queue') {
+      <div class="mm-screen" [style.--c]="queueCard().color">
+        <app-hud-corner />
+        <app-party-bg [accent]="queueCard().color" />
+        <button class="mm-back" (click)="leave()" [title]="'arena.stopSearch' | t"><app-icon name="arrow-left" /></button>
+        <div class="mm-wrap">
+          <span class="mm-mode" [class.ranked]="queueCard().id === 'ranked'">
+            @if (queueCard().art) {<app-icon [name]="queueCard().art!" />} {{ queueCard().name }}
+          </span>
+          <h2 class="mm-title">{{ 'arena.searching' | t }}</h2>
+          <p class="mm-time">{{ format(searchMs()) }}</p>
+
+          <div class="mm-radar">
+            <i class="ring r1"></i><i class="ring r2"></i><i class="ring r3"></i>
+            <i class="sweep"></i>
+            @for (s of queueOthers(); track s.name; let i = $index) {
+              <span class="mm-orbit" [style.--a.deg]="orbitAngle(i, queueOthers().length)">
+                <span class="mm-av"><app-face [fill]="true" [value]="s.avatar" /></span>
+              </span>
+            }
+            <span class="mm-me"><span class="mm-av"><app-face [fill]="true" [value]="myAvatar()" /></span></span>
+          </div>
+
+          <div class="mm-games">
+            @for (m of searchGames(); track m.game) {
+              <span class="mm-game" [class.lead]="searchGames().length > 1 && queue()?.game === m.game" [style.--g]="m.gradient">
+                <app-icon [name]="m.game" />
+                <b>{{ 'game.' + m.game + '.short' | t }}</b>
+                @if (searchGames().length > 1) {<em>{{ m.waiting }}/{{ m.max }}</em>}
+              </span>
+            }
+          </div>
+
+          <div class="mm-players">
             @for (s of queueSeats(); track $index) {
               @if (s) {
-                <div class="seat filled" [class.me]="s.me" [style.--c]="s.me ? '#7c5cff' : '#38bdf8'" [style.animation-delay.ms]="$index * 60">
-                  <span class="seat-avatar"><app-face [value]="s.avatar" /></span>
-                  <span class="seat-name">{{ s.name }}</span>
-                  @if (s.me) {<app-my-clan-tag class="seat-clan" [size]="22" />}
-                  <span class="seat-sub">{{ (s.me ? 'play.you' : 'arena.matched') | t }}</span>
-                  <span class="seat-ready">✓</span>
+                <div class="mm-p" [class.me]="s.me">
+                  <span class="mm-av"><app-face [fill]="true" [value]="s.avatar" /></span>
+                  <b>{{ s.me ? ('play.you' | t) : s.name }}</b>
                 </div>
               } @else {
-                <div class="seat empty" [style.animation-delay.ms]="$index * 60">
-                  <div class="seat-wait"><span class="seat-ghost"><span class="spin"></span></span>{{ 'arena.waitingPlayer' | t }}</div>
+                <div class="mm-p empty" [style.animation-delay.ms]="$index * 180">
+                  <span class="mm-av"><span class="dots"><i></i><i></i><i></i></span></span>
+                  <b>&nbsp;</b>
                 </div>
               }
             }
-          </section>
-          <p class="pc-note">
+          </div>
+
+          <p class="mm-note">
             @if (queue(); as q) {
               @if (q.startsInMs !== null) {
                 {{ 'arena.matchStarts' | t }}: <b>{{ format(q.startsInMs) }}</b>
@@ -258,15 +281,7 @@
               {{ 'arena.joiningQueue' | t }}
             }
           </p>
-
-          <footer class="pc-foot">
-            <div class="count-box">
-              <span class="ico"><app-icon name="friends" /></span>
-              <span><small>{{ 'arena.playersCaps' | t }}</small><strong><b>{{ queue()?.waiting ?? 1 }}</b> / {{ queue()?.maxPlayers ?? '–' }}</strong></span>
-            </div>
-            <button class="go red" (click)="leave()">{{ 'arena.cancelCaps' | t }}</button>
-            <p class="foot-msg"></p>
-          </footer>
+          <button class="mm-cancel" (click)="leave()">{{ 'arena.cancelCaps' | t }}</button>
         </div>
       </div>
     }
@@ -356,7 +371,7 @@
                             <app-avatar [emoji]="p.avatar" [frame]="p.frame" [size]="44" />
                             <span class="tm-who">
                               <b>@if (p.id === r.hostId) {<app-icon class="tm-crown" name="crown" />} {{ p.name }}</b>
-                              @if (p.isBot) {
+                              @if (botLike(p)) {
                                 <app-bot-level-select [value]="p.botLevel ?? 'normal'" [disabled]="!isHost()" [compact]="true" (changed)="setBotLevelTo(p, $event)" />
                               } @else {
                                 <small class="pl-ready" [class.wait]="!p.ready">{{ (p.ready ? 'arena.ready' : 'arena.gettingReady') | t }}</small>
@@ -393,8 +408,8 @@
                         <app-avatar [emoji]="p.avatar" [frame]="p.frame" [size]="r.settings.maxPlayers > 4 ? 46 : 56" [class.tap]="!p.isBot && !p.isMe" (click)="!p.isBot && !p.isMe && community.openCard(userIdOf(p.id), 'room:' + r.code)" />
                         <b class="rs-name">{{ p.name }}</b>
                         @if (p.isMe) {<app-my-clan-tag class="rs-clan" [size]="20" />}
-                        <small class="rs-sub"><span class="itx" [innerHTML]="(p.isMe ? 'arena.youSuffix' : p.id === r.hostId ? 'arena.host' : p.isBot ? 'arena.bot' : p.away ? 'arena.awaitingConn' : 'arena.player') | t | icons"></span></small>
-                        @if (p.isBot) {
+                        <small class="rs-sub"><span class="itx" [innerHTML]="(p.isMe ? 'arena.youSuffix' : p.id === r.hostId ? 'arena.host' : botLike(p) ? 'arena.bot' : p.away ? 'arena.awaitingConn' : 'arena.player') | t | icons"></span></small>
+                        @if (botLike(p)) {
                           <app-bot-level-select [value]="p.botLevel ?? 'normal'" [disabled]="!isHost()" [compact]="true" (changed)="setBotLevelTo(p, $event)" [title]="'arena.botLevel' | t" />
                         } @else {
                           <span class="pl-ready" [class.wait]="!p.ready">{{ (p.ready ? 'arena.ready' : 'arena.gettingReady') | t }}</span>
@@ -520,10 +535,16 @@
                 </button>
               }
               <p class="foot-msg">
-                {{ (isHost() ? 'arena.hostStartHint' : 'arena.guestStartHint') | t }}
-                <span class="energy-line" [class.empty]="!energyLeft()">
-                  <app-icon name="energy" /> {{ (energyLeft() ? ('arena.energyCost' | t: { n: energyLeft() }) : ('arena.noEnergy' | t)) | noEmoji }}
-                </span>
+                @if (autoStartLeft(); as sec) {
+                  <b class="auto-start">{{ 'arena.hostStarting' | t: { n: sec } }}</b>
+                } @else {
+                  {{ (isHost() ? 'arena.hostStartHint' : 'arena.guestStartHint') | t }}
+                }
+                @if (costsEnergy(r.settings.party)) {
+                  <span class="energy-line" [class.empty]="!energyLeft()">
+                    <app-icon name="energy" /> {{ (energyLeft() ? ('arena.energyCost' | t: { n: energyLeft() }) : ('arena.noEnergy' | t)) | noEmoji }}
+                  </span>
+                }
               </p>
             </footer>
           </div>
@@ -623,7 +644,7 @@
             <div class="save">
               @if (res.me; as me) {
                 @if (me.practice) {
-                  <span class="muted"><span class="itx" [innerHTML]="(res.kind === 'private' || res.kind === 'teams' ? 'arena.friendly' : 'arena.practice') | t  | icons"></span></span>
+                  <span class="muted"><span class="itx" [innerHTML]="(res.kind === 'rush' ? 'arena.rushPractice' : 'arena.practice') | t  | icons"></span></span>
                 }
                 @if (res.user; as u) {
                   <app-match-rewards [result]="me" [user]="u" [game]="room()?.game ?? game()" />
@@ -658,7 +679,7 @@
                   <li [class.me]="s.id === myId()" [class.t0]="s.team === 0" [class.t1]="s.team === 1">
                     <span><app-medal [place]="s.placement" /></span>
                     <span class="avatar"><app-face [value]="s.avatar" /></span>
-                    <span class="name">{{ s.name }} @if (s.isBot && showBots()) {<app-icon name="bot" />}</span>
+                    <span class="name">{{ s.name }} @if (botLike(s) && showBots()) {<app-icon name="bot" />}</span>
                     <span class="val">
                       @if (s.left) {
                         {{ 'arena.left' | t }}

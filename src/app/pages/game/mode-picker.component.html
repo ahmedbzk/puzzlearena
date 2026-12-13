@@ -19,6 +19,9 @@
           (dblclick)="next()"
         >
           <span class="t-info" [title]="m.text">?</span>
+          @if (costsEnergy(m.id)) {
+            <span class="t-energy" [title]="'hub.costsEnergy' | t"><app-icon name="energy" /><b>1</b></span>
+          }
           <span class="t-art">
             <span class="t-icon">@if (m.art) {<app-icon [name]="m.art!" />} @else { {{ m.icon }} }</span>
           </span>

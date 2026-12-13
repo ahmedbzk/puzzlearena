@@ -36,6 +36,8 @@ export interface PlayStats {
 export interface Participant {
   /** Stable id inside the room: "u<userId>" or "b<n>". */
   id: string;
+  /** A showcase room's host (a league account): played by a bot, shown as a player. */
+  posing?: boolean;
   userId: number | null;
   name: string;
   avatar: string;
@@ -130,11 +132,16 @@ export interface RoomHost {
   finished(room: Room, standings: Participant[]): void;
   /** No humans left in a lobby: forget the room. */
   closed(room: Room): void;
+  /** A showcase room's host starts the match (every player in it is ready). */
+  showcaseStart?(room: Room): void;
   /** A player sent something only a cheat can (links faster than the speed limit). */
   flag?(room: Room, userId: number | null, detail: string): void;
 }
 
 const TICK_MS = 250;
+/** Showcase room: the host starts this long after every guest is ready (sooner when full). */
+const SHOWCASE_START_MS = 6_000;
+const SHOWCASE_START_FULL_MS = 3_000;
 /** Links that arrive before the round's clock starts (clock skew); more is junk. */
 const MAX_PENDING_LINKS = 400;
 /** Emotes: a burst of this many, then one per EMOTE_REFILL_MS. */
@@ -181,6 +188,29 @@ export class Room {
   hostId: string | null = null;
   /** Showcase room on the Oyun Odaları list: a league account holds it until a real player joins. */
   showcase = false;
+  /** Showcase room: when its host starts the match (everyone in it is ready); null = not yet. */
+  autoStartAt: number | null = null;
+  private autoStartTimer?: ReturnType<typeof setTimeout>;
+
+  /** Showcase room: the host starts a few seconds after every guest is ready. */
+  private checkAutoStart(): void {
+    const ok = this.showcase && this.phase === 'lobby' && this.humans.length > 0 && this.humans.every((p) => p.ready);
+    if (ok && !this.autoStartTimer) {
+      const full = this.participants.length >= this.settings.maxPlayers;
+      const ms = full ? SHOWCASE_START_FULL_MS : SHOWCASE_START_MS;
+      this.autoStartAt = Date.now() + ms;
+      this.autoStartTimer = setTimeout(() => {
+        this.autoStartTimer = undefined;
+        this.autoStartAt = null;
+        if (this.showcase && this.phase === 'lobby' && this.humans.length && this.humans.every((p) => p.ready)) this.host.showcaseStart?.(this);
+        else this.emitRoom();
+      }, ms);
+    } else if (!ok && this.autoStartTimer) {
+      clearTimeout(this.autoStartTimer);
+      this.autoStartTimer = undefined;
+      this.autoStartAt = null;
+    }
+  }
   spec: RoundSpec | null = null;
   roundStartsAt = 0;
   startedAt = new Date();
@@ -247,11 +277,6 @@ export class Room {
     this.participants.push(p);
     if (this.isTeams) p.team = this.openTeam();
     if (!this.hostId) this.hostId = p.id;
-    // The first real player takes over a showcase room: it is their room from now on.
-    if (this.showcase) {
-      this.showcase = false;
-      this.hostId = p.id;
-    }
     this.emitRoom();
     if (this.chat.length) this.host.send(p, 'room:chatlog', this.chat);
     return p;
@@ -263,6 +288,7 @@ export class Room {
     const p = this.blank(`b${n}`, null, name, avatar, PLAYER_COLORS[1 % PLAYER_COLORS.length], true);
     p.botSkill = BOT_SKILLS[n % BOT_SKILLS.length];
     p.frame = frame;
+    p.posing = true;
     this.participants.push(p);
     if (this.isTeams) p.team = this.openTeam();
     this.hostId = p.id;
@@ -434,7 +460,8 @@ export class Room {
     if (this.phase === 'lobby') {
       this.participants.splice(this.participants.indexOf(p), 1);
       if (this.hostId === p.id) this.hostId = this.humans[0]?.id ?? null;
-      if (!this.humans.length) return this.close();
+      // A showcase room stays open with its host when the last guest leaves.
+      if (!this.humans.length && !this.showcase) return this.close();
       this.emitRoom();
       return;
     }
@@ -930,6 +957,7 @@ export class Room {
       ranked: this.ranked,
       phase: this.phase,
       hostId: this.hostId,
+      autoStartAt: this.autoStartAt,
       settings: this.settings,
       locked: !!this.password,
       pictureVer: this.customPicture ? this.pictureVer : 0,
@@ -941,6 +969,7 @@ export class Room {
         avatar: p.avatar,
         color: p.color,
         isBot: p.isBot,
+        asPlayer: !!p.posing,
         botLevel: p.botLevel,
         frame: p.frame,
         table: p.table,
@@ -972,6 +1001,7 @@ export class Room {
   }
 
   emitRoom(): void {
+    this.checkAutoStart();
     for (const p of this.humans) this.host.send(p, 'room:update', this.view(p.userId!));
   }
 
@@ -1030,6 +1060,8 @@ export class Room {
 
   private stop(): void {
     clearInterval(this.timer);
+    clearTimeout(this.autoStartTimer);
+    this.autoStartTimer = undefined;
     this.pending.forEach(clearTimeout);
     this.pending = [];
   }

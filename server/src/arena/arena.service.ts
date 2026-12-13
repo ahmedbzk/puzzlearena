@@ -429,10 +429,30 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
       if (given !== room.password) throw new ArenaError('Şifre yanlış.', 'password');
     }
     if (this.userRoom.get(user.id) !== room) this.leave(user.id);
-    const tookShowcase = room.showcase;
     await this.addToRoom(room, user, socketId);
-    if (tookShowcase) void this.keepShowcase();
     return { code };
+  }
+
+  /** A showcase room's host (a league account) starts the match: its guests are all ready. */
+  showcaseStart(room: Room): void {
+    if (room.kind !== 'private' || room.phase !== 'lobby' || !room.humans.length || !room.allReady) return;
+    const party = room.settings.party;
+    try {
+      this.checkOpen(room.game, 'private');
+      if (party !== 'private') this.checkOpen(room.game, party);
+    } catch {
+      return;
+    }
+    room.showcase = false;
+    if (party === 'teams') {
+      room.addBots(TEAM_SIZE * 2);
+      room.assignTeams();
+      if (!room.teamsReady) return;
+      room.kind = 'teams';
+    }
+    void this.begin(room);
+    // Its slot on the room list gets a fresh showcase room.
+    void this.keepShowcase();
   }
 
   updateRoom(userId: number, raw: Partial<RoomSettings>) {
@@ -938,6 +958,7 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
       avatar: p.avatar,
       color: p.color,
       isBot: p.isBot,
+      asPlayer: !!p.posing,
       finishedAt: this.finishTime(room, p),
       progress: progressOf(p),
       left: p.left,
@@ -977,12 +998,18 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     try {
       for (const p of room.humans) {
         if (p.userId === null) continue;
-        // Private rooms are friendly matches: no energy, no XP / gold / quests / records.
-        // (Otherwise two accounts of one player could farm rewards from each other.)
-        if (room.kind === 'private') {
+        // Hız modu is free practice: no energy, so no XP / gold either (never unlimited rewards).
+        if (room.kind === 'rush') {
           p.rewarded = false;
           continue;
         }
+        // Günün Oyunu: free, one attempt a day (its rewards come from the day's ranking).
+        if (room.kind === 'daily') {
+          p.rewarded = true;
+          continue;
+        }
+        // Every other mode (quick, ranked, duel, royale, rooms, teams) costs 1 energy;
+        // with none left the match is practice.
         try {
           p.rewarded = await this.prisma.$transaction((tx) => takeEnergy(tx, p.userId!, now));
         } catch {

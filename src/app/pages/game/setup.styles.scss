@@ -464,3 +464,12 @@
   background: rgba(8, 14, 40, 0.42);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 55%, transparent);
 }
+
+/* Modes that cost energy: a small "⚡1" badge in the card's top-left corner. */
+.t-energy {
+  position: absolute; top: 6px; left: 6px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 1px; padding: 1px 7px 1px 2px; border-radius: 99px;
+  background: rgba(10, 14, 40, 0.75); border: 2px solid #facc15; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  app-icon { font-size: 20px; }
+  b { font-size: 13px; font-weight: 900; color: #fde047; }
+}

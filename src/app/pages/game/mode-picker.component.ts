@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import type { RoomSettings } from '../../core/arena/arena-client.service';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { LiveService } from '../../core/live/live.service';
-import { ModeCard, OnlineGame, PlayMode, isPartyMode, modeCard, pieceOptions } from '../../core/play-modes';
+import { ModeCard, OnlineGame, PlayMode, isPartyMode, modeCard, pieceOptions, costsEnergy } from '../../core/play-modes';
 import { AuthService } from '../../core/services/auth.service';
 import { EnergyService } from '../../core/services/energy.service';
 import { GameSetupService } from '../../core/services/game-setup.service';
@@ -222,7 +222,11 @@ export class ModePickerComponent {
   }
 
   /** Düello / Eleme: a party lobby on the server. */
-  private openRoom(party: PlayMode): void {
+  readonly costsEnergy = costsEnergy;
+
+  private async openRoom(party: PlayMode): Promise<void> {
+    // No energy left: buy more, or play as practice (no XP/gold).
+    if (costsEnergy(party) && !(await this.energy.gate())) return;
     const params: Record<string, string | number> = { kind: 'private', party, game: this.game(), variant: 'classic' };
     const sizes = pieceOptions(party, this.game());
     if (sizes.length) params['mode'] = sizes.some((s) => s.pieces === DEFAULT_SIZE[this.game()]) ? DEFAULT_SIZE[this.game()] : sizes[0].pieces;

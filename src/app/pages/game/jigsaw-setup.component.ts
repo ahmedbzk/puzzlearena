@@ -14,7 +14,7 @@ import { GAME_MODES, GameMode, GameSetupService } from '../../core/services/game
 import { randomSeed } from '../../games/jigsaw/core/rng';
 import { BotRace } from '../../core/race/bot-race';
 import { LiveService } from '../../core/live/live.service';
-import { BOT_LEVELS, BotLevel, PLAYER_OPTIONS, PLAY_MODES, PlayMode, SEATS_NOTE, botLevel, isPartyMode, modeCard, pieceOptions } from '../../core/play-modes';
+import { BOT_LEVELS, BotLevel, PLAYER_OPTIONS, PLAY_MODES, PlayMode, SEATS_NOTE, botLevel, isPartyMode, modeCard, pieceOptions, costsEnergy } from '../../core/play-modes';
 import { PartyBgComponent } from '../../shared/party-bg';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
@@ -265,9 +265,8 @@ export class JigsawSetupComponent implements OnInit {
   async start(): Promise<void> {
     if (!this.canStart()) return;
     const mode = this.playMode();
-    // No energy left: buy more, or play as practice (no XP/gold). Private rooms are
-    // friendly matches that cost no energy.
-    if (mode !== 'private' && mode !== 'bots' && !(await this.energy.gate())) return;
+    // No energy left: buy more, or play as practice (no XP/gold). Bots and rush are free.
+    if (costsEnergy(mode) && !(await this.energy.gate())) return;
     if (mode === 'bots') {
       this.router.navigate(['/play'], {
         queryParams: {

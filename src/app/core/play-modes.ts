@@ -52,7 +52,7 @@ export const PLAY_MODES: ModeCard[] = (
     color: '#a78bfa', gradient: 'linear-gradient(135deg, #7c3aed, #4338ca)', tags: ['👥 4-8 oyuncu', '🔁 6 tur'], tagArt: ['friends', 'hourglass'],
   },
   {
-    id: 'private', icon: '🔑', art: 'key', name: 'Özel Oda', text: 'Sadece arkadaşların ve botlar. Kuralları sen seç.', online: true,
+    id: 'private', icon: '🔑', art: 'key', name: 'Oda Kur', text: 'Oyununu seç, kurallarını belirle, odanı kur.', online: true,
     color: '#f472b6', gradient: 'linear-gradient(135deg, #db2777, #9333ea)', tags: ['🔑 Kodla katıl', '⚙️ Senin kuralların'], tagArt: ['key', 'gear'],
   },
   {
@@ -71,6 +71,12 @@ export const PLAY_MODES: ModeCard[] = (
 ).map((m) =>
   localized(m, { name: `playMode.${m.id}.name`, text: `playMode.${m.id}.text`, tags: [`playMode.${m.id}.tag1`, `playMode.${m.id}.tag2`] }),
 );
+
+/** Modes that cost 1 energy per match (bots, rush and the daily puzzle are free). Mirrors the server. */
+export const ENERGY_MODES: readonly PlayMode[] = ['quick', 'ranked', 'duel', 'royale', 'private', 'teams'];
+export function costsEnergy(id: string): boolean {
+  return (ENERGY_MODES as readonly string[]).includes(id);
+}
 
 export function modeCard(id: PlayMode): ModeCard {
   return PLAY_MODES.find((m) => m.id === id)!;

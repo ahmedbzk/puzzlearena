@@ -71,13 +71,38 @@ export class ChatService {
     const next = channel !== undefined ? true : !this.open();
     this.open.set(next);
     if (next) this.connect();
-    else this.disconnect();
+    else if (!this.holders) this.disconnect();
   }
 
   select(channel: 'global' | 'friends' | number): void {
     this.channel.set(channel);
     this.error.set(null);
     if (typeof channel === 'number' && this.socket?.connected) this.loadDm(channel);
+  }
+
+  /** Screens that show the global chat inline (the room lobby) keep the socket while shown. */
+  private holders = 0;
+  hold(): void {
+    this.holders++;
+    this.connect();
+  }
+  release(): void {
+    this.holders = Math.max(0, this.holders - 1);
+    if (!this.holders && !this.open()) this.disconnect();
+  }
+
+  /** Writes to the global room whatever channel the panel is on. */
+  sendGlobal(text: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (!this.socket?.connected) {
+        this.error.set(translate('chat.offline'));
+        return resolve(false);
+      }
+      this.socket.emit('global:send', { text }, (r: Ack) => {
+        this.error.set(r.ok ? null : translateServer(r.error));
+        resolve(r.ok);
+      });
+    });
   }
 
   private connect(): void {

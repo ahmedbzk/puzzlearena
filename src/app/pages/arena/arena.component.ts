@@ -43,7 +43,7 @@ import { IdleWatch } from '../../core/race/idle-watch';
 import { JIGSAW_FLY_MS, MEMORY_TURN_MS, previewMs } from '../../core/race/intro-time';
 import { MatchAlertsComponent } from '../../shared/match-alerts.component';
 import { MatchExitComponent } from '../../shared/match-exit.component';
-import { BOT_LEVELS, BotLevel, PLAYER_OPTIONS, PlayMode, SEATS_NOTE, botLevel, modeCard, OnlineGame, pieceOptions } from '../../core/play-modes';
+import { BOT_LEVELS, BotLevel, PLAYER_OPTIONS, PlayMode, SEATS_NOTE, botLevel, modeCard, OnlineGame, pieceOptions, costsEnergy } from '../../core/play-modes';
 import { PartyBgComponent } from '../../shared/party-bg';
 import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
@@ -62,6 +62,7 @@ import { sudokuLevel } from '../../games/sudoku/sudoku';
 import { loadPicture, pictureCanvas, roomPictureData } from '../../core/art/room-picture';
 import { RoomSettingsFormComponent } from '../../shared/room-settings-form.component';
 import { GameSetupService } from '../../core/services/game-setup.service';
+import { GAMES } from '../../core/games';
 
 type Screen = 'connecting' | 'password' | 'queue' | 'lobby' | 'loading' | 'intro' | 'countdown' | 'playing' | 'waiting' | 'between' | 'out' | 'result' | 'error';
 const MENU_MUSIC_SCREENS = new Set<Screen>(['connecting', 'password', 'queue', 'lobby', 'error']);
@@ -129,6 +130,16 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   readonly community = inject(CommunityService);
   /** "u12" → 12 (bots have no account). */
+  readonly costsEnergy = costsEnergy;
+  /** Shown as a bot (a showcase room's host plays as a regular player). */
+  botLike(p: { isBot: boolean; asPlayer?: boolean }): boolean {
+    return p.isBot && !p.asPlayer;
+  }
+  /** Showcase room: seconds until its host starts the match. */
+  readonly autoStartLeft = computed(() => {
+    const at = this.room()?.autoStartAt;
+    return at ? Math.max(0, Math.ceil((at - this.serverClock()) / 1000)) : null;
+  });
   userIdOf(participantId: string): number | null {
     return participantId.startsWith('u') ? Number(participantId.slice(1)) || null : null;
   }
@@ -298,6 +309,28 @@ export class ArenaComponent implements OnInit, OnDestroy {
     if (r.settings.party !== 'private' && r.settings.party !== 'teams' && this.hasBots()) return translate('arena.botsInLobby');
     return SEATS_NOTE[r.settings.party];
   });
+  /** How long this search has been running (ms). */
+  readonly searchMs = signal(0);
+  private searchFrom = 0;
+  /** The party lobby we searched from: its own updates (search cancelled) open the lobby again. */
+  private partyRoomId: string | null = null;
+  /** The match was found from the search screen: the loading card says so. */
+  readonly foundFromQueue = signal(false);
+  readonly myAvatar = computed(() => this.auth.user()?.avatar ?? '🙂');
+  /** Rivals already in the search, drawn around you on the radar. */
+  readonly queueOthers = computed(() => (this.queue()?.players ?? []).filter((x) => !x.me));
+  /** The games this search waits in (one, or several for a multi-game Hızlı Oyun). */
+  readonly searchGames = computed(() => {
+    const multi = this.multiQueues();
+    const grad = (g: string) => GAMES.find((x) => x.id === g)?.gradient ?? 'linear-gradient(135deg, #7c3aed, #4338ca)';
+    if (multi.length) return multi.map((m) => ({ game: m.game, gradient: grad(m.game), waiting: m.status?.waiting ?? 1, max: m.status?.maxPlayers ?? m.size }));
+    const g = (this.queue()?.game as GameId | undefined) ?? this.game();
+    return [{ game: g, gradient: grad(g), waiting: this.queue()?.waiting ?? 1, max: this.queue()?.maxPlayers ?? 0 }];
+  });
+  readonly gameGradient = computed(() => GAMES.find((x) => x.id === this.game())?.gradient ?? 'linear-gradient(135deg, #7c3aed, #4338ca)');
+  orbitAngle(i: number, n: number): number {
+    return -90 + (360 / Math.max(n, 1)) * i + (n % 2 ? 0 : 45);
+  }
   /** Matchmaking seats: who is waiting (you first), then free places. */
   readonly queueSeats = computed(() => {
     const q = this.queue();
@@ -598,6 +631,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
         // The party lobby went into matchmaking together.
         if (this.screen() !== 'queue') {
           this.pop.set(null);
+          this.partyRoomId = this.room()?.id ?? null;
           this.room.set(null);
           this.kind.set(e.data.kind);
           this.screen.set('queue');
@@ -613,7 +647,12 @@ export class ArenaComponent implements OnInit, OnDestroy {
         this.syncRoomPicture(e.data.pictureVer ?? 0);
         // A party lobby that started with its own bots plays its mode right in the room.
         if (e.data.phase !== 'lobby' && e.data.kind !== this.kind()) this.kind.set(e.data.kind);
-        if (e.data.phase === 'lobby' && this.screen() !== 'error') this.screen.set('lobby');
+        // A match made by matchmaking starts right away: stay on the search screen meanwhile
+        // (friend rooms and party lobbies still open their lobby).
+        if (e.data.phase === 'lobby' && this.screen() !== 'error') {
+          const fromSearch = this.screen() === 'queue' && e.data.id !== this.partyRoomId;
+          if (!fromSearch) this.screen.set('lobby');
+        }
         break;
       case 'match:round':
         void this.startRound(e.data, false);
@@ -762,6 +801,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
           avatar: p.avatar,
           color: colors.get(p.name)?.color ?? '#888',
           isBot: p.isBot,
+          asPlayer: colors.get(p.name)?.asPlayer,
           finishedAt: p.finishTimeMs,
           progress: p.progress,
           left: false,
@@ -811,6 +851,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
     this.graceEndsAt.set(info.graceEndsAt ?? null);
     const game = ((info as RoundInfo & { game?: string }).game ?? this.room()?.game ?? this.game()) as GameId;
     this.game.set(game);
+    // A round can arrive twice while loading (rejoin sync): keep the "match found" look.
+    this.foundFromQueue.set(this.screen() === 'queue' || (this.screen() === 'loading' && this.foundFromQueue()));
     const continuingRush = this.kind() === 'rush' && !resuming && (!!this.engine || (game !== 'jigsaw' && this.screen() === 'playing'));
     if (!continuingRush) this.screen.set('loading');
     this.engine?.destroy();
@@ -1496,6 +1538,13 @@ export class ArenaComponent implements OnInit, OnDestroy {
     this.idleLeft.set(this.idle.outIn());
     const now = this.arena.serverNow();
     this.serverClock.set(now);
+    if (this.screen() === 'queue') {
+      this.searchFrom ||= now;
+      this.searchMs.set(now - this.searchFrom);
+    } else if (this.searchFrom) {
+      this.searchFrom = 0;
+      this.searchMs.set(0);
+    }
     const r = this.round();
     if (r && (this.screen() === 'playing' || this.screen() === 'waiting')) {
       const me = this.me();
