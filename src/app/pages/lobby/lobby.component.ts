@@ -230,9 +230,9 @@ export class LobbyComponent implements OnInit {
     this.router.navigate([path], query ? { queryParams: query } : {});
   }
 
-  /** Big OYNA: first pick a game, then its own lobby shows the modes. */
+  /** Big OYNA: one screen with quick match (any or some games), rooms and the other modes. */
   play(): void {
-    this.go('/oyunlar');
+    this.go('/oyna');
   }
 
   logout(): void {

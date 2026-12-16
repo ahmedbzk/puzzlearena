@@ -1,3 +1,8 @@
+/* Display font for screen titles and big buttons (Paytone One, SIL OFL), bundled.
+   Lilita One had no Ş, Ğ or İ (they fell back to another font). Paytone One has every
+   Turkish letter; size-adjust keeps it about as wide as the old font so layouts stay put. */
+@font-face { font-family: 'Paytone One'; font-style: normal; font-weight: 400; font-display: swap; src: url(assets/fonts/paytone-one.ttf) format('truetype'); size-adjust: 90%; }
+
 :root {
   --bg-0: #070a17;
   --bg-1: #0d1330;
@@ -13,6 +18,7 @@
   --radius: 16px;
   --gap: 16px;
   --nav-h: 70px;
+  --font-display: 'Paytone One', 'Segoe UI', system-ui, sans-serif;
   --font: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   --emoji-font: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
 }
@@ -195,4 +201,54 @@ html.scaled app-root {
   overflow: hidden;
   transform: scale(var(--s));
   transform-origin: 0 0;
+}
+
+/* ------------------------------------------------------------------ page turn (OYNA ↔ mode screens)
+   PageTurnService sets html[data-turn]: fwd = the old page is pulled from the top-right corner to
+   the bottom-left; back = the page is laid down again from the bottom-left to the top-right. */
+::view-transition-old(oyna-page),
+::view-transition-new(oyna-page) {
+  animation: none;
+  mix-blend-mode: normal;
+  height: 100%;
+  transform-origin: 0 100%;
+}
+html[data-turn='fwd']::view-transition-old(oyna-page) { z-index: 2; animation: page-peel 0.7s cubic-bezier(0.45, 0.05, 0.3, 1) both; }
+html[data-turn='fwd']::view-transition-new(oyna-page) { animation: page-under 0.7s ease-out both; }
+html[data-turn='back']::view-transition-new(oyna-page) { z-index: 2; animation: page-peel 0.7s cubic-bezier(0.45, 0.05, 0.3, 1) reverse both; }
+html[data-turn='back']::view-transition-old(oyna-page) { animation: page-under 0.7s ease-out reverse both; }
+@keyframes page-peel {
+  0% { clip-path: polygon(0 0, 100% 0, 100% 0, 100% 100%, 0 100%); transform: none; }
+  50% { clip-path: polygon(0 0, 0 0, 100% 100%, 100% 100%, 0 100%); transform: translate(-1.5%, 1.5%) rotate(-1.5deg); }
+  100% { clip-path: polygon(0 100%, 0 100%, 0 100%, 0 100%, 0 100%); transform: translate(-4%, 4%) rotate(-4deg); }
+}
+@keyframes page-under {
+  from { filter: brightness(0.5); }
+  to { filter: brightness(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(oyna-page), ::view-transition-new(oyna-page) { animation: none !important; }
+}
+
+/* The arena's "everyone is here" screen opens like an iris: an animatable radius. */
+@property --rv-r { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+
+// Every screen's back button: one chunky, high-contrast button that reads on any background.
+// !important because each screen still styles its own (position, spacing) with stronger selectors.
+.pa-back {
+  width: 58px !important;
+  height: 52px !important;
+  display: grid !important;
+  place-items: center;
+  padding: 0 !important;
+  border: 3px solid #ffd23f !important;
+  border-radius: 16px !important;
+  background: linear-gradient(180deg, #3b2f8f, #1c1652) !important;
+  box-shadow: 0 5px 0 #b7790f, 0 8px 16px rgba(0, 0, 0, 0.45) !important;
+  cursor: pointer;
+  transition: transform 0.1s, filter 0.15s;
+  app-icon { width: 32px !important; height: 32px !important; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5)); }
+  app-icon img { width: 100% !important; height: 100% !important; }
+  &:hover { filter: brightness(1.15); }
+  &:active { transform: translateY(4px); box-shadow: 0 1px 0 #b7790f, 0 4px 8px rgba(0, 0, 0, 0.4) !important; }
 }

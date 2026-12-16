@@ -1,7 +1,7 @@
 import { BotLevelSelectComponent } from '../../shared/bot-level-select.component';
 import { FriendsService } from '../../core/services/friends.service';
 import { MyClanTagComponent } from '../../shared/clan/my-clan-tag.component';
-import { viewW } from '../../core/viewport';
+import { viewH, viewW } from '../../core/viewport';
 import { EnergyService } from '../../core/services/energy.service';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild, computed, inject, signal, effect, untracked } from '@angular/core';
@@ -51,6 +51,8 @@ import { GameIconComponent } from '../../shared/game-icon.component';
 type LobbyPop = 'mode' | 'pieces' | 'rules' | 'picture' | 'invite' | 'settings' | null;
 import { JigsawEngine } from '../../games/jigsaw/render/jigsaw-engine';
 import { EmoteBarComponent } from '../../shared/emote-bar.component';
+import { NavbarComponent } from '../../shared/navbar.component';
+import { NgTemplateOutlet } from '@angular/common';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { CurtainService } from '../../shared/curtain/curtain.service';
 import { MedalComponent } from '../../shared/medal.component';
@@ -99,12 +101,26 @@ const GO = 'GO';
  * Online match screen: matchmaking, private room lobby, the puzzle itself
  * (one or more rounds), and the server-decided result.
  */
+/** A player on the "everyone is here" screen before a match. */
+interface RevealSeat {
+  id: string;
+  name: string;
+  avatar: string;
+  frame: string | null;
+  me: boolean;
+}
+/** How long the players stay in view (counted from when the screen is visible), and the exit. */
+const REVEAL_MS = 2400;
+const REVEAL_OUT_MS = 750;
+/** Each kind's colour on that screen. */
+const REVEAL_ACCENT: Partial<Record<ArenaKind, string>> = { duel: '#e0245e', royale: '#7c3aed', teams: '#0ea5e9', private: '#ec4899', quick: '#f59e0b', ranked: '#eab308' };
+
 @Component({
   selector: 'app-arena',
   standalone: true,
-  imports: [MatchAlertsComponent, BotLevelSelectComponent, MyClanTagComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, MatchRewardsComponent, RoomChatComponent, OnlineSudokuComponent, OnlineMemoryComponent, RoomSettingsFormComponent],
+  imports: [MatchAlertsComponent, BotLevelSelectComponent, MyClanTagComponent, AvatarComponent, TableBgComponent, FaceComponent, EmoteBarComponent, MatchExitComponent, PartyBgComponent, TranslatePipe, HudCornerComponent, GameIconComponent, NoEmojiPipe, IconsPipe, MedalComponent, MatchRewardsComponent, RoomChatComponent, OnlineSudokuComponent, OnlineMemoryComponent, RoomSettingsFormComponent, NavbarComponent, NgTemplateOutlet],
   templateUrl: './arena.component.html',
-  styleUrls: ['../play/play.component.scss', './arena.component.scss', './arena-teams.scss'],
+  styleUrls: ['../play/play.component.scss', './arena.component.scss', './arena-teams.scss', './arena-room.scss'],
 })
 export class ArenaComponent implements OnInit, OnDestroy {
   /** Server-sent messages (Turkish) in the player's language. */
@@ -273,9 +289,9 @@ export class ArenaComponent implements OnInit, OnDestroy {
   readonly seatsNote = computed(() => SEATS_NOTE[this.room()?.settings.party ?? 'private']);
   readonly hostButton = computed(() => {
     const r = this.room();
-    if (r?.settings.party === 'teams') return translate(r.participants.length < 4 ? 'arena.startBotCaps' : 'arena.startCaps');
-    if (!r || r.settings.party === 'private') return translate(r && r.participants.length < 2 ? 'arena.startBotCaps' : 'arena.startCaps');
-    return translate(this.hasBots() ? 'arena.startBotsCaps' : 'arena.findRivalsCaps');
+    // Private and team rooms just start (empty seats are filled with bots); open-mode rooms look for rivals first.
+    if (!r || r.settings.party === 'private' || r.settings.party === 'teams') return translate('arena.startCaps');
+    return translate(this.hasBots() ? 'arena.startCaps' : 'arena.findRivalsCaps');
   });
   /** Drawn icon in front of the host's start button (null: plain "START!"). */
   readonly hostIcon = computed(() => {
@@ -316,6 +332,19 @@ export class ArenaComponent implements OnInit, OnDestroy {
   private partyRoomId: string | null = null;
   /** The match was found from the search screen: the loading card says so. */
   readonly foundFromQueue = signal(false);
+  /** Before the first round: every player fitted in the middle, then the board opens behind them. */
+  readonly reveal = signal<{ seats: RevealSeat[]; teams: RevealSeat[][] | null; size: number; rows: number; accent: string; art: string | null; out: boolean } | null>(null);
+  private revealSince = 0;
+  /** The entrance plays once the curtain starts opening, not behind it. */
+  readonly revealLive = computed(() => ['opening', 'idle'].includes(this.curtain.state()));
+  private readonly revealClock = effect(() => {
+    if (this.revealShown() && this.revealLive()) untracked(() => (this.revealSince ||= Date.now()));
+  });
+  /** Only over the match start: a result, error or lobby never sits under it. */
+  readonly revealShown = computed(() => {
+    const v = this.reveal();
+    return v && ['loading', 'intro', 'countdown'].includes(this.screen()) ? v : null;
+  });
   readonly myAvatar = computed(() => this.auth.user()?.avatar ?? '🙂');
   /** Rivals already in the search, drawn around you on the radar. */
   readonly queueOthers = computed(() => (this.queue()?.players ?? []).filter((x) => !x.me));
@@ -358,6 +387,15 @@ export class ArenaComponent implements OnInit, OnDestroy {
     return [ps.filter((p) => p.team === 0), ps.filter((p) => p.team === 1)];
   });
   readonly myTeam = computed(() => this.me()?.team ?? null);
+  /** Room lobby cards: a big character each, smaller when the room seats more than four. */
+  readonly cardAvatar = computed(() => ((this.room()?.settings.maxPlayers ?? 2) > 4 ? 64 : 110));
+  /** Participant id → avatar, for the chat's faces. */
+  readonly seatAvatars = computed(() => Object.fromEntries((this.room()?.participants ?? []).map((p) => [p.id, p.avatar])));
+  /** Role line on a lobby card. */
+  seatRole(p: RoomParticipant): string {
+    const host = this.room()?.hostId === p.id;
+    return translate(p.isMe ? 'room.role.you' : host ? 'room.role.host' : this.botLike(p) ? 'room.role.bot' : p.away ? 'room.role.away' : 'room.role.player');
+  }
   /** Start button: a team room fills its empty seats with bots. */
   startFill(): boolean {
     const r = this.room();
@@ -583,6 +621,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
           });
       if (ack.ok) {
         this.screen.set('lobby');
+        // "Arkadaşınla oyna" on a mode screen: the new room opens with the invite card up.
+        if (!code && q.get('davet') === '1') this.pop.set('invite');
         const own = this.setup.customImage();
         if (!code && q.get('picture') === 'custom' && own) void this.sendRoomPicture(own);
       } else if (code && ack.code === 'password') {
@@ -600,7 +640,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
         .split(',')
         .map((e) => e.split('.'))
         .filter(([g, k, n]) => !!g && (k === 'quick' || k === 'ranked') && Number(n) > 0)
-        .slice(0, 3)
+        .slice(0, 6)
         .map(([g, k, n]) => ({ game: g as GameId, kind: k as 'quick' | 'ranked', mode: Number(n), variant, players }));
       if (entries.length) this.game.set(entries[0].game);
       this.multiQueues.set(entries.map((e) => ({ game: e.game, ranked: e.kind === 'ranked', size: e.mode, status: null })));
@@ -686,7 +726,12 @@ export class ArenaComponent implements OnInit, OnDestroy {
         break;
       case 'match:emote':
         // Blocked players' emotes are not shown.
-        if (!this.community.isBlocked(this.userIdOf(e.data.id))) this.emotes.show(e.data.id, e.data.emoji);
+        if (!this.community.isBlocked(this.userIdOf(e.data.id))) {
+          this.emotes.show(e.data.id, e.data.emoji);
+          // In the room lobby the emote also lands in the chat, as a sticker.
+          const who = this.screen() === 'lobby' ? this.room()?.participants.find((p) => p.id === e.data.id) : null;
+          if (who) this.chatLines.update((l) => [...l, { id: -Date.now(), pid: who.id, name: who.name, avatar: who.avatar, text: '', at: Date.now(), emote: e.data.emoji }].slice(-30));
+        }
         break;
       case 'match:end':
         this.stopWatching();
@@ -855,6 +900,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
     this.foundFromQueue.set(this.screen() === 'queue' || (this.screen() === 'loading' && this.foundFromQueue()));
     const continuingRush = this.kind() === 'rush' && !resuming && (!!this.engine || (game !== 'jigsaw' && this.screen() === 'playing'));
     if (!continuingRush) this.screen.set('loading');
+    if (!resuming && !continuingRush && info.round === 0) this.openReveal();
     this.engine?.destroy();
     this.engine = undefined;
     this.stageRef.nativeElement.innerHTML = '';
@@ -940,6 +986,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
   private async runCountdown(startsAt: number, token: number): Promise<void> {
     await this.curtain.whenRevealed();
     if (this.destroyed || token !== this.engineToken) return;
+    await this.closeReveal(startsAt);
+    if (this.destroyed || token !== this.engineToken) return;
     // Opening show in the time before 5-4-3-2-1 (jigsaw: pieces fly apart; memory: every card shown).
     const show = this.pendingShow;
     this.pendingShow = null;
@@ -978,6 +1026,43 @@ export class ArenaComponent implements OnInit, OnDestroy {
     });
   }
 
+  private openReveal(): void {
+    const kind = this.kind();
+    const list = (this.room()?.participants ?? []).filter((p) => !p.left);
+    if (kind === 'daily' || kind === 'rush' || list.length < 2) {
+      this.reveal.set(null);
+      return;
+    }
+    const mine = this.myId();
+    const seat = (p: RoomParticipant): RevealSeat => ({ id: p.id, name: p.name, avatar: p.avatar, frame: p.frame ?? null, me: p.id === mine });
+    // You first (left / top), the rest in seat order.
+    const sorted = [...list].sort((a, b) => Number(b.id === mine) - Number(a.id === mine));
+    const teamed = list.some((p) => p.team === 0 || p.team === 1);
+    const teams = teamed ? [0, 1].map((t) => sorted.filter((p) => p.team === t).map(seat)) : null;
+    const n = list.length;
+    const rows = teamed || n <= 4 ? 1 : 2;
+    // As big as fits: two players get the big VS look, eight sit in two rows of four.
+    const base = n === 2 ? 170 : teamed ? 130 : n <= 4 ? 140 : 112;
+    const size = Math.round(Math.max(70, Math.min(base, (viewH() * 0.4) / rows, (viewW() * 0.78) / (rows === 2 ? 4 : teamed ? 5 : n) - 30)));
+    this.reveal.set({ seats: sorted.map(seat), teams, size, rows, accent: REVEAL_ACCENT[kind] ?? '#7c3aed', art: modeCard(kind as PlayMode)?.art ?? null, out: false });
+    this.revealSince = 0;
+  }
+
+  /** Keeps the players in view long enough, then plays the exit and removes the screen. */
+  private async closeReveal(startsAt: number): Promise<void> {
+    if (!this.reveal()) return;
+    // Seen for at least REVEAL_MS once visible, but never eating the opening show + 5-4-3-2-1.
+    const budget = startsAt - this.arena.serverNow() - 5000 - 2200 - REVEAL_OUT_MS;
+    const seen = this.revealSince ? Date.now() - this.revealSince : 0;
+    const hold = Math.min(Math.max(REVEAL_MS - seen, 1600), budget);
+    if (hold > 0) await new Promise<void>((resolve) => this.later(hold, resolve));
+    if (!this.reveal()) return;
+    this.reveal.update((v) => v && { ...v, out: true });
+    this.sound.swoosh();
+    await new Promise<void>((resolve) => this.later(REVEAL_OUT_MS, resolve));
+    this.reveal.set(null);
+  }
+
   private async peekMemory(faces: number[], ms: number, token: number): Promise<void> {
     // Shown since the board appeared; 1 s from the moment the curtain is open.
     this.memoryPeek.set(faces);
@@ -990,6 +1075,7 @@ export class ArenaComponent implements OnInit, OnDestroy {
 
   private go(): void {
     // Round already running (joined late): no opening show, start from the table / closed cards.
+    this.reveal.set(null);
     this.memoryPeek.set(null);
     if (this.pendingShow) {
       this.pendingShow = null;

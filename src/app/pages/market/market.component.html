@@ -595,6 +595,9 @@
 
 @if (confirmingBundle(); as b) {
   <app-bundle-showcase [value]="b" [busy]="busy() !== null" [endsIn]="endsIn(b.endsAt)" (closed)="confirmingBundle.set(null)" (buy)="buyShowcase()" (tryOn)="tryShowcase()" />
+  @if (askBundle()) {
+    <app-confirm-buy [what]="text(b.name)" [price]="b.price" currency="gems" [left]="(auth.user()?.gems ?? 0) - b.price" [busy]="busy() !== null" (ok)="confirmBundle()" (cancel)="askBundle.set(false)" />
+  }
 }
 
 @if (confirmingGold(); as o) {

@@ -185,6 +185,46 @@
     </div>
   }
 
+  <!-- ============================================================ everyone is here (before the first round) -->
+  @if (revealShown(); as v) {
+    <div class="rv" [class.live]="revealLive()" [class.out]="v.out" [style.--rc]="v.accent" [style.--av.px]="v.size">
+      <span class="rv-beam l"></span><span class="rv-beam r"></span>
+      <div class="rv-head">
+        @if (foundFromQueue()) {<p class="rv-tag">{{ 'arena.matchFound' | t }}</p>}
+        <h2>@if (v.art) {<app-icon [name]="v.art" />} {{ 'arena.kind.' + kind() | t }}</h2>
+        <p class="rv-sub"><app-icon [name]="game()" /> {{ 'game.' + game() + '.name' | t }}@if (round(); as r) { · {{ sizeText(r.mode, r.pieceCount) }}}</p>
+      </div>
+
+      <ng-template #seatT let-p let-i="i">
+        <span class="rv-seat" [class.me]="p.me" [style.--i]="i">
+          <app-avatar [emoji]="p.avatar" [frame]="p.frame" [size]="v.size" />
+          @if (p.me) {<i class="rv-you">{{ 'mscreen.you' | t }}</i>}
+          <b>{{ p.name }}</b>
+        </span>
+      </ng-template>
+
+      @if (v.teams; as teams) {
+        <div class="rv-field teams">
+          <div class="rv-team a">@for (p of teams[0]; track p.id; let i = $index) {<ng-container *ngTemplateOutlet="seatT; context: { $implicit: p, i: i }" />}</div>
+          <span class="rv-vs">VS</span>
+          <div class="rv-team b">@for (p of teams[1]; track p.id; let i = $index) {<ng-container *ngTemplateOutlet="seatT; context: { $implicit: p, i: i + teams[0].length }" />}</div>
+        </div>
+      } @else if (v.seats.length === 2) {
+        <div class="rv-field duo">
+          <ng-container *ngTemplateOutlet="seatT; context: { $implicit: v.seats[0], i: 0 }" />
+          <span class="rv-vs">VS</span>
+          <ng-container *ngTemplateOutlet="seatT; context: { $implicit: v.seats[1], i: 1 }" />
+        </div>
+      } @else {
+        <div class="rv-field grid" [class.two]="v.rows === 2">
+          @for (p of v.seats; track p.id; let i = $index) {<ng-container *ngTemplateOutlet="seatT; context: { $implicit: p, i: i }" />}
+        </div>
+      }
+
+      <div class="rv-foot"><span class="rv-bar"><i></i></span>{{ 'arena.loadingGame' | t }}</div>
+    </div>
+  }
+
   <!-- ============================================================ overlays -->
 
   @switch (screen()) {
@@ -225,7 +265,7 @@
       <div class="mm-screen" [style.--c]="queueCard().color">
         <app-hud-corner />
         <app-party-bg [accent]="queueCard().color" />
-        <button class="mm-back" (click)="leave()" [title]="'arena.stopSearch' | t"><app-icon name="arrow-left" /></button>
+        <button class="mm-back pa-back" (click)="leave()" [title]="'arena.stopSearch' | t"><app-icon name="arrow-left" /></button>
         <div class="mm-wrap">
           <span class="mm-mode" [class.ranked]="queueCard().id === 'ranked'">
             @if (queueCard().art) {<app-icon [name]="queueCard().art!" />} {{ queueCard().name }}
@@ -275,7 +315,7 @@
               @if (q.startsInMs !== null) {
                 {{ 'arena.matchStarts' | t }}: <b>{{ format(q.startsInMs) }}</b>
               } @else {
-                {{ 'arena.needPlayers' | t: { n: q.needed } }}
+                {{ 'arena.searchingReal' | t }}
               }
             } @else {
               {{ 'arena.joiningQueue' | t }}
@@ -288,42 +328,36 @@
 
     @case ('lobby') {
       @if (room(); as r) {
-        <div class="party-screen">
-          <app-hud-corner />
-          <app-party-bg [accent]="partyCard().color" />
-
-          <div class="party-card compact room2" [style.--c]="partyCard().color" [style.--g]="partyCard().gradient">
-            <!-- Room hero: mode badge, name, code + invite -->
-            <header class="rm-hero">
-              <button class="rm-back" (click)="leave()" [title]="'arena.leaveLobby' | t"><app-icon class="bk" name="arrow-left" /></button>
-              <span class="rm-badge">@if (partyCard().art) {<app-icon [name]="partyCard().art!" />} @else { {{ partyCard().icon }} }</span>
-              <div class="rm-who">
-                <h2>{{ roomName() }}</h2>
-                <p>{{ partyCard().text }}</p>
-                <span class="rm-tags">
-                  @if (r.locked) {
-                    <span class="tag lock"><app-icon name="lock" /> {{ 'arena.passwordOn' | t }}</span>
-                  }
-                  @for (t of partyCard().tags; track t; let i = $index) {
-                    <span class="tag"><app-icon [name]="partyCard().tagArt[i]" /> {{ t | noEmoji }}</span>
-                  }
-                </span>
-              </div>
-              <div class="rm-actions">
+        <div class="room3" [class.teams]="isTeamRoom()" [style.--c]="partyCard().color" [style.--g]="partyCard().gradient">
+          <app-navbar />
+          <div class="r3-page">
+            <div class="r3">
+              <!-- title row: back, room, facts, code, invite, settings -->
+              <header class="r3-bar">
+                <button class="r3-back pa-back" (click)="leave()" [title]="'arena.leaveLobby' | t"><app-icon name="arrow-left" /></button>
+                <app-icon class="r3-game" [name]="game()" />
+                <div class="r3-who">
+                  <h1>{{ roomName() }}</h1>
+                  <span class="r3-tags">
+                    <span class="tag"><app-icon [name]="partyCard().art ?? 'friends'" /> {{ 'arena.kind.' + r.settings.party | t }}</span>
+                    @if (pieceChoices().length) {
+                    <span class="tag">@if (game() !== 'sudoku') { {{ 'arena.pieces' | t: { n: r.settings.mode } }} · } {{ pieceName(r.settings.mode) }}</span>
+                    }
+                    @if (game() === 'jigsaw' && r.settings.sabotage) {
+                      <span class="tag"><app-icon name="tornado" /> {{ 'arena.sabotage' | t }}</span>
+                    }
+                    @if (r.locked) {
+                      <span class="tag"><app-icon name="lock" /> {{ 'arena.passwordOn' | t }}</span>
+                    }
+                  </span>
+                </div>
                 @if (r.code) {
-                  <div class="rm-code">
-                    <small><app-icon name="key" /> {{ 'arena.roomCode' | t | noEmoji }}</small>
-                    <b>{{ r.code }}</b>
-                    <button class="rm-copy" [class.done]="copied()" (click)="copyCode()" [title]="'arena.copy' | t">
-                      <app-icon name="copy" /> {{ (copied() ? 'arena.copied' : 'arena.copy') | t | noEmoji }}
-                    </button>
-                  </div>
-                }
-                @if (isFriendRoom() && r.code) {
-                  <button class="share-btn" [disabled]="sharing()" (click)="shareRoom()" [title]="'arena.shareChatHint' | t"><app-icon name="chat" /> {{ 'arena.shareChat' | t }}</button>
+                  <button class="r3-code" [class.done]="copied()" (click)="copyCode()" [title]="'arena.copy' | t">
+                    <app-icon name="key" /> <b>{{ r.code }}</b> <app-icon name="copy" />
+                  </button>
                 }
                 <div class="rm-invite-wrap">
-                  <button class="invite-btn" (click)="toggle('invite')"><app-icon name="invite" /> {{ 'arena.inviteFriends' | t | noEmoji }}</button>
+                  <button class="r3-btn blue" (click)="toggle('invite')"><app-icon name="invite" /> {{ 'arena.invite' | t }}</button>
                   @if (pop() === 'invite') {
                     <div class="pc-pop-backdrop" (click)="pop.set(null)"></div>
                     <div class="invite-card">
@@ -334,7 +368,7 @@
                         <button class="main" (click)="copyCode()"><app-icon name="copy" /> {{ (copied() ? 'arena.copied' : 'arena.copyCodeBtn') | t | noEmoji }}</button>
                         <button (click)="copyInvite()"><app-icon name="invite" /> {{ 'arena.inviteMessage' | t | noEmoji }}</button>
                       </div>
-                      <h4 class="fr-title"><span class="itx" [innerHTML]="'arena.yourFriends' | t  | icons"></span></h4>
+                      <h4 class="fr-title"><span class="itx" [innerHTML]="'arena.yourFriends' | t | icons"></span></h4>
                       <ul class="fr-list">
                         @for (f of friends.list()?.friends ?? []; track f.id) {
                           <li>
@@ -351,203 +385,185 @@
                     </div>
                   }
                 </div>
-              </div>
-            </header>
+                @if (isHost()) {
+                  <button class="r3-btn" (click)="openSettings()" [title]="'arena.editSettings' | t"><app-icon name="gear" /> {{ 'room.settings' | t }}</button>
+                }
+              </header>
 
-            <div class="rm-body">
-              <div class="rm-left">
-                <!-- Seats -->
-                <section class="rm-seats">
-                  <h3 class="lb2-title"><app-icon name="friends" /> {{ 'arena.players' | t | noEmoji }} <small>{{ r.participants.length }}/{{ r.settings.maxPlayers }}</small></h3>
-                  @if (isTeamRoom()) {
-                  <div class="team-cols">
-                    @for (t of [0, 1]; track t) {
-                      <div class="team-col" [class.t1]="t === 1" [class.mine]="myTeam() === t">
-                        <h4>{{ (t === 0 ? 'arena.teamA' : 'arena.teamB') | t }} <small>{{ teamMembers()[t].length }}/2</small>
-                          @if (myTeam() === t) {<span class="yours">{{ 'arena.yourTeam' | t }}</span>}
-                        </h4>
-                        @for (p of teamMembers()[t]; track p.id) {
-                          <div class="tm" [class.me]="p.isMe" [class.ready]="p.ready" [style.--c]="p.color">
-                            <app-avatar [emoji]="p.avatar" [frame]="p.frame" [size]="44" />
-                            <span class="tm-who">
-                              <b>@if (p.id === r.hostId) {<app-icon class="tm-crown" name="crown" />} {{ p.name }}</b>
-                              @if (botLike(p)) {
-                                <app-bot-level-select [value]="p.botLevel ?? 'normal'" [disabled]="!isHost()" [compact]="true" (changed)="setBotLevelTo(p, $event)" />
-                              } @else {
-                                <small class="pl-ready" [class.wait]="!p.ready">{{ (p.ready ? 'arena.ready' : 'arena.gettingReady') | t }}</small>
-                              }
-                            </span>
-                            @if (isHost()) {
-                              <button class="tm-move" (click)="moveTeam(p)" [title]="'arena.moveTeam' | t">⇄</button>
-                              @if (p.id !== r.hostId) {
-                                <button class="tm-kick" (click)="kick(p)" [title]="(p.isBot ? 'arena.removeBot' : 'arena.kick') | t">✕</button>
-                              }
-                            }
-                          </div>
+              <div class="r3-body">
+                <!-- ============================================================ players -->
+                <section class="r3-stage">
+                  @if (game() === 'jigsaw') {
+                    <button class="r3-pic" [class.host]="isHost()" [disabled]="!isHost()" (click)="openSettings()" [title]="isHost() ? ('arena.editSettings' | t) : ''">
+                      <span class="pic">
+                        @if (r.settings.picture === 'random' || !pictureSrc(r.settings.picture)) {
+                          <app-icon name="dice" />
+                        } @else {
+                          <img [src]="pictureSrc(r.settings.picture)" alt="" />
                         }
-                        @for (_ of [0, 1].slice(teamMembers()[t].length); track $index) {
-                          @if (myTeam() !== t) {
-                            <button class="tm empty join" (click)="joinTeam(t)"><span class="tm-plus">+</span> {{ 'arena.joinTeam' | t }}</button>
-                          } @else {
-                            <button class="tm empty" (click)="toggle('invite')"><span class="tm-plus"><app-icon name="invite" /></span> {{ 'arena.seatFree' | t }}</button>
+                      </span>
+                      <span class="txt">
+                        <small>{{ 'arena.lobbyPicture' | t }}</small>
+                        <b>{{ r.settings.picture === 'custom' ? ('arena.ownPicture' | t) : r.settings.picture === 'random' ? ('arena.random' | t) : pictureName(r.settings.picture) }}</b>
+                        @if (r.settings.picture === 'random') {<em>{{ 'arena.randomPicHint' | t }}</em>}
+                      </span>
+                    </button>
+                  }
+                  <div class="r3-seats" [class.many]="r.settings.maxPlayers > 4">
+                    @if (isTeamRoom()) {
+                      @for (t of [0, 1]; track t) {
+                        <div class="r3-team" [class.t1]="t === 1">
+                          @for (p of teamMembers()[t]; track p.id) {
+                            <ng-container *ngTemplateOutlet="seat; context: { $implicit: p, r: r }" />
                           }
+                          @for (_ of [0, 1].slice(teamMembers()[t].length); track $index) {
+                            <div class="pc empty" [class.t1]="t === 1">
+                              <span class="q">?</span>
+                              <b>{{ 'arena.seatFree' | t }}</b>
+                              @if (myTeam() !== t) {
+                                <button class="pc-btn yellow" (click)="joinTeam(t)">{{ 'arena.joinTeam' | t }}</button>
+                              }
+                              <button class="pc-btn blue" (click)="toggle('invite')">{{ 'arena.invite' | t }}</button>
+                              @if (canAddBot()) {
+                                <button class="pc-btn" (click)="addBot()">{{ 'room.addBot' | t }}</button>
+                              }
+                            </div>
+                          }
+                        </div>
+                        @if (t === 0) {
+                          <div class="r3-vs"><span>VS</span><small>{{ 'arena.readyCount' | t: { n: readyCount(), total: r.participants.length } }}</small></div>
                         }
-                      </div>
+                      }
+                    } @else {
+                      @for (p of r.participants; track p.id; let i = $index) {
+                        <ng-container *ngTemplateOutlet="seat; context: { $implicit: p, r: r }" />
+                        @if (r.settings.maxPlayers === 2 && i === 0) {
+                          <div class="r3-vs"><span>VS</span></div>
+                        }
+                      }
+                      @for (_ of emptySlots(); track $index) {
+                        @if (r.settings.maxPlayers === 2 && r.participants.length === 0 && $index === 1) {
+                          <div class="r3-vs"><span>VS</span></div>
+                        }
+                        <div class="pc empty">
+                          @if (isFriendRoom() || hasBots()) {
+                            <span class="q">?</span>
+                            <b>{{ 'arena.seatFree' | t }}</b>
+                            <button class="pc-btn blue" (click)="toggle('invite')">{{ 'arena.invite' | t }}</button>
+                            @if (canAddBot()) {
+                              <button class="pc-btn" (click)="addBot()">{{ 'room.addBot' | t }}</button>
+                            }
+                          } @else {
+                            <span class="q search"><span class="spin-dot"></span></span>
+                            <b>{{ 'room.searching' | t }}</b>
+                            <button class="pc-btn blue" (click)="toggle('invite')">{{ 'arena.invite' | t }}</button>
+                            @if (canAddBot()) {
+                              <button class="pc-btn" (click)="addBot()">{{ 'room.addBot' | t }}</button>
+                            }
+                          }
+                        </div>
+                      }
                     }
                   </div>
-                  } @else {
-                  <div class="seat-grid" [class.many]="r.settings.maxPlayers > 4">
-                    @for (p of r.participants; track p.id; let i = $index) {
-                      <div class="rs" [class.me]="p.isMe" [class.ready]="p.ready" [style.--c]="p.color" [style.animation-delay.ms]="i * 60">
-                        @if (p.id === r.hostId) {
-                          <span class="rs-crown" [title]="'arena.host' | t | noEmoji"><app-icon name="crown" /></span>
-                        }
-                        @if (isHost() && p.id !== r.hostId) {
-                          <button class="rs-kick" (click)="kick(p)" [title]="(p.isBot ? 'arena.removeBot' : 'arena.kick') | t">✕</button>
-                        }
-                        <app-avatar [emoji]="p.avatar" [frame]="p.frame" [size]="r.settings.maxPlayers > 4 ? 46 : 56" [class.tap]="!p.isBot && !p.isMe" (click)="!p.isBot && !p.isMe && community.openCard(userIdOf(p.id), 'room:' + r.code)" />
-                        <b class="rs-name">{{ p.name }}</b>
-                        @if (p.isMe) {<app-my-clan-tag class="rs-clan" [size]="20" />}
-                        <small class="rs-sub"><span class="itx" [innerHTML]="(p.isMe ? 'arena.youSuffix' : p.id === r.hostId ? 'arena.host' : botLike(p) ? 'arena.bot' : p.away ? 'arena.awaitingConn' : 'arena.player') | t | icons"></span></small>
-                        @if (botLike(p)) {
-                          <app-bot-level-select [value]="p.botLevel ?? 'normal'" [disabled]="!isHost()" [compact]="true" (changed)="setBotLevelTo(p, $event)" [title]="'arena.botLevel' | t" />
-                        } @else {
-                          <span class="pl-ready" [class.wait]="!p.ready">{{ (p.ready ? 'arena.ready' : 'arena.gettingReady') | t }}</span>
-                        }
-                      </div>
+
+                  <footer class="r3-foot">
+                    @if (isTeamRoom() && myTeam() !== null) {
+                      <button class="r3-act" (click)="joinTeam(myTeam() === 0 ? 1 : 0)"><app-icon name="friends" /> {{ 'room.switchTeam' | t }}</button>
                     }
-                    @for (_ of emptySlots(); track $index) {
-                      <button class="rs empty" [disabled]="!(isFriendRoom() || hasBots())" (click)="toggle('invite')">
-                        <span class="rs-ghost">@if (isFriendRoom() || hasBots()) {<app-icon name="invite" />} @else {<span class="spin-dot"></span>}</span>
-                        <b class="rs-name">{{ 'arena.seatFree' | t }}</b>
-                        <small class="rs-sub">{{ (isFriendRoom() || hasBots() ? 'arena.invite' : 'arena.willSearch') | t }}</small>
+                    <p class="r3-note">
+                      @if (autoStartLeft(); as sec) {
+                        <b class="auto-start">{{ 'arena.hostStarting' | t: { n: sec } }}</b>
+                      } @else {
+                        {{ (isHost() ? 'arena.hostStartHint' : 'arena.guestStartHint') | t }}
+                      }
+                      @if (costsEnergy(r.settings.party)) {
+                        <span class="energy-line" [class.empty]="!energyLeft()">
+                          <app-icon name="energy" /> {{ (energyLeft() ? ('arena.energyCost' | t: { n: energyLeft() }) : ('arena.noEnergy' | t)) | noEmoji }}
+                        </span>
+                      }
+                    </p>
+                    @if (isHost()) {
+                      <button class="r3-go" [disabled]="!allReady()" (click)="startRoom(startFill())">
+                        {{ hostButton() | noEmoji }}
+                        <small>{{ 'arena.readyCount' | t: { n: readyCount(), total: r.participants.length } }}</small>
+                      </button>
+                    } @else {
+                      <button class="r3-go" [class.done]="me()?.ready" (click)="toggleReady()">
+                        {{ (me()?.ready ? 'arena.youreReady' : 'arena.readyBtn') | t | noEmoji }}
+                        <small>{{ 'arena.readyCount' | t: { n: readyCount(), total: r.participants.length } }}</small>
                       </button>
                     }
-                  </div>
-                  }
-                  @if (canAddBot()) {
-                    <div class="pl-add">
-                      <span class="pl-add-label"><app-icon name="bot" /> {{ 'arena.addBot' | t | noEmoji }}</span>
-                      <app-bot-level-select [value]="newBotLevel()" (changed)="newBotLevel.set($event)" [title]="'arena.newBotLevel' | t" />
-                      <button class="add-go" (click)="addBot()">{{ 'arena.add' | t }}</button>
-                    </div>
-                  }
-                  <p class="lb2-note">{{ lobbyNote() }}</p>
+                  </footer>
                 </section>
-                <app-room-chat class="rm-chat" [lines]="chatLines()" [myPid]="myId()" [colors]="seatColors()" [enabled]="humanCount() > 1" (send)="sendChat($event)" />
-              </div>
 
-              <section class="lb2-panel rm-settings">
-                <h3 class="lb2-title">
-                  <app-icon name="gear" /> {{ 'arena.roomSettings' | t }}
-                  @if (!isHost()) {
-                    <small>{{ 'arena.hostPicks' | t }}</small>
-                  }
-                </h3>
-                <div class="sum-grid">
-                  <div class="sum" style="--oc: #3b82f6">
-                    <span class="sum-ico"><app-icon name="friends" /></span>
-                    <small>{{ 'arena.playerCount' | t }}</small>
-                    <b>{{ r.settings.maxPlayers }}</b>
-                  </div>
-                  @if (pieceChoices().length) {
-                    <div class="sum" style="--oc: #f59e0b">
-                      <span class="sum-ico"><app-icon [name]="game()" /></span>
-                      <small>{{ sizeKey() | t }}</small>
-                      <b>@if (game() !== 'sudoku') { {{ r.settings.mode }} } <i>{{ pieceName(r.settings.mode) }}</i></b>
-                    </div>
-                  }
-                  @if (game() === 'jigsaw') {
-                  <div class="sum" style="--oc: #8b5cf6">
-                    <span class="sum-ico"><app-icon [name]="r.settings.variant === 'rotate' ? 'rotate' : 'scroll'" /></span>
-                    <small>{{ 'arena.rules' | t }}</small>
-                    <b>{{ (r.settings.variant === 'rotate' ? 'arena.rotatingShort' : 'arena.classic') | t | noEmoji }}</b>
-                  </div>
-                  }
-                  @if (game() === 'jigsaw' && (r.settings.party === 'private' || r.settings.party === 'duel')) {
-                    <div class="sum" style="--oc: #ef4444">
-                      <span class="sum-ico"><app-icon name="swords" /></span>
-                      <small>{{ 'arena.sabotage' | t }}</small>
-                      <b>{{ (r.settings.sabotage ? 'arena.on' : 'arena.off') | t | noEmoji }}</b>
-                    </div>
-                  }
-                  @if (game() === 'jigsaw' && r.settings.party === 'private') {
-                    <div class="sum" style="--oc: #ec4899">
-                      @if (r.settings.picture === 'random') {
-                        <span class="sum-ico"><app-icon name="dice" /></span>
-                      } @else {
-                        <img class="sum-thumb" [src]="pictureSrc(r.settings.picture)" alt="" />
-                      }
-                      <small>{{ 'arena.picture' | t }}</small>
-                      <b>{{ r.settings.picture === 'random' ? ('arena.random' | t) : ('art.' + r.settings.picture + '.name' | t) }}</b>
-                    </div>
-                    <div class="sum" [class.lock-on]="r.locked" style="--oc: #eab308">
-                      <span class="sum-ico"><app-icon name="lock" /></span>
-                      <small>{{ 'arena.password' | t }}</small>
-                      <b>{{ (r.locked ? 'arena.passwordOn' : 'arena.passwordNone') | t }}</b>
-                    </div>
-                  }
-                </div>
-                @if (isHost()) {
-                  <button class="edit-btn" (click)="openSettings()"><app-icon name="gear" /> {{ 'arena.editSettings' | t }}</button>
-                }
-              </section>
+                <!-- ============================================================ chat + emotes -->
+                <aside class="r3-side">
+                  <app-room-chat class="r3-chat" [lines]="chatLines()" [myPid]="myId()" [colors]="seatColors()" [shareable]="r.kind === 'private' && !!r.code && r.participants.length < r.settings.maxPlayers" [sharing]="sharing()" [roomCode]="r.code" (share)="shareRoom()" (send)="sendChat($event)">
+                    <app-emote-bar class="r3-emotes" [inline]="true" (sent)="sendEmote($event)" />
+                  </app-room-chat>
+                </aside>
+              </div>
             </div>
-            @if (pop() === 'settings') {
-              <div class="set-modal" (click)="pop.set(null)">
-                <div class="set-card" (click)="$event.stopPropagation()">
-                  <header>
-                    <h3><app-icon name="gear" /> {{ 'arena.roomSettings' | t }}</h3>
-                    <button class="set-x" (click)="pop.set(null)">✕</button>
-                  </header>
-                  <div class="set-body">
-                    <app-room-settings-form [value]="r.settings" [game]="onlineGame()" [allowUpload]="game() === 'jigsaw' && r.settings.party === 'private'" [customSrc]="roomPicUrl()" (upload)="uploadRoomPicture($event)" [minPlayers]="minPlayers()" (change)="updateSettings($event)" />
-                    @if (isFriendRoom()) {
-                      <div class="set-pass">
-                        <span class="sp-ico"><app-icon name="lock" /></span>
-                        <span class="sp-label">{{ 'arena.password' | t }} <small>{{ (r.locked ? 'arena.passwordOn' : 'arena.passwordNone') | t }}</small></span>
-                        <input type="text" maxlength="20" autocomplete="off" [placeholder]="'arena.passwordPh' | t" [value]="passDraft()" (input)="passDraft.set($any($event.target).value)" (keydown.enter)="savePassword()" />
-                        <button class="sp-save" [disabled]="!passDraft().trim()" (click)="savePassword()">{{ 'arena.savePassword' | t }}</button>
-                        @if (r.locked) {
-                          <button class="sp-clear" (click)="clearPassword()">{{ 'arena.removePassword' | t }}</button>
-                        }
-                      </div>
-                    }
-                  </div>
-                  <footer><button class="set-done" (click)="pop.set(null)">{{ 'arena.done' | t }}</button></footer>
-                </div>
-              </div>
-            }
-            <footer class="pc-foot">
-              <div class="count-box">
-                <span class="ico"><app-icon name="friends" /></span>
-                <span><small>{{ 'arena.playersCaps' | t }}</small><strong><b>{{ r.participants.length }}</b> / {{ r.settings.maxPlayers }}</strong></span>
-              </div>
-              @if (isHost()) {
-                <button class="go" [disabled]="!allReady()" (click)="startRoom(startFill())">
-                  @if (hostIcon(); as ic) {<app-icon [name]="ic" /> {{ hostButton() | noEmoji }}} @else { <span class="itx" [innerHTML]="hostButton() | icons"></span> }
-                  <span class="sub">{{ 'arena.readyCount' | t: { n: readyCount(), total: r.participants.length } }}</span>
-                </button>
-              } @else {
-                <button class="go" [class.done]="me()?.ready" (click)="toggleReady()">
-                  {{ (me()?.ready ? 'arena.youreReady' : 'arena.readyBtn') | t }}
-                  <span class="sub">{{ 'arena.readyCount' | t: { n: readyCount(), total: r.participants.length } }}</span>
-                </button>
-              }
-              <p class="foot-msg">
-                @if (autoStartLeft(); as sec) {
-                  <b class="auto-start">{{ 'arena.hostStarting' | t: { n: sec } }}</b>
-                } @else {
-                  {{ (isHost() ? 'arena.hostStartHint' : 'arena.guestStartHint') | t }}
-                }
-                @if (costsEnergy(r.settings.party)) {
-                  <span class="energy-line" [class.empty]="!energyLeft()">
-                    <app-icon name="energy" /> {{ (energyLeft() ? ('arena.energyCost' | t: { n: energyLeft() }) : ('arena.noEnergy' | t)) | noEmoji }}
-                  </span>
-                }
-              </p>
-            </footer>
           </div>
+
+          <!-- one player's card -->
+          <ng-template #seat let-p let-r="r">
+            <div class="pc" [class.me]="p.isMe" [class.ready]="p.ready" [class.t1]="p.team === 1" [class.bot]="botLike(p)" [style.--pc]="p.color">
+              @if (emotes.bubbles()[p.id]; as em) {
+                <span class="pc-emote"><app-face [value]="em" /></span>
+              }
+              @if (p.id === r.hostId) {
+                <app-icon class="pc-crown" name="crown" [title]="'room.role.host' | t" />
+              }
+              @if (isHost() && p.id !== r.hostId) {
+                <span class="pc-tools">
+                  @if (isTeamRoom()) {
+                    <button (click)="moveTeam(p)" [title]="'arena.moveTeam' | t">⇄</button>
+                  }
+                  <button (click)="kick(p)" [title]="(p.isBot ? 'arena.removeBot' : 'arena.kick') | t">✕</button>
+                </span>
+              }
+              <span class="pc-art" [class.tap]="!p.isBot && !p.isMe" (click)="!p.isBot && !p.isMe && community.openCard(userIdOf(p.id), 'room:' + r.code)">
+                <app-avatar [emoji]="p.avatar" [frame]="p.frame" [size]="cardAvatar()" />
+              </span>
+              <b class="pc-name">{{ p.name }}</b>
+              <small class="pc-role">{{ seatRole(p) }}</small>
+              @if (p.isMe) {<app-my-clan-tag class="pc-clan" [size]="18" />}
+              <span class="pc-bottom">
+                @if (botLike(p)) {
+                  <app-bot-level-select [value]="p.botLevel ?? 'normal'" [disabled]="!isHost()" [compact]="true" (changed)="setBotLevelTo(p, $event)" [title]="'arena.botLevel' | t" />
+                } @else {
+                  <span class="pc-state" [class.wait]="!p.ready">{{ (p.ready ? 'room.ready' : 'room.waiting') | t }}</span>
+                }
+              </span>
+            </div>
+          </ng-template>
+
+          @if (pop() === 'settings') {
+            <div class="set-modal" (click)="pop.set(null)">
+              <div class="set-card" (click)="$event.stopPropagation()">
+                <header>
+                  <h3><app-icon name="gear" /> {{ 'arena.roomSettings' | t }}</h3>
+                  <button class="set-x" (click)="pop.set(null)">✕</button>
+                </header>
+                <div class="set-body">
+                  <app-room-settings-form [value]="r.settings" [game]="onlineGame()" [allowUpload]="game() === 'jigsaw' && r.settings.party === 'private'" [customSrc]="roomPicUrl()" (upload)="uploadRoomPicture($event)" [minPlayers]="minPlayers()" (change)="updateSettings($event)" />
+                  @if (isFriendRoom()) {
+                    <div class="set-pass">
+                      <span class="sp-ico"><app-icon name="lock" /></span>
+                      <span class="sp-label">{{ 'arena.password' | t }} <small>{{ (r.locked ? 'arena.passwordOn' : 'arena.passwordNone') | t }}</small></span>
+                      <input type="text" maxlength="20" autocomplete="off" [placeholder]="'arena.passwordPh' | t" [value]="passDraft()" (input)="passDraft.set($any($event.target).value)" (keydown.enter)="savePassword()" />
+                      <button class="sp-save" [disabled]="!passDraft().trim()" (click)="savePassword()">{{ 'arena.savePassword' | t }}</button>
+                      @if (r.locked) {
+                        <button class="sp-clear" (click)="clearPassword()">{{ 'arena.removePassword' | t }}</button>
+                      }
+                    </div>
+                  }
+                </div>
+                <footer><button class="set-done" (click)="pop.set(null)">{{ 'arena.done' | t }}</button></footer>
+              </div>
+            </div>
+          }
         </div>
       }
     }

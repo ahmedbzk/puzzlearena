@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ModePickerComponent } from './mode-picker.component';
 import type { PlayMode } from '../../core/play-modes';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { DECK_SIZES } from '../../games/memory/memory-deck';
 import { BotLobbyComponent, LobbyStart } from './bot-lobby.component';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
@@ -27,7 +27,7 @@ import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
       theme="memory"
       [sizeOptions]="sizes()"
       (start)="start($event)"
-      (back)="botsOpen.set(false)"
+      (back)="toOyna()"
     />
     }
   `,
@@ -35,7 +35,12 @@ import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 export class MemorySetupComponent {
   private router = inject(Router);
   /** Step 2 for bots: the offline lobby. */
-  readonly botsOpen = signal(false);
+  readonly botsOpen = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('tur') === 'bots');
+
+  /** The modes live on the OYNA screen: back goes there. */
+  toOyna(): void {
+    this.router.navigate(['/oyna']);
+  }
 
   /** Bots open the offline lobby here; rush runs on the server. */
   onLocal(mode: PlayMode): void {

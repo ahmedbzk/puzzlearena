@@ -10,7 +10,7 @@
 
   <header class="topbar">
     <div class="left">
-      <button class="icon-btn" (click)="back()" [title]="'replay.backTitle' | t"><app-icon class="bk" name="arrow-left" /></button>
+      <button class="icon-btn pa-back" (click)="back()" [title]="'replay.backTitle' | t"><app-icon class="bk" name="arrow-left" /></button>
       <div class="match-info">
         @if (info(); as i) {
           <strong>🎬 <app-face [value]="i.player?.avatar" /> {{ i.player?.name }} · {{ 'replay.place' | t: { n: i.player?.placement ?? '' } }}</strong>
@@ -49,7 +49,7 @@
   @if (error()) {
     <div class="overlay">
       <p>⚠️ {{ error() }}</p>
-      <button class="icon-btn" (click)="back()">{{ 'replay.goBack' | t }}</button>
+      <button class="icon-btn pa-back" (click)="back()">{{ 'replay.goBack' | t }}</button>
     </div>
   } @else if (!info()) {
     <div class="overlay">

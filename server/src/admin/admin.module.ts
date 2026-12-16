@@ -107,6 +107,16 @@ export class AdminController {
     return this.admin.updateItem(req.admin, id, b);
   }
 
+  @Post('items/bulk')
+  bulkItems(@Req() req: AdminReq, @Body() b: Json) {
+    return this.admin.bulkItems(req.admin, b);
+  }
+
+  @Post('items/delete')
+  deleteItems(@Req() req: AdminReq, @Body() b: Json) {
+    return this.admin.deleteItems(req.admin, b);
+  }
+
   @Post('items/:id/release')
   releaseItem(@Req() req: AdminReq, @Param('id') id: string) {
     return this.admin.releaseItem(req.admin, id);

@@ -1,4 +1,5 @@
-import { Component, inject } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
+import { ConfirmBuyComponent } from './confirm-buy.component';
 import { ShortfallService } from '../../core/services/shortfall.service';
 import { TranslatePipe } from '../../core/i18n/i18n.service';
 import { IconsPipe } from '../icons.pipe';
@@ -9,7 +10,7 @@ import { MODAL_STYLES } from './modal.styles';
 @Component({
   selector: 'app-shortfall-modal',
   standalone: true,
-  imports: [GameIconComponent, TranslatePipe, IconsPipe],
+  imports: [ConfirmBuyComponent, GameIconComponent, TranslatePipe, IconsPipe],
   template: `
     @if (sf.request(); as r) {
       <div class="backdrop" (click)="sf.close()">
@@ -45,9 +46,12 @@ import { MODAL_STYLES } from './modal.styles';
               }
               @if (sf.goldOffer(); as o) {
                 @if (sf.gems() >= o.gems) {
-                  <button class="chunky gold big" (click)="sf.exchange()" [disabled]="sf.busy()">
+                  <button class="chunky gold big" (click)="askExchange.set(true)" [disabled]="sf.busy()">
                     <span class="itx" [innerHTML]="'shortfall.exchange' | t: { coins: o.coins, gems: o.gems } | icons"></span>
                   </button>
+                  @if (askExchange()) {
+                    <app-confirm-buy [what]="'shortfall.exchangeWhat' | t: { coins: o.coins }" [price]="o.gems" currency="gems" [left]="sf.gems() - o.gems" [busy]="sf.busy()" (ok)="sf.exchange()" (cancel)="askExchange.set(false)" />
+                  }
                 } @else {
                   <p class="hint" [innerHTML]="'shortfall.exchangeNeeds' | t: { coins: o.coins, gems: o.gems } | icons"></p>
                 }
@@ -95,4 +99,13 @@ import { MODAL_STYLES } from './modal.styles';
 })
 export class ShortfallModalComponent {
   readonly sf = inject(ShortfallService);
+  /** The exchange button was pressed: are-you-sure first. */
+  readonly askExchange = signal(false);
+
+  constructor() {
+    // Done, failed or closed: the question goes away.
+    effect(() => {
+      if (this.sf.exchanged() || this.sf.error() || !this.sf.request()) this.askExchange.set(false);
+    }, { allowSignalWrites: true });
+  }
 }

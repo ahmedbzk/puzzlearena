@@ -10,6 +10,7 @@ import { tierName } from '../../core/tiers';
 import { GameIconComponent } from '../game-icon.component';
 import { IconsPipe } from '../icons.pipe';
 import { NoEmojiPipe } from '../no-emoji.pipe';
+import { ConfirmBuyComponent } from './confirm-buy.component';
 
 const GAME_IDS = ['jigsaw', 'sudoku', 'memory'];
 const TYPE_IDS = ['coins', 'avatar', 'frame', 'table', 'emote'];
@@ -19,7 +20,7 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
 @Component({
   selector: 'app-season-pass-modal',
   standalone: true,
-  imports: [GameIconComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
+  imports: [ConfirmBuyComponent, GameIconComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
   template: `
     <div class="backdrop" (click)="closed.emit()">
       <div class="panel-box" style="--w: 880px" (click)="$event.stopPropagation()">
@@ -48,6 +49,9 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
               <button class="chunky gold unlock" (click)="buyPremium()" [disabled]="busy() === 'premium'">
                 <app-icon name="premium" /> {{ 'season.unlockPremium' | t | noEmoji }} · <app-icon name="gem" /> {{ s.premiumPrice }}
               </button>
+              @if (askPremium()) {
+                <app-confirm-buy [what]="'season.unlockPremium' | t | noEmoji" [price]="s.premiumPrice" currency="gems" [left]="(auth.user()?.gems ?? 0) - s.premiumPrice" [busy]="busy() === 'premium'" (ok)="payPremium()" (cancel)="askPremium.set(false)" />
+              }
             }
           </div>
 
@@ -291,13 +295,14 @@ export class SeasonPassModalComponent implements OnInit, OnDestroy, AfterViewChe
   @ViewChild('track') private trackEl?: ElementRef<HTMLElement>;
 
   private seasons = inject(SeasonService);
-  private auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   private sound = inject(SoundService);
   private shortfall = inject(ShortfallService);
 
   readonly tracks = TRACKS;
   readonly season = signal<SeasonView | null>(null);
   readonly busy = signal<string | null>(null);
+  readonly askPremium = signal(false);
   readonly flash = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   private readonly msLeft = signal(0);
@@ -411,18 +416,25 @@ export class SeasonPassModalComponent implements OnInit, OnDestroy, AfterViewChe
   buyPremium(): void {
     const price = this.season()?.premiumPrice ?? 0;
     if (!this.shortfall.check({ currency: 'gems', price, onRetry: () => this.buyPremium() })) return;
+    this.askPremium.set(true);
+  }
+
+  /** "Evet, satın al" in the are-you-sure window. */
+  payPremium(): void {
     this.busy.set('premium');
     this.error.set(null);
     this.seasons.buyPremium().subscribe({
       next: (res) => {
         this.auth.setUser(res.user);
         this.season.set(res.season);
+        this.askPremium.set(false);
         this.flash.set(translate('season.premiumUnlocked'));
         this.sound.win();
         this.busy.set(null);
         this.changed.emit();
       },
       error: (e) => {
+        this.askPremium.set(false);
         this.error.set(errorMessage(e));
         this.busy.set(null);
       },

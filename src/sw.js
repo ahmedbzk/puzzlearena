@@ -6,7 +6,7 @@
  * - Hashed build files (main-AB12CD34.js) never change: cache first.
  * - Art and icons (assets/): served from the cache and refreshed in the background.
  */
-const VERSION = 'pa-v1';
+const VERSION = 'pa-v2';
 const SHELL = `${VERSION}-shell`;
 const STATIC = `${VERSION}-static`;
 

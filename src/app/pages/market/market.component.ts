@@ -28,6 +28,7 @@ import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { viewScale } from '../../core/viewport';
 import { BundleShowcaseComponent } from './bundle-showcase.component';
+import { ConfirmBuyComponent } from '../../shared/modals/confirm-buy.component';
 
 type SortMode = 'rarity' | 'cheap' | 'expensive' | 'name';
 type WearType = 'avatar' | 'frame' | 'table' | 'emote';
@@ -37,7 +38,7 @@ type Tab = ItemType | 'coins' | 'gems' | 'deals';
 @Component({
   selector: 'app-market',
   standalone: true,
-  imports: [BundleShowcaseComponent, GameIconComponent, FaceComponent, TableBgComponent, AvatarComponent, TranslatePipe, IconsPipe],
+  imports: [ConfirmBuyComponent, BundleShowcaseComponent, GameIconComponent, FaceComponent, TableBgComponent, AvatarComponent, TranslatePipe, IconsPipe],
   templateUrl: './market.component.html',
   styleUrls: ['./market.component.scss', './market-deals.scss'],
 })
@@ -55,6 +56,8 @@ export class MarketComponent implements OnInit {
   readonly bundles = signal<ShopBundle[] | null>(null);
   /** Bundle opened big (showcase); bought from there with "Satın Al". */
   readonly confirmingBundle = signal<ShopBundle | null>(null);
+  /** The bundle's "Satın Al" was pressed: the are-you-sure window is open. */
+  readonly askBundle = signal(false);
   /** Ticks every second for the "ends in" countdowns. */
   readonly now = signal(Date.now());
   /** The player (or a link) picked a tab: the market no longer opens on Kampanyalar by itself. */
@@ -643,7 +646,7 @@ export class MarketComponent implements OnInit {
   buyShowcase(): void {
     const b = this.confirmingBundle();
     if (!b || !b.price) return;
-    if (this.shortfall.check({ currency: 'gems', price: b.price, onRetry: () => this.buyShowcase() })) this.confirmBundle();
+    if (this.shortfall.check({ currency: 'gems', price: b.price, onRetry: () => this.buyShowcase() })) this.askBundle.set(true);
   }
 
   tryShowcase(): void {
@@ -658,6 +661,7 @@ export class MarketComponent implements OnInit {
     this.busy.set(b.id);
     this.api.buyBundle(b.id, b.price).subscribe({
       next: (res) => {
+        this.askBundle.set(false);
         this.auth.setUser(res.user);
         this.confirmingBundle.set(null);
         this.busy.set(null);
@@ -668,6 +672,7 @@ export class MarketComponent implements OnInit {
         this.loadBundles();
       },
       error: (err) => {
+        this.askBundle.set(false);
         this.confirmingBundle.set(null);
         this.busy.set(null);
         this.showToast(errorMessage(err), true);

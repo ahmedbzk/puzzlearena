@@ -125,6 +125,6 @@ export class RoomsComponent implements OnInit {
   }
 
   back(): void {
-    void this.router.navigate(['/oyunlar']);
+    void this.router.navigate(['/oyna']);
   }
 }

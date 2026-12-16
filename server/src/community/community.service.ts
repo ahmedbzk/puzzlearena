@@ -285,7 +285,8 @@ export class CommunityService {
       }
       if (m.itemId) {
         const owned = await tx.userItem.findUnique({ where: { userId_itemId: { userId, itemId: m.itemId } } });
-        if (!owned) await tx.userItem.create({ data: { userId, itemId: m.itemId, pricePaid: 0 } });
+        const gone = (await tx.item.findUnique({ where: { id: m.itemId }, select: { managed: true } }))?.managed === 'deleted';
+        if (!owned && !gone) await tx.userItem.create({ data: { userId, itemId: m.itemId, pricePaid: 0 } });
       }
     });
   }

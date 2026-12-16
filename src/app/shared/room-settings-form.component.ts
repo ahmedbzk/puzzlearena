@@ -8,7 +8,7 @@ import { IconsPipe } from './icons.pipe';
 
 /** Thumbnails are drawn once for the whole app. */
 let THUMBS: { id: string; src: string }[] | null = null;
-function thumbs(): { id: string; src: string }[] {
+export function artThumbs(): { id: string; src: string }[] {
   THUMBS ??= ART_THEMES.map((t) => ({ id: t.id, src: createArtCanvas(200, 150, t.id, 7).toDataURL('image/jpeg', 0.8) }));
   return THUMBS;
 }
@@ -22,6 +22,27 @@ function thumbs(): { id: string; src: string }[] {
   standalone: true,
   imports: [TranslatePipe, GameIconComponent, IconsPipe],
   template: `
+    @if (gameChoices().length) {
+      <div class="row" style="--oc: #22c55e">
+        <span class="ico"><app-icon [name]="game()" /></span>
+        <span class="label">{{ 'mscreen.game' | t }}</span>
+        <div class="choices">
+          @for (g of gameChoices(); track g.id) {
+            <button class="ch" [class.on]="game() === g.id" [disabled]="disabled() || !g.open" (click)="gamePick.emit(g.id)"><app-icon [name]="g.id" /> {{ g.name }}</button>
+          }
+        </div>
+      </div>
+    }
+    @if (typeChoice()) {
+      <div class="row" style="--oc: #ec4899">
+        <span class="ico"><app-icon [name]="value().party === 'teams' ? 'friends' : 'key'" /></span>
+        <span class="label">{{ 'rooms.roomType' | t }} <small>{{ (value().party === 'teams' ? 'rooms.teamsShort' : 'rooms.privateShort') | t }}</small></span>
+        <div class="choices">
+          <button class="ch" [class.on]="value().party !== 'teams'" [disabled]="disabled() || !privateOpen()" (click)="change.emit({ party: 'private' })"><app-icon name="key" /> {{ 'arena.kind.private' | t }}</button>
+          <button class="ch" [class.on]="value().party === 'teams'" [disabled]="disabled() || !teamsOpen()" (click)="change.emit({ party: 'teams' })"><app-icon name="friends" /> {{ 'arena.kind.teams' | t }}</button>
+        </div>
+      </div>
+    }
     @if (players().length > 1) {
       <div class="row" style="--oc: #3b82f6">
         <span class="ico"><app-icon name="friends" /></span>
@@ -65,6 +86,7 @@ function thumbs(): { id: string; src: string }[] {
           <button class="ch" [class.on]="value().sabotage" [disabled]="disabled()" (click)="change.emit({ sabotage: true })"><span class="itx" [innerHTML]="'arena.on' | t | icons"></span></button>
         </div>
       </div>
+      @if (!hidePicture()) {
       <div class="row tall" style="--oc: #ec4899">
         <span class="ico"><app-icon name="picture" /></span>
         <span class="label">{{ 'arena.picture' | t }}</span>
@@ -89,6 +111,7 @@ function thumbs(): { id: string; src: string }[] {
       </div>
       @if (allowUpload()) {
         <p class="note">{{ 'arena.ownPictureNote' | t }}</p>
+      }
       }
     }
   `,
@@ -168,8 +191,17 @@ export class RoomSettingsFormComponent {
   readonly minPlayers = input(1);
   /** Puzzle has rules, sabotage and pictures; sudoku and memory only sizes. */
   readonly game = input<OnlineGame>('jigsaw');
+  /** Before the room exists: pick the game in the form itself. */
+  readonly gameChoices = input<{ id: OnlineGame; name: string; open: boolean }[]>([]);
+  readonly gamePick = output<OnlineGame>();
+  /** Before the room exists: Özel Oda or Takım Maçı. */
+  readonly typeChoice = input(false);
+  readonly privateOpen = input(true);
+  readonly teamsOpen = input(true);
   /** Private puzzle rooms: the host may upload an own picture. */
   readonly allowUpload = input(false);
+  /** The parent shows the picture choice itself (the Oda Kur window, in its side panel). */
+  readonly hidePicture = input(false);
   /** Preview of the uploaded picture. */
   readonly customSrc = input<string | null>(null);
   readonly upload = output<File>();
@@ -184,5 +216,5 @@ export class RoomSettingsFormComponent {
   readonly change = output<Partial<RoomSettings>>();
   readonly players = computed(() => PLAYER_OPTIONS[this.value().party as PlayMode] ?? []);
   readonly pieces = computed(() => pieceOptions(this.value().party as PlayMode, this.game()));
-  readonly pics = thumbs();
+  readonly pics = artThumbs();
 }

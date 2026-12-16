@@ -1,4 +1,4 @@
-import { Component, EventEmitter, HostListener, OnDestroy, OnInit, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, HostListener, Input, OnDestroy, OnInit, Output, inject, signal } from '@angular/core';
 import { ApiService } from '../core/api/api.service';
 import { TranslatePipe } from '../core/i18n/i18n.service';
 import { IconsPipe } from './icons.pipe';
@@ -15,6 +15,16 @@ const COOLDOWN_MS = 2500;
   standalone: true,
   imports: [TranslatePipe, FaceComponent, IconsPipe],
   template: `
+    @if (inline) {
+      <div class="row">
+        @for (e of emotes().slice(0, 7); track e) {
+          <button class="one" (click)="send(e)" [disabled]="cooling()" [title]="(cooling() ? 'emote.wait' : 'emote.send') | t"><app-face [value]="e" /></button>
+        }
+        @if (emotes().length > 7) {
+          <button class="one more" (click)="open.set(!open())" [title]="'arena.sendEmote' | t">⋯</button>
+        }
+      </div>
+    }
     @if (open()) {
       <div class="backdrop" (click)="open.set(false)"></div>
       <div class="picker">
@@ -26,6 +36,7 @@ const COOLDOWN_MS = 2500;
         <small><span class="itx" [innerHTML]="'arena.emoteShop' | t  | icons"></span></small>
       </div>
     }
+    @if (!inline) {
     <button class="card" [class.open]="open()" [class.cooling]="cooling()" (click)="open.set(!open())" [title]="'arena.sendEmote' | t">
       <span class="face"><app-face [value]="last()" /></span>
       <span class="label">{{ 'arena.emote' | t }}</span>
@@ -33,10 +44,28 @@ const COOLDOWN_MS = 2500;
         <span class="ring"></span>
       }
     </button>
+    }
   `,
   styles: [
     `
-      :host { display: block; }
+      :host { display: block; position: relative; }
+      .row { display: flex; gap: 6px; }
+      .one {
+        flex: 1;
+        min-width: 0;
+        height: 44px;
+        display: grid;
+        place-items: center;
+        border: none;
+        border-radius: 12px;
+        background: #1b2250;
+        font-size: 28px;
+        line-height: 1;
+        cursor: pointer;
+        &:hover:not(:disabled) { background: #26306a; transform: translateY(-2px); }
+        &:disabled { opacity: 0.45; cursor: default; }
+        &.more { font-size: 20px; font-weight: 900; color: #fff; }
+      }
       .card {
         position: relative;
         display: flex;
@@ -104,6 +133,8 @@ const COOLDOWN_MS = 2500;
 })
 export class EmoteBarComponent implements OnInit, OnDestroy {
   @Output() sent = new EventEmitter<string>();
+  /** A row of emote buttons (room lobby chat) instead of the single in-match card. */
+  @Input() inline = false;
   private api = inject(ApiService);
 
   readonly emotes = signal<string[]>(['👍', '😄']);

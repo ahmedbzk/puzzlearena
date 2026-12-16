@@ -207,6 +207,6 @@ export class TournamentModalComponent implements OnInit, OnDestroy {
   /** Royale of the puzzle game: the tournament counts every game's royale. */
   play(): void {
     this.closed.emit();
-    void this.router.navigate(['/oyunlar']);
+    void this.router.navigate(['/oyna']);
   }
 }

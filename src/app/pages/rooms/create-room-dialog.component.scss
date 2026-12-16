@@ -28,3 +28,29 @@
 @media (max-width: 760px), (max-height: 560px) {
   .cr-grid { grid-template-columns: 1fr; max-height: 48vh; }
 }
+
+// The settings can be taller than the window: a bouncing ▼ in the corner says there is more.
+.cr-wrap { position: relative; }
+.cr-more {
+  position: absolute; right: 18px; bottom: 10px; z-index: 2; width: 46px; height: 46px; display: grid; place-items: center;
+  border: none; border-radius: 50%; background: #ffd23f; box-shadow: 0 4px 0 #b86a00, 0 8px 18px rgba(0, 0, 0, 0.45); cursor: pointer;
+  animation: cr-bob 1.1s ease-in-out infinite;
+  app-icon { width: 26px; height: 26px; transform: rotate(-90deg); }
+  app-icon ::ng-deep img { width: 100% !important; height: 100% !important; }
+}
+@keyframes cr-bob { 50% { transform: translateY(5px); } }
+@media (prefers-reduced-motion: reduce) { .cr-more { animation: none; } }
+
+// Picture choice in the side panel (always in view).
+.cr-pics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cr-pic {
+  position: relative; aspect-ratio: 4 / 3; display: grid; place-items: center; padding: 0; overflow: hidden; cursor: pointer;
+  border: 2px solid rgba(255, 255, 255, 0.12); border-radius: 10px; background: rgba(255, 255, 255, 0.06);
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  app-icon { width: 26px; height: 26px; }
+  app-icon ::ng-deep img { width: 100% !important; height: 100% !important; }
+  &.up { border-style: dashed; }
+  &.on { border-color: #fde047; box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.4); }
+  &:hover { border-color: rgba(255, 255, 255, 0.35); }
+}
+.cr-picname { margin: 6px 0 0; font-size: 12.5px; font-weight: 900; color: #fde68a; }

@@ -6,6 +6,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { SplashService } from '../../shared/splash/splash.service';
+import { keyboardOpen } from '../../core/viewport';
 
 /** Same rules as the server (RegisterDto): checked while typing, so mistakes show at once. */
 const USERNAME_RE = /^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ]{3,20}$/;
@@ -54,6 +55,19 @@ export class AuthComponent implements OnInit {
   private googleBox = viewChild<ElementRef<HTMLElement>>('googleBox');
 
   login = { login: '', password: '' };
+  /** Typing on a phone: only the box in use is shown, at the top, above the keyboard. */
+  readonly typing = keyboardOpen;
+
+  /** Enter on the keyboard: on to the next box instead of sending a half-filled form. */
+  next(e: Event, el: HTMLInputElement): void {
+    e.preventDefault();
+    el.focus();
+  }
+
+  /** A provider whose keys are not set on the server yet. */
+  socialOff(name: string): void {
+    this.error.set(translate('auth.socialOff', { name }));
+  }
 
   // Sign-up form as signals so the checks under each box update while typing.
   readonly rUser = signal('');
@@ -209,7 +223,7 @@ export class AuthComponent implements OnInit {
     const box = this.googleBox()?.nativeElement;
     if (!box || !window.google || !this.providers().google) return;
     box.innerHTML = '';
-    window.google.accounts.id.renderButton(box, { theme: 'filled_black', size: 'large', shape: 'pill', width: 360, text: 'continue_with' });
+    window.google.accounts.id.renderButton(box, { theme: 'outline', size: 'large', shape: 'pill', width: Math.max(120, Math.min(400, box.clientWidth || 200)), text: 'signin_with' });
   }
 
   facebookLogin(): void {

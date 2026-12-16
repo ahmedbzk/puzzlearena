@@ -352,7 +352,7 @@ export class MemoryPlayComponent implements OnInit, AfterViewInit, OnDestroy {
   // ------------------------------------------------------------ match flow
 
   home(): void {
-    this.router.navigate(this.daily ? ['/gunun-oyunu'] : ['/oyun', 'memory']);
+    this.router.navigate(this.daily ? ['/gunun-oyunu'] : ['/oyna', 'bots']);
   }
 
   lobby(): void {

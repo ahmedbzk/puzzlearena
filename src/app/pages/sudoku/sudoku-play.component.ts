@@ -305,7 +305,7 @@ export class SudokuPlayComponent implements OnInit, OnDestroy {
   // ------------------------------------------------------------ match flow
 
   home(): void {
-    this.router.navigate(this.daily ? ['/gunun-oyunu'] : ['/oyun', 'sudoku']);
+    this.router.navigate(this.daily ? ['/gunun-oyunu'] : ['/oyna', 'bots']);
   }
 
   lobby(): void {

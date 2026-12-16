@@ -1,21 +1,20 @@
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, computed, effect, inject, input, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { RoomSettings } from '../../core/arena/arena-client.service';
-import { GAMES } from '../../core/games';
+import { GAMES, SelectedGameService } from '../../core/games';
 import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { LiveService } from '../../core/live/live.service';
-import { OnlineGame, modeCard } from '../../core/play-modes';
+import { OnlineGame } from '../../core/play-modes';
 import { GameSetupService } from '../../core/services/game-setup.service';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
-import { RoomSettingsFormComponent } from '../../shared/room-settings-form.component';
+import { RoomSettingsFormComponent, artThumbs } from '../../shared/room-settings-form.component';
 
 const DEFAULT_SIZE: Record<OnlineGame, number> = { jigsaw: 48, sudoku: 35, memory: 16 };
-type RoomType = 'private' | 'teams';
 
 /**
- * "Oda kur" on the Oyun Odaları page: 1) which game, 2) Özel Oda or Takım Maçı,
- * 3) the match settings, a room name and an optional password → the room lobby.
+ * "Oda kur" in one window: game, Özel Oda or Takım Maçı, the match settings,
+ * a room name and an optional password → the room lobby.
  */
 @Component({
   selector: 'app-create-room-dialog',
@@ -23,124 +22,143 @@ type RoomType = 'private' | 'teams';
   imports: [GameIconComponent, TranslatePipe, NoEmojiPipe, RoomSettingsFormComponent],
   template: `
     <div class="qp-backdrop" (click)="closed.emit()">
-      <div class="qp-box cr-box" [class.wide]="step() === 2" (click)="$event.stopPropagation()">
+      <div class="qp-box cr-box wide" (click)="$event.stopPropagation()">
         <button class="qp-close" (click)="closed.emit()" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
-        <div class="qp-steps">
-          @for (s of [0, 1, 2]; track s) {
-            <i [class.on]="step() >= s"></i>
-          }
-        </div>
-
-        @if (step() === 0) {
-          <h3><app-icon name="rooms" /> {{ 'rooms.createTitle' | t }}</h3>
-          <p class="qp-lead">{{ 'quick.pickGame' | t }}</p>
-          <div class="qp-games">
-            @for (g of games; track g.id) {
-              <button class="qp-game" [class.on]="game() === g.id" [style.--g]="g.gradient" [disabled]="!live.isGameOpen(g.id)" (click)="pickGame($any(g.id))">
-                <span class="qp-icon"><app-icon [name]="g.id" /></span>
-                <b>{{ 'game.' + g.id + '.name' | t }}</b>
-              </button>
+        <h3><app-icon name="rooms" /> {{ 'rooms.createTitle' | t }}</h3>
+        <div class="cr-wrap">
+        <div class="cr-grid" #grid (scroll)="checkMore()">
+          <section class="cr-panel">
+            <app-room-settings-form
+              [value]="draft()"
+              [game]="game()"
+              [gameChoices]="gameChoices()"
+              [typeChoice]="true"
+              [privateOpen]="live.isModeOpen('private')"
+              [teamsOpen]="live.isModeOpen('teams')"
+              [allowUpload]="game() === 'jigsaw'"
+              [hidePicture]="true"
+              [customSrc]="setup.customImageUrl()"
+              (gamePick)="pickGame($event)"
+              (change)="patch($event)"
+              (upload)="upload($event)"
+            />
+          </section>
+          <section class="cr-panel">
+            <h4><app-icon name="scroll" /> {{ 'arena.roomName' | t }}</h4>
+            <input class="cr-input" type="text" maxlength="24" autocomplete="off" [placeholder]="'arena.roomNamePh' | t" [value]="name()" (input)="name.set($any($event.target).value)" />
+            <h4><app-icon name="lock" /> {{ 'arena.password' | t }}</h4>
+            <div class="cr-toggle">
+              <button [class.on]="!passOn()" (click)="passOn.set(false)"><app-icon name="friends" /> {{ 'arena.passwordNone' | t }}</button>
+              <button [class.on]="passOn()" (click)="passOn.set(true)"><app-icon name="lock" /> {{ 'arena.passwordOn' | t }}</button>
+            </div>
+            @if (passOn()) {
+              <input class="cr-input" type="text" maxlength="20" autocomplete="off" [placeholder]="'arena.passwordPh' | t" [value]="pass()" (input)="pass.set($any($event.target).value)" (keydown.enter)="create()" />
             }
-          </div>
-        } @else if (step() === 1) {
-          <span class="qp-game-chip"><app-icon [name]="game()" /> {{ 'game.' + game() + '.name' | t }}</span>
-          <h3>{{ 'rooms.pickType' | t }}</h3>
-          <div class="qp-cards">
-            @for (t of types; track t) {
-              <button class="qp-card cr-type" [class.teams]="t === 'teams'" [disabled]="!live.isModeOpen(t)" (click)="pickType(t)">
-                <span class="qp-icon"><app-icon [name]="t === 'teams' ? 'friends' : 'key'" /></span>
-                <b>{{ typeName(t) }}</b>
-                <small>{{ typeText(t) }}</small>
-              </button>
-            }
-          </div>
-          <div class="qp-foot">
-            <button class="qp-back" (click)="step.set(0)"><app-icon name="arrow-left" /> {{ 'hub.quickBack' | t }}</button>
-            <span></span>
-          </div>
-        } @else {
-          <span class="qp-game-chip"><app-icon [name]="game()" /> {{ 'game.' + game() + '.short' | t }} · {{ typeName(draft().party === 'teams' ? 'teams' : 'private') }}</span>
-          <h3>{{ 'arena.matchSettings' | t | noEmoji }}</h3>
-          <div class="cr-grid">
-            <section class="cr-panel">
-              <app-room-settings-form [value]="draft()" [game]="game()" [allowUpload]="game() === 'jigsaw'" [customSrc]="setup.customImageUrl()" (change)="patch($event)" (upload)="upload($event)" />
-              @if (picError()) {
-                <p class="cr-hint err">{{ 'hub.fileError' | t }}</p>
-              }
-            </section>
-            <section class="cr-panel">
-              <h4><app-icon name="scroll" /> {{ 'arena.roomName' | t }}</h4>
-              <input class="cr-input" type="text" maxlength="24" autocomplete="off" [placeholder]="'arena.roomNamePh' | t" [value]="name()" (input)="name.set($any($event.target).value)" />
-              <h4><app-icon name="lock" /> {{ 'arena.password' | t }}</h4>
-              <div class="cr-toggle">
-                <button [class.on]="!passOn()" (click)="passOn.set(false)"><app-icon name="friends" /> {{ 'arena.passwordNone' | t }}</button>
-                <button [class.on]="passOn()" (click)="passOn.set(true)"><app-icon name="lock" /> {{ 'arena.passwordOn' | t }}</button>
+            <p class="cr-hint"><app-icon name="invite" /> {{ 'arena.passwordHint' | t }}</p>
+            @if (game() === 'jigsaw') {
+              <h4><app-icon name="picture" /> {{ 'arena.picture' | t }}</h4>
+              <div class="cr-pics">
+                <button class="cr-pic" [class.on]="draft().picture === 'random'" (click)="patch({ picture: 'random' })" [title]="'arena.random' | t"><app-icon name="dice" /></button>
+                @for (p of pics; track p.id) {
+                  <button class="cr-pic" [class.on]="draft().picture === p.id" (click)="patch({ picture: p.id })" [title]="'art.' + p.id + '.name' | t"><img [src]="p.src" alt="" /></button>
+                }
+                <label class="cr-pic up" [class.on]="draft().picture === 'custom'" [title]="'arena.ownPicture' | t">
+                  @if (draft().picture === 'custom' && setup.customImageUrl()) {<img [src]="setup.customImageUrl()" alt="" />} @else {<app-icon name="plus" />}
+                  <input type="file" accept="image/*" hidden (change)="onFile($event)" />
+                </label>
               </div>
-              @if (passOn()) {
-                <input class="cr-input" type="text" maxlength="20" autocomplete="off" [placeholder]="'arena.passwordPh' | t" [value]="pass()" (input)="pass.set($any($event.target).value)" (keydown.enter)="create()" />
-              }
-              <p class="cr-hint"><app-icon name="invite" /> {{ 'arena.passwordHint' | t }}</p>
-            </section>
-          </div>
-          <div class="qp-foot">
-            <button class="qp-back" (click)="step.set(1)"><app-icon name="arrow-left" /> {{ 'hub.quickBack' | t }}</button>
-            <button class="qp-go" [disabled]="passOn() && !pass().trim()" (click)="create()"><app-icon name="key" /> {{ 'arena.createRoomBtn' | t }}</button>
-          </div>
+              <p class="cr-picname">{{ picName() }}</p>
+              @if (picError()) {<p class="cr-hint err">{{ 'hub.fileError' | t }}</p>}
+            }
+          </section>
+        </div>
+        @if (more()) {
+          <button class="cr-more" (click)="scrollMore()" [title]="'rooms.more' | t" [attr.aria-label]="'rooms.more' | t"><app-icon name="arrow-left" /></button>
         }
+        </div>
+        <div class="qp-foot">
+          <span></span>
+          <button class="qp-go" [disabled]="(passOn() && !pass().trim()) || !live.isModeOpen(draft().party)" (click)="create()"><app-icon name="key" /> {{ 'arena.createRoomBtn' | t }}</button>
+        </div>
       </div>
     </div>
   `,
   styleUrls: ['../../shared/quick-match/quick-match-dialog.component.scss', './create-room-dialog.component.scss'],
 })
 export class CreateRoomDialogComponent implements OnInit {
-  /** The game filtered on the rooms page: the dialog starts at its room type. */
+  /** The game picked where the dialog was opened (rooms filter, OYNA): it starts on that game. */
   readonly startGame = input<string | null>(null);
   readonly closed = output<void>();
 
   readonly live = inject(LiveService);
   readonly setup = inject(GameSetupService);
   private router = inject(Router);
+  private selected = inject(SelectedGameService);
 
   readonly games = GAMES.filter((g) => g.available);
-  readonly types: RoomType[] = ['private', 'teams'];
-  readonly step = signal<0 | 1 | 2>(0);
+  readonly gameChoices = computed(() => this.games.map((g) => ({ id: g.id as OnlineGame, name: translate('game.' + g.id + '.short'), open: this.live.isGameOpen(g.id) })));
   readonly game = signal<OnlineGame>('jigsaw');
   readonly draft = signal<RoomSettings>({ party: 'private', mode: 48, variant: 'classic', picture: 'random', sabotage: false, maxPlayers: 4 });
   readonly name = signal('');
   readonly passOn = signal(false);
   readonly pass = signal('');
   readonly picError = signal(false);
-  readonly teams = computed(() => this.draft().party === 'teams');
+  readonly pics = artThumbs();
+  readonly picName = computed(() => {
+    const p = this.draft().picture;
+    return p === 'random' ? translate('arena.random') : p === 'custom' ? translate('arena.ownPicture') : translate('art.' + p + '.name');
+  });
+  /** More settings below the fold: a bouncing ▼ says so. */
+  readonly more = signal(false);
+  @ViewChild('grid') grid?: ElementRef<HTMLElement>;
+
+  constructor() {
+    // Re-check after every change of what the window shows (game, type, password row).
+    effect(() => {
+      this.draft();
+      this.game();
+      this.passOn();
+      setTimeout(() => this.checkMore(), 60);
+    });
+  }
+
+  checkMore(): void {
+    const el = this.grid?.nativeElement;
+    this.more.set(!!el && el.scrollHeight - el.clientHeight - el.scrollTop > 12);
+  }
+
+  scrollMore(): void {
+    const el = this.grid?.nativeElement;
+    el?.scrollBy({ top: el.clientHeight * 0.7, behavior: 'smooth' });
+  }
+
+  onFile(e: Event): void {
+    const el = e.target as HTMLInputElement;
+    const file = el.files?.[0];
+    el.value = '';
+    if (file) void this.upload(file);
+  }
 
   ngOnInit(): void {
-    const g = this.startGame();
-    if (g === 'jigsaw' || g === 'sudoku' || g === 'memory') {
-      this.game.set(g);
-      this.step.set(1);
-    }
+    const g = (this.startGame() ?? this.selected.game().id) as OnlineGame;
+    const open = this.games.filter((x) => this.live.isGameOpen(x.id)).map((x) => x.id as OnlineGame);
+    this.pickGame(open.includes(g) ? g : (open[0] ?? 'jigsaw'));
+    if (!this.live.isModeOpen('private') && this.live.isModeOpen('teams')) this.patch({ party: 'teams' });
   }
 
-  typeName(t: RoomType): string {
-    return modeCard(t).name;
-  }
-
-  typeText(t: RoomType): string {
-    return translate(t === 'teams' ? 'arena.createTeamsSub' : 'arena.createRoomSub');
-  }
-
+  /** Another game: its own default size; pictures and sabotage are puzzle-only. */
   pickGame(g: OnlineGame): void {
     if (!this.live.isGameOpen(g)) return;
     this.game.set(g);
-    this.step.set(1);
+    this.draft.update((d) => ({ ...d, mode: DEFAULT_SIZE[g], variant: 'classic', picture: 'random', sabotage: false }));
   }
 
-  pickType(t: RoomType): void {
-    if (!this.live.isModeOpen(t)) return;
-    this.draft.set({ party: t, mode: DEFAULT_SIZE[this.game()], variant: 'classic', picture: 'random', sabotage: false, maxPlayers: 4 });
-    this.step.set(2);
-  }
-
+  /** A type change resets the match size (Takım Maçı is always 4). */
   patch(p: Partial<RoomSettings>): void {
+    if (p.party && p.party !== this.draft().party) {
+      this.draft.update((d) => ({ ...d, party: p.party!, maxPlayers: 4, sabotage: false }));
+      return;
+    }
     this.draft.update((d) => ({ ...d, ...p }));
   }
 
@@ -158,6 +176,7 @@ export class CreateRoomDialogComponent implements OnInit {
     const pass = this.passOn() ? this.pass().trim() : '';
     if (this.passOn() && !pass) return;
     const d = this.draft();
+    if (!this.live.isModeOpen(d.party)) return;
     this.setup.roomPassword = pass || null;
     const name = this.name().trim();
     this.closed.emit();

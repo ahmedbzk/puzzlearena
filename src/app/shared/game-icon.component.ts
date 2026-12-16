@@ -16,7 +16,8 @@ export type GameIconName =
   | 'tier-bronze' | 'tier-silver' | 'tier-gold' | 'tier-platinum' | 'tier-diamond'
   | 'login' | 'register' | 'forgot' | 'account' | 'announce' | 'chat' | 'copy' | 'invite'
   | 'arrow-left' | 'arrow-right' | 'plus' | 'minus'
-  | 'support' | 'campaign' | 'seasonpass' | 'premium' | 'quickplay' | 'rooms' | 'todayrank' | 'matches' | 'wins' | 'winrate' | 'items' | 'rec-jigsaw' | 'rec-sudoku' | 'rec-memory';
+  | 'support' | 'campaign' | 'seasonpass' | 'premium' | 'quickplay' | 'rooms' | 'todayrank' | 'matches' | 'wins' | 'winrate' | 'items' | 'rec-jigsaw' | 'rec-sudoku' | 'rec-memory'
+  | 'mode-duel' | 'mode-royale' | 'mode-rush' | 'exit';
 
 /** Every drawn icon, for the admin panel's icon list (keep in step with GameIconName). */
 /** Icons whose file is 256 px (with -64 and -128 copies); the rest are 128 px. */
@@ -26,6 +27,7 @@ const BIG_ICONS = new Set([
   'login', 'register', 'forgot', 'account', 'announce', 'chat', 'copy', 'invite',
   'arrow-left', 'arrow-right', 'plus', 'minus',
   'support', 'campaign', 'seasonpass', 'premium', 'quickplay', 'rooms', 'todayrank', 'matches', 'wins', 'winrate', 'items', 'rec-jigsaw', 'rec-sudoku', 'rec-memory',
+  'mode-duel', 'mode-royale', 'mode-rush', 'exit',
 ]);
 
 export const ICON_NAMES: GameIconName[] = [
@@ -38,6 +40,7 @@ export const ICON_NAMES: GameIconName[] = [
   'login', 'register', 'forgot', 'account', 'announce', 'chat', 'copy', 'invite',
   'arrow-left', 'arrow-right', 'plus', 'minus',
   'support', 'campaign', 'seasonpass', 'premium', 'quickplay', 'rooms', 'todayrank', 'matches', 'wins', 'winrate', 'items', 'rec-jigsaw', 'rec-sudoku', 'rec-memory',
+  'mode-duel', 'mode-royale', 'mode-rush', 'exit',
 ];
 
 /**

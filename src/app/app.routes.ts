@@ -26,6 +26,10 @@ export const routes: Routes = [
     loadComponent: () => import('./shared/shell.component').then((m) => m.ShellComponent),
     children: [
       { path: '', canActivate: [curtainGuard], loadComponent: () => import('./pages/lobby/lobby.component').then((m) => m.LobbyComponent) },
+      // OYNA: quick match in any/some games, rooms, other modes, all on one screen.
+      { path: 'oyna', canActivate: [curtainGuard], loadComponent: () => import('./pages/oyna/oyna.component').then((m) => m.OynaComponent) },
+      // One mode's screen (Düello, Eleme, Hız Modu, Botlar): game, rules and the start button.
+      { path: 'oyna/:mode', canActivate: [curtainGuard], loadComponent: () => import('./pages/oyna/mode-screen.component').then((m) => m.ModeScreenComponent) },
       { path: 'oyunlar', canActivate: [curtainGuard], loadComponent: () => import('./pages/games/games.component').then((m) => m.GamesComponent) },
       { path: 'odalar', canActivate: [curtainGuard], loadComponent: () => import('./pages/rooms/rooms.component').then((m) => m.RoomsComponent) },
       // One game screen, three views: play setup (after OYNA), ladder and guide (both opened from the lobby).

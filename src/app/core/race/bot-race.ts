@@ -30,12 +30,12 @@ interface BotState {
 }
 
 const BOT_PROFILES = [
-  { name: 'KedyKraliçe', avatar: '🐱', color: '#f472b6' },
-  { name: 'PuzzleUstası', avatar: '🦊', color: '#fb923c' },
-  { name: 'Ayşe_42', avatar: '🦉', color: '#a78bfa' },
-  { name: 'HızlıMert', avatar: '🐺', color: '#38bdf8' },
-  { name: 'ZeynepPro', avatar: '🐼', color: '#4ade80' },
-  { name: 'Parçacı', avatar: '🐯', color: '#facc15' },
+  { name: 'KedyKraliçe', avatar: 'art:starcat', color: '#f472b6' },
+  { name: 'PuzzleUstası', avatar: 'art:dapperfox', color: '#fb923c' },
+  { name: 'Ayşe_42', avatar: 'art:owlwizard', color: '#a78bfa' },
+  { name: 'HızlıMert', avatar: 'art:yeti', color: '#38bdf8' },
+  { name: 'ZeynepPro', avatar: 'svg:panda', color: '#4ade80' },
+  { name: 'Parçacı', avatar: 'art:lionking', color: '#facc15' },
 ];
 const SKILLS = [0.78, 1, 1.3, 1.55];
 

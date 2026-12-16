@@ -371,6 +371,8 @@ app-avatar.tap:hover { transform: scale(1.06); }
     padding: 10px 22px 16px;
   }
   .rm-left { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  /* settings on top, the chat fills what is left under them (the settings panel used to be half empty) */
+  .rm-right { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
   .rm-seats {
     flex: 0 1 auto;
     min-height: 120px;
@@ -383,7 +385,9 @@ app-avatar.tap:hover { transform: scale(1.06); }
     background: rgba(0, 0, 0, 0.22);
     > * { flex-shrink: 0; }
   }
-  .rm-chat { flex: 1 0 118px; min-height: 118px; }
+  .rm-left .rm-seats { flex: 1 1 auto; }
+  .rm-right .rm-settings { flex: 0 1 auto; }
+  .rm-chat { flex: 1 1 150px; min-height: 150px; }
   .rm-settings { border: 2px solid rgba(255, 255, 255, 0.06); }
 
   .seat-grid {
@@ -480,7 +484,7 @@ app-avatar.tap:hover { transform: scale(1.06); }
     .rm-badge { width: 56px; height: 56px; font-size: 38px; }
     .rm-who p { display: none; }
     .rm-body { flex: none; overflow: visible; }
-    .rm-left { flex: none; }
+    .rm-left, .rm-right { flex: none; }
     .rm-seats, .rm-settings { overflow: visible; flex: none; }
     .rm-chat { flex: none; height: 200px; }
     .seat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -823,3 +827,163 @@ app-avatar.tap:hover { transform: scale(1.06); }
 
 /* Showcase room: its host is about to start. */
 .foot-msg .auto-start { color: #86efac; font-weight: 900; }
+
+// ============================================================ everyone is here (before the first round)
+.rv {
+  --rc: #7c3aed;
+  --av: 140px;
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(14px, calc(var(--vh) * 4), 40px);
+  overflow: hidden;
+  color: #fff;
+  background:
+    radial-gradient(60% 70% at 50% 20%, color-mix(in srgb, var(--rc) 55%, #120914) 0%, color-mix(in srgb, var(--rc) 18%, #0b0614) 55%, #07040c 100%);
+  animation: rv-in 0.35s ease-out both;
+  app-icon ::ng-deep img { width: 100% !important; height: 100% !important; }
+  // The board opens from the middle: a hole that grows until the screen is gone.
+  &.out { animation: rv-iris 0.75s cubic-bezier(0.55, 0, 0.3, 1) both; }
+}
+// Behind the curtain everything waits on its first frame.
+.rv:not(.live) * { animation-play-state: paused !important; }
+.rv-beam { position: absolute; top: -10%; width: 34%; height: 115%; pointer-events: none; }
+.rv-beam.l { left: 8%; transform: rotate(18deg); background: linear-gradient(180deg, rgba(255, 214, 120, 0.28), rgba(255, 214, 120, 0) 80%); }
+.rv-beam.r { right: 8%; transform: rotate(-18deg); background: linear-gradient(180deg, rgba(120, 190, 255, 0.26), rgba(120, 190, 255, 0) 80%); }
+
+.rv-head {
+  position: relative;
+  text-align: center;
+  animation: rv-drop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.05s both;
+  h2 {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(36px, calc(var(--vh) * 7.4), 58px);
+    line-height: 1;
+    text-transform: uppercase;
+    text-shadow: 0 5px 0 color-mix(in srgb, var(--rc) 45%, #000);
+    app-icon { width: 1.25em; height: 1.25em; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.35)); }
+  }
+  .rv-tag { margin: 0 0 6px; font-weight: 900; letter-spacing: 4px; font-size: 13px; color: #ffe15a; text-transform: uppercase; }
+  .rv-sub {
+    margin: 8px 0 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px 5px 8px;
+    border-radius: 14px;
+    background: rgba(0, 0, 0, 0.35);
+    font-weight: 900;
+    font-size: 15px;
+    app-icon { width: 26px; height: 26px; }
+  }
+}
+
+.rv-field { position: relative; display: flex; align-items: center; justify-content: center; gap: clamp(14px, calc(var(--vw) * 2.4), 34px); max-width: 94%; }
+.rv-field.grid { flex-wrap: wrap; }
+.rv-field.grid.two { display: grid; grid-template-columns: repeat(4, auto); row-gap: clamp(10px, calc(var(--vh) * 2.4), 22px); }
+.rv-team { display: flex; gap: clamp(10px, calc(var(--vw) * 1.6), 22px); padding: 12px 14px; border-radius: 24px; }
+.rv-team.a { background: linear-gradient(180deg, rgba(56, 189, 248, 0.22), rgba(56, 189, 248, 0.05)); border: 2px solid rgba(56, 189, 248, 0.5); }
+.rv-team.b { background: linear-gradient(180deg, rgba(244, 63, 94, 0.22), rgba(244, 63, 94, 0.05)); border: 2px solid rgba(244, 63, 94, 0.5); }
+
+.rv-seat {
+  --i: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: calc(var(--av) + 24px);
+  animation: rv-pop 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  animation-delay: calc(180ms + var(--i) * 110ms);
+  b {
+    max-width: 100%;
+    padding: 5px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.14);
+    font-weight: 900;
+    font-size: clamp(12px, calc(var(--av) * 0.1), 16px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+  }
+  &.me b { background: #ffd23f; color: #3b1d00; }
+  .rv-you {
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    z-index: 2;
+    transform: translateX(-50%);
+    padding: 2px 10px;
+    border-radius: 10px;
+    background: #ffd23f;
+    color: #3b1d00;
+    font-style: normal;
+    font-family: var(--font-display);
+    font-size: 14px;
+    box-shadow: 0 3px 0 #b86a00;
+  }
+}
+.rv-vs {
+  font-family: var(--font-display);
+  font-size: clamp(54px, calc(var(--vh) * 11), 90px);
+  color: #ffe15a;
+  text-shadow: 0 6px 0 color-mix(in srgb, var(--rc) 50%, #000), 0 0 30px color-mix(in srgb, var(--rc) 70%, transparent);
+  animation: rv-slam 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 0.45s both;
+}
+.teams .rv-vs { font-size: clamp(40px, calc(var(--vh) * 8), 66px); }
+
+.rv-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-weight: 900;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.75);
+  animation: rv-fade 0.4s ease-out 0.5s both;
+}
+.rv-bar {
+  width: 240px;
+  height: 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #ffe15a, #ffb21f); transform-origin: 0 50%; animation: rv-fill 2.4s linear both; }
+}
+
+// Exit: the title lifts away, every player flies to the ranking (top right) while the board opens.
+.rv.out {
+  .rv-head, .rv-foot, .rv-vs { animation: rv-lift 0.35s ease-in both; }
+  .rv-seat { animation: rv-fly 0.42s cubic-bezier(0.5, 0, 0.75, 0) both; animation-delay: calc(var(--i) * 35ms); }
+}
+
+@keyframes rv-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rv-drop { from { opacity: 0; transform: translateY(-40px) scale(0.9); } to { opacity: 1; transform: none; } }
+@keyframes rv-pop { from { opacity: 0; transform: translateY(40px) scale(0.5); } to { opacity: 1; transform: none; } }
+@keyframes rv-slam { from { opacity: 0; transform: scale(2.4) rotate(-8deg); } to { opacity: 1; transform: rotate(-8deg); } }
+@keyframes rv-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rv-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes rv-lift { to { opacity: 0; transform: translateY(-30px); } }
+@keyframes rv-fly { to { opacity: 0; transform: translate(calc(var(--vw) * 38), calc(var(--vh) * -42)) scale(0.2); } }
+@keyframes rv-iris {
+  0%, 40% { --rv-r: 0%; }
+  100% { --rv-r: 80%; }
+}
+.rv.out {
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent var(--rv-r), #000 calc(var(--rv-r) + 0.5%));
+  mask-image: radial-gradient(circle at 50% 50%, transparent var(--rv-r), #000 calc(var(--rv-r) + 0.5%));
+}
+@media (prefers-reduced-motion: reduce) {
+  .rv, .rv *, .rv.out, .rv.out * { animation-duration: 0.01ms !important; animation-delay: 0ms !important; }
+}

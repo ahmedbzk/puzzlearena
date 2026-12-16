@@ -630,3 +630,76 @@
   .lb2 { grid-template-columns: 1fr; padding: 6px 12px 14px; }
   .st-row { grid-template-columns: 36px 1fr; .choices, .st-fixed, .st-board { grid-column: 1 / -1; } }
 }
+
+// ============================================================ colour pass (2026-12-16)
+// The lobbies were flat navy: everything now takes the mode / game accent (--c, --g).
+// --wm (optional): url() of the game's icon, drawn big and faint in the empty part of the panels.
+.party-card {
+  background:
+    radial-gradient(70% 55% at 0% 0%, color-mix(in srgb, var(--c) 38%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 100% 100%, color-mix(in srgb, var(--c) 26%, transparent), transparent 70%),
+    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1.3px) 0 0 / 20px 20px,
+    linear-gradient(180deg, color-mix(in srgb, var(--c) 22%, #1b2558), #10173f 70%);
+  box-shadow:
+    0 40px 90px rgba(0, 0, 0, 0.55),
+    0 0 0 2px color-mix(in srgb, var(--c) 45%, transparent),
+    0 0 120px color-mix(in srgb, var(--c) 30%, transparent);
+}
+.pc-title h2 {
+  background: linear-gradient(180deg, #fff 30%, color-mix(in srgb, var(--c) 45%, #fff));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35));
+  text-shadow: none;
+}
+.lb2-panel,
+.party-card .rm-seats {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--c) 16%, rgba(255, 255, 255, 0.04)), rgba(6, 10, 32, 0.45));
+  border: 2px solid color-mix(in srgb, var(--c) 32%, rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 26px rgba(0, 0, 0, 0.25);
+}
+// The game's icon, big and faint, in the empty bottom corner of the settings panel.
+// Kept inside the panel's box so it never makes the panel scroll.
+.lb2-panel:last-child::after,
+.rm-settings::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: 10px;
+  bottom: 10px;
+  width: min(38%, 190px);
+  aspect-ratio: 1;
+  background: var(--wm, none) center / contain no-repeat;
+  opacity: 0.16;
+  pointer-events: none;
+}
+.rm-left .lb2-panel::after { content: none; }
+.lb2-title {
+  align-self: flex-start;
+  margin: 0 0 4px;
+  padding: 5px 12px 5px 8px;
+  border-radius: 99px;
+  color: #fff;
+  background: var(--g);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2), 0 6px 14px color-mix(in srgb, var(--c) 35%, transparent);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  small { background: rgba(0, 0, 0, 0.25); }
+}
+.lb2-panel.seats-many > .lb2-title { justify-self: start; }
+.st-row {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--oc) 22%, transparent), rgba(255, 255, 255, 0.04) 75%);
+  box-shadow: inset 3px 0 0 var(--oc);
+}
+.st-label { color: color-mix(in srgb, var(--oc) 35%, #fff); }
+.pl-row { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 40%, transparent), rgba(255, 255, 255, 0.05) 75%); }
+.pc-foot {
+  background:
+    linear-gradient(0deg, color-mix(in srgb, var(--c) 16%, transparent), transparent),
+    rgba(10, 14, 38, 0.92);
+  border-top: 2px solid color-mix(in srgb, var(--c) 35%, transparent);
+}
+.mode-strip { box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2), 0 8px 22px color-mix(in srgb, var(--c) 30%, transparent); }

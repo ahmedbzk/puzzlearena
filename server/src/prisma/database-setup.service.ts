@@ -1,7 +1,8 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { CATALOG } from '../shop/catalog';
+import { CATALOG, EMOJI_AVATAR_MAP, RETIRED_ITEM_IDS, RETIRED_PAID_IDS, defaultAvatar } from '../shop/catalog';
+import { retireItems } from '../shop/retire';
 import { PrismaService } from './prisma.service';
 
 /**
@@ -20,11 +21,27 @@ export class DatabaseSetupService implements OnApplicationBootstrap {
     await this.createViews();
   }
 
+  /** Items taken out of the game in code, and players still wearing an old emoji avatar. */
+  private async retire() {
+    const r = await retireItems(this.prisma, RETIRED_ITEM_IDS, { refund: RETIRED_PAID_IDS });
+    if (r.ids.length) this.log.log(`${r.ids.length} ürün oyundan kaldırıldı (${r.owned} sahiplik silindi, ${r.refunded} satın alım iade edildi).`);
+    for (const [emoji, art] of Object.entries(EMOJI_AVATAR_MAP)) {
+      await this.prisma.user.updateMany({ where: { avatar: emoji }, data: { avatar: art } });
+    }
+    // Any other emoji left (custom/old values) → the default drawn avatar.
+    const fallback = await defaultAvatar(this.prisma);
+    const left = await this.prisma.user.updateMany({
+      where: { NOT: [{ avatar: { startsWith: 'svg:' } }, { avatar: { startsWith: 'art:' } }, { avatar: { startsWith: 'img' } }] },
+      data: { avatar: fallback },
+    });
+    if (left.count) this.log.log(`${left.count} oyuncunun emoji avatarı çizimli avatara çevrildi.`);
+  }
+
   private async syncCatalog() {
     // Items edited or created in the admin panel (managed = 'admin') belong to the panel:
-    // the code catalogue never overwrites or hides them.
+    // the code catalogue never overwrites or hides them. Deleted ones (managed = 'deleted') never come back.
     const adminIds = new Set(
-      (await this.prisma.item.findMany({ where: { managed: 'admin' }, select: { id: true } })).map((i) => i.id),
+      (await this.prisma.item.findMany({ where: { managed: { in: ['admin', 'deleted'] } }, select: { id: true } })).map((i) => i.id),
     );
     const fromCode = CATALOG.map((item, i) => ({ item, i })).filter(({ item }) => !adminIds.has(item.id));
     await this.prisma.$transaction(
@@ -41,6 +58,7 @@ export class DatabaseSetupService implements OnApplicationBootstrap {
       where: { managed: 'code', id: { notIn: CATALOG.map((c) => c.id) } },
       data: { active: false },
     });
+    await this.retire();
     this.log.log(`Market kataloğu senkronize edildi (${fromCode.length} ürün koddan, ${adminIds.size} ürün panelden).`);
   }
 

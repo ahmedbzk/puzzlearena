@@ -184,7 +184,7 @@ export class AdminCampaignsComponent implements OnInit {
   readonly routes = [
     { path: '/market', label: 'Market' },
     { path: '/gunun-oyunu', label: 'Günün Oyunu' },
-    { path: '/oyunlar', label: 'Oyun seçimi' },
+    { path: '/oyna', label: 'Oyna ekranı' },
     { path: '/oyun/jigsaw', label: 'Puzzle' },
     { path: '/oyun/sudoku', label: 'Sudoku' },
     { path: '/oyun/memory', label: 'Hafıza' },

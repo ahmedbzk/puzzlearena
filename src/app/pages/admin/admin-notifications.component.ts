@@ -55,7 +55,7 @@ const ROUTES = [
   { path: '/gunun-oyunu', label: 'Günün Oyunu' },
   { path: '/profil', label: 'Profil' },
   { path: '/profil?sekme=hesap', label: 'Profil · Hesap' },
-  { path: '/oyunlar', label: 'Oyunlar' },
+  { path: '/oyna', label: 'Oyna' },
 ];
 
 /**

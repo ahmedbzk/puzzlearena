@@ -406,9 +406,9 @@ export class PlayComponent implements AfterViewInit, OnDestroy {
     this.router.navigate(['/giris']);
   }
 
-  /** Back to the jigsaw game screen (its own lobby). */
+  /** Back to the bots' mode screen (where this match was set up). */
   home(): void {
-    this.router.navigate(this.daily ? ['/gunun-oyunu'] : ['/oyun', 'jigsaw']);
+    this.router.navigate(this.daily ? ['/gunun-oyunu'] : ['/oyna', 'bots']);
   }
 
   lobby(): void {

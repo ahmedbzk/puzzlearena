@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService, DailyBoard, GameId, LeaderboardRow, PlayerStats, RatingRow, RushBoard } from '../../core/api/api.service';
 import { formatTime } from '../../core/format';
-import { GameInfo, gameInfo } from '../../core/games';
+import { GameInfo, SelectedGameService, gameInfo } from '../../core/games';
 import { AuthService } from '../../core/services/auth.service';
 import { CommunityService } from '../../core/services/community.service';
 import { GAME_MODES } from '../../core/services/game-setup.service';
@@ -33,6 +33,7 @@ export class GameHubComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private api = inject(ApiService);
+  private selected = inject(SelectedGameService);
   readonly auth = inject(AuthService);
   readonly community = inject(CommunityService);
 
@@ -76,6 +77,13 @@ export class GameHubComponent implements OnInit, OnDestroy {
         const g = gameInfo(p.get('game'));
         if (!g) {
           this.router.navigate(['/']);
+          return;
+        }
+        // Playing starts on OYNA now: bots and rush are set up on their mode screen (no second lobby).
+        if (this.route.snapshot.data['view'] === 'play' && g.available) {
+          const tur = this.route.snapshot.queryParamMap.get('tur');
+          this.selected.select(g.id);
+          void this.router.navigate(tur === 'bots' || tur === 'rush' ? ['/oyna', tur] : ['/oyna'], { replaceUrl: true });
           return;
         }
         this.game.set(g);

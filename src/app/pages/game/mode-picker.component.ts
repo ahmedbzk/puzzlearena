@@ -194,7 +194,7 @@ export class ModePickerComponent {
   }
 
   exit(): void {
-    this.router.navigate(['/oyunlar']);
+    this.router.navigate(['/oyna']);
   }
 
   backToModes(): void {

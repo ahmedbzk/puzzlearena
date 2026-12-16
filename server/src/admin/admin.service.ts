@@ -5,6 +5,7 @@ import { unlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { LIVE_SECTIONS, LiveSection, LocalText, NOTE_KEEP_CHOICES, NoteKeep } from '../live/live-config';
 import { SEASON_ONLY_IDS, isFreeItem } from '../shop/catalog';
+import { retireItems } from '../shop/retire';
 import { LiveService, UPLOAD_DIR } from '../live/live.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { applyCoins } from '../users/coin-ledger';
@@ -252,7 +253,7 @@ export class AdminService {
 
   async items() {
     const [items, owners] = await Promise.all([
-      this.prisma.item.findMany({ orderBy: [{ type: 'asc' }, { sortOrder: 'asc' }] }),
+      this.prisma.item.findMany({ where: { managed: { not: 'deleted' } }, orderBy: [{ type: 'asc' }, { sortOrder: 'asc' }] }),
       this.prisma.userItem.groupBy({ by: ['itemId'], _count: true }),
     ]);
     const count = new Map(owners.map((o) => [o.itemId, o._count]));
@@ -305,11 +306,39 @@ export class AdminService {
     return item;
   }
 
+  /** One change (price, gem price, rarity, on sale) for many items at once. */
+  async bulkItems(admin: AdminUser, body: Record<string, unknown>) {
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.filter((x): x is string => typeof x === 'string'))] : [];
+    if (!ids.length || ids.length > 500) throw new BadRequestException('Ürün seçilmedi.');
+    const raw = (body.set ?? {}) as Record<string, unknown>;
+    const allowed = Object.fromEntries(Object.entries(raw).filter(([k]) => ['price', 'gemPrice', 'rarity', 'active'].includes(k)));
+    if (!Object.keys(allowed).length) throw new BadRequestException('Değiştirilecek bir şey seçilmedi.');
+    const data = this.cleanItem(allowed, true) as Prisma.ItemUpdateManyMutationInput;
+    const r = await this.prisma.item.updateMany({ where: { id: { in: ids }, managed: { not: 'deleted' } }, data: { ...data, managed: 'admin' } });
+    await this.log(admin, 'item.bulk', ids.join(',').slice(0, 180), { ids, set: data });
+    return { ok: true, updated: r.count };
+  }
+
   /** Back to how the code catalogue defines it (next restart writes the code values again). */
   async releaseItem(admin: AdminUser, id: string) {
     await this.prisma.item.update({ where: { id }, data: { managed: 'code' } });
     await this.log(admin, 'item.release', id);
     return { ok: true };
+  }
+
+  /**
+   * Deletes items for good: owners lose them, worn ones are taken off. The row stays as
+   * managed = 'deleted' (inactive, hidden from the panel) so old logs/mails still resolve and
+   * the code catalogue never brings it back.
+   */
+  async deleteItems(admin: AdminUser, body: Record<string, unknown>) {
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.filter((x): x is string => typeof x === 'string'))] : [];
+    if (!ids.length || ids.length > 500) throw new BadRequestException('Silinecek ürün seçilmedi.');
+    const items = await this.prisma.item.findMany({ where: { id: { in: ids }, managed: { not: 'deleted' } } });
+    if (!items.length) throw new NotFoundException('Ürün bulunamadı.');
+    const { ids: found, owned: result } = await retireItems(this.prisma, items.map((i) => i.id));
+    await this.log(admin, 'item.delete', found.join(','), { ids: found, owned: result });
+    return { ok: true, deleted: found.length, owned: result };
   }
 
   // ------------------------------------------------------------ live settings

@@ -48,6 +48,8 @@ export class ChatService {
   readonly dms = signal<Record<number, DmLine[]>>({});
   readonly unread = signal<Record<number, number>>({});
   readonly error = signal<string | null>(null);
+  /** A private chat shown inside another screen (the room lobby): its messages count as read. */
+  readonly inlineDm = signal<number | null>(null);
   /** Unread private messages (badge on the chat button). */
   readonly unreadTotal = computed(() => Object.values(this.unread()).reduce((s, n) => s + n, 0));
   /** Count from the heartbeat while the socket is closed. */
@@ -115,6 +117,8 @@ export class ChatService {
       socket.emit('dm:unread', {}, (r: Ack<{ unread: Record<number, number> }>) => r.ok && this.unread.set(r.unread));
       const ch = this.channel();
       if (typeof ch === 'number') this.loadDm(ch);
+      const inl = this.inlineDm();
+      if (inl !== null && inl !== ch) this.loadDm(inl);
     });
     socket.on('chat:error', (e: { message?: string }) => {
       if (e?.message === 'Hesabın askıya alındı.') this.auth.kickBanned();
@@ -138,7 +142,7 @@ export class ChatService {
       const friend = m.fromId === me ? m.toId : m.fromId;
       this.dms.update((d) => (d[friend] ? { ...d, [friend]: [...d[friend], m] } : d));
       if (m.fromId !== me) {
-        if (this.open() && this.channel() === friend) socket.emit('dm:read', { friendId: friend });
+        if ((this.open() && this.channel() === friend) || this.inlineDm() === friend) socket.emit('dm:read', { friendId: friend });
         else this.unread.update((u) => ({ ...u, [friend]: (u[friend] ?? 0) + 1 }));
       }
     });
@@ -195,6 +199,26 @@ export class ChatService {
         return resolve(false);
       }
       this.socket.emit(event, body, (r: Ack) => {
+        this.error.set(r.ok ? null : translateServer(r.error));
+        resolve(r.ok);
+      });
+    });
+  }
+
+  /** Opens a private chat inside another screen (history loads, unread clears). */
+  openDm(friendId: number | null): void {
+    this.inlineDm.set(friendId);
+    if (friendId !== null && this.socket?.connected) this.loadDm(friendId);
+  }
+
+  /** Sends a private message whatever the chat panel shows. */
+  sendDm(friendId: number, text: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (!this.socket?.connected) {
+        this.error.set(translate('chat.offline'));
+        return resolve(false);
+      }
+      this.socket.emit('dm:send', { friendId, text }, (r: Ack) => {
         this.error.set(r.ok ? null : translateServer(r.error));
         resolve(r.ok);
       });

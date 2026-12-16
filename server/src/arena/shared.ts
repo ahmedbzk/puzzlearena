@@ -61,14 +61,14 @@ export interface BotProfile {
 }
 
 export const BOT_PROFILES: BotProfile[] = [
-  { name: 'KedyKraliçe', avatar: '🐱', color: '#f472b6' },
-  { name: 'PuzzleUstası', avatar: '🦊', color: '#fb923c' },
-  { name: 'Ayşe_42', avatar: '🦉', color: '#a78bfa' },
-  { name: 'HızlıMert', avatar: '🐺', color: '#38bdf8' },
-  { name: 'ZeynepPro', avatar: '🐼', color: '#4ade80' },
-  { name: 'Parçacı', avatar: '🐯', color: '#facc15' },
-  { name: 'Deniz.K', avatar: '🐬', color: '#22d3ee' },
-  { name: 'Kartal34', avatar: '🦅', color: '#f87171' },
+  { name: 'KedyKraliçe', avatar: 'art:starcat', color: '#f472b6' },
+  { name: 'PuzzleUstası', avatar: 'art:dapperfox', color: '#fb923c' },
+  { name: 'Ayşe_42', avatar: 'art:owlwizard', color: '#a78bfa' },
+  { name: 'HızlıMert', avatar: 'art:yeti', color: '#38bdf8' },
+  { name: 'ZeynepPro', avatar: 'svg:panda', color: '#4ade80' },
+  { name: 'Parçacı', avatar: 'art:lionking', color: '#facc15' },
+  { name: 'Deniz.K', avatar: 'art:axolotl', color: '#22d3ee' },
+  { name: 'Kartal34', avatar: 'art:skyeagle', color: '#f87171' },
 ];
 
 /** Colours for human players (bots bring their own). */

@@ -203,6 +203,8 @@ export interface RoomChatLine {
   avatar: string;
   text: string;
   at: number;
+  /** Shown as a big sticker instead of text (an emote sent in the room lobby; client-side only). */
+  emote?: string;
 }
 
 export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string; code?: string };

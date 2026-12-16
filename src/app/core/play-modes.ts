@@ -44,11 +44,11 @@ export const PLAY_MODES: ModeCard[] = (
     color: '#fbbf24', gradient: 'linear-gradient(135deg, #f59e0b, #b45309 55%, #7c2d12)', tags: ['👥 2-4 oyuncu', '📈 Lig puanı'], tagArt: ['friends', 'shieldlevel'],
   },
   {
-    id: 'duel', icon: '⚔️', art: 'swords', name: 'Düello', text: '1v1 sabotajlı yarış: enerji topla, rakibine saldır.', online: true,
+    id: 'duel', icon: '⚔️', art: 'mode-duel', name: 'Düello', text: '1v1 sabotajlı yarış: enerji topla, rakibine saldır.', online: true,
     color: '#fb7185', gradient: 'linear-gradient(135deg, #e11d48, #7e22ce)', tags: ['⚔️ 1v1', '🌪️ Sabotaj'], tagArt: ['swords', 'tornado'],
   },
   {
-    id: 'royale', icon: '👑', art: 'crown', name: 'Eleme', text: '8 kişiye kadar. Her turda en yavaşlar elenir.', online: true,
+    id: 'royale', icon: '👑', art: 'mode-royale', name: 'Eleme', text: '8 kişiye kadar. Her turda en yavaşlar elenir.', online: true,
     color: '#a78bfa', gradient: 'linear-gradient(135deg, #7c3aed, #4338ca)', tags: ['👥 4-8 oyuncu', '🔁 6 tur'], tagArt: ['friends', 'hourglass'],
   },
   {
@@ -64,7 +64,7 @@ export const PLAY_MODES: ModeCard[] = (
     color: '#34d399', gradient: 'linear-gradient(135deg, #059669, #0e7490)', tags: ['🌍 Herkes aynı', '📊 Günlük sıra'], tagArt: ['flag-world', 'trophy'],
   },
   {
-    id: 'rush', icon: '⏱️', art: 'hourglass', name: 'Hız Modu', text: '3 dakikada art arda olabildiğince çok bulmaca çöz.', online: true,
+    id: 'rush', icon: '⏱️', art: 'mode-rush', name: 'Hız Modu', text: '3 dakikada art arda olabildiğince çok bulmaca çöz.', online: true,
     color: '#fb923c', gradient: 'linear-gradient(135deg, #ea580c, #be123c)', tags: ['⏱️ 3 dakika', '🔥 Rekor'], tagArt: ['hourglass', 'art/emotes/fire'],
   },
   ] as ModeCard[]

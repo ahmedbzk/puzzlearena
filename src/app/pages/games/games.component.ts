@@ -37,6 +37,10 @@ export class GamesComponent {
   private http = inject(HttpClient);
 
   constructor() {
+    // Playing starts on the OYNA screen; this page is only the "which game to learn?" list now.
+    if (this.route.snapshot.queryParamMap.get('hedef') !== 'egitim') {
+      void this.router.navigate(['/oyna'], { replaceUrl: true });
+    }
     const load = () => this.http.get<{ rooms: { full: boolean }[] }>(`${API_URL}/arena/rooms`).subscribe({ next: (r) => this.roomCount.set(r.rooms.filter((x) => !x.full).length), error: () => undefined });
     load();
     const t = setInterval(load, 10000);

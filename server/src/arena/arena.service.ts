@@ -428,8 +428,11 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
       if (!given) throw new ArenaError('Bu oda şifreli.', 'password');
       if (given !== room.password) throw new ArenaError('Şifre yanlış.', 'password');
     }
+    const fresh = !room.find(user.id);
     if (this.userRoom.get(user.id) !== room) this.leave(user.id);
     await this.addToRoom(room, user, socketId);
+    // Joining is saying you want to play: a new guest starts ready (they can take it back).
+    if (fresh && room.phase === 'lobby' && room.hostId !== room.find(user.id)?.id) room.setReady(user.id, true);
     return { code };
   }
 
@@ -736,7 +739,6 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
   async say(userId: number, raw: string) {
     const room = this.userRoom.get(userId);
     if (!room) throw new ArenaError('Bir odada değilsin.');
-    if (room.humans.length < 2) throw new ArenaError('Bu odada sohbet yok.');
     const text = cleanChat(String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX));
     if (!text) throw new ArenaError('Mesaj boş.');
     const now = Date.now();

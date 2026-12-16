@@ -1,0 +1,134 @@
+<div class="ms" [class]="'m-' + mode()">
+  <header class="ms-bar">
+    <button class="ms-back pa-back" (click)="back()" [title]="'oyna.title' | t"><app-icon name="arrow-left" /></button>
+    <h1>{{ 'oyna.title' | t }}</h1>
+  </header>
+
+  <div class="ms-body">
+    <!-- ============================================================ game + rules -->
+    <aside class="ms-info">
+      <div class="ms-games">
+        @for (g of games(); track g.id) {
+          <button class="ms-game" [class.on]="game() === g.id" [style.--gc]="gameColor(g.id)" (click)="pickGame(g.id)">
+            <app-icon [name]="g.id" />
+            <span>{{ g.short }}</span>
+            @if (game() === g.id) {<i class="tick">✓</i>}
+          </button>
+        }
+      </div>
+
+      <div class="ms-set">
+        @for (r of rows(); track r.id) {
+          <div class="st" [style.--c]="r.color">
+            <button class="st-arr" (click)="step(r.id, -1)" [disabled]="r.dots.length < 2" aria-label="◀"><app-icon name="arrow-left" /></button>
+            <button class="st-mid" (click)="step(r.id, 1)" [disabled]="r.dots.length < 2">
+              @if (r.id === 'picture') {
+                <span class="st-pic">@if (r.img) {<img [src]="r.img" alt="" />} @else {<app-icon name="dice" />}</span>
+              } @else {
+                <span class="st-ic"><app-icon [name]="r.icon" /></span>
+              }
+              <span class="st-txt">
+                <span class="st-lab">{{ r.label }}</span>
+                <b class="st-val">{{ r.value }}@if (r.sub) {<small>{{ r.sub }}</small>}</b>
+                <span class="st-dots">@for (d of r.dots; track d) {<i [class.on]="d === r.idx"></i>}</span>
+              </span>
+            </button>
+            @if (r.upload) {
+              <label class="st-up" [title]="'arena.ownPicture' | t"><app-icon name="plus" /><input type="file" accept="image/*" (change)="upload($event)" /></label>
+            }
+            <button class="st-arr" (click)="step(r.id, 1)" [disabled]="r.dots.length < 2" aria-label="▶"><app-icon name="arrow-right" /></button>
+          </div>
+        }
+        @if (picError()) {<p class="hint err">{{ 'hub.fileError' | t }}</p>}
+        @if (mode() === 'duel' && isJigsaw()) {
+          <p class="hint"><app-icon name="swords" /> {{ 'mscreen.sabotageOn' | t }}</p>
+        }
+        @if (mode() === 'rush') {
+          <div class="st info" style="--c: #f97316">
+            <span class="st-ic"><app-icon name="hourglass" /></span>
+            <span class="st-txt"><span class="st-lab">{{ 'mscreen.time' | t }}</span><b class="st-val">{{ 'mscreen.rushTime' | t }}</b></span>
+          </div>
+          <div class="recs">
+            <div class="recs-h"><app-icon name="trophy" /> {{ 'hub.rushRecords' | t }}</div>
+            <div class="rec me"><span>{{ 'mscreen.myRecord' | t }}</span><b>@if (rush()?.me; as me) { {{ 'mscreen.solved' | t: { n: me.score } }} } @else { {{ 'mscreen.noRecord' | t }} }</b></div>
+            @for (r of rush()?.rows ?? []; track r.userId) {
+              <div class="rec"><span><i>{{ r.position }}</i> {{ r.username }}</span><b>{{ 'mscreen.solved' | t: { n: r.score } }}</b></div>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="ms-actions">
+        <button class="ms-go" [disabled]="!game() || starting()" (click)="go()">
+          {{ 'mscreen.go.' + mode() | t }}
+          @if (costsEnergy(mode())) {<small><app-icon name="energy" /> 1</small>}
+        </button>
+        @if (isRoomMode()) {
+          <button class="ms-invite" [disabled]="!game() || starting()" (click)="go(true)"><app-icon name="invite" /> {{ 'mscreen.invite' | t }}</button>
+        }
+      </div>
+    </aside>
+
+    <!-- ============================================================ stage -->
+    <section class="ms-stage">
+      <span class="beam l"></span><span class="beam r"></span><span class="floor"></span>
+      <div class="ms-title">
+        <app-icon class="emblem" [name]="card().art!" />
+        <p>{{ (costsEnergy(mode()) ? 'mscreen.energy' : 'mscreen.free') | t }} · {{ card().tags[1] | noEmoji }}</p>
+        <h3>{{ card().name }}</h3>
+        <small>{{ card().text }}</small>
+      </div>
+
+      <div class="ms-versus">
+        <div class="who me">
+          @if (auth.user(); as u) {
+            <app-avatar [emoji]="u.avatar" [frame]="u.frame?.value" [size]="150" />
+            <span class="name">{{ 'mscreen.you' | t }} · {{ u.username }}</span>
+          }
+        </div>
+
+        @switch (mode()) {
+          @case ('rush') {
+            <div class="mid timer"><app-icon name="hourglass" /><b>3:00</b></div>
+          }
+          @default {
+            <span class="mid vs">VS</span>
+          }
+        }
+
+        <div class="who rival">
+          @switch (mode()) {
+            @case ('bots') {
+              <span class="bot-crowd">@for (b of bots(); track b.id) {<app-avatar [emoji]="b.avatar" [frame]="look(b.name).frame" [size]="bots().length > 1 ? 96 : 150" />}</span>
+              <span class="name dim">{{ 'mscreen.botRival' | t }}</span>
+            }
+            @case ('royale') {
+              <span class="crowd">
+                @for (i of seats(); track i) {<span class="q">?</span>}
+              </span>
+              <span class="name dim">{{ 'mscreen.rivals' | t }}</span>
+            }
+            @case ('rush') {
+              <span class="rush-goal"><app-icon name="trophy" /></span>
+              <span class="name dim">{{ 'oyna.record' | t }}</span>
+            }
+            @default {
+              <span class="q big">?</span>
+              <span class="name dim">{{ 'mscreen.rival' | t }}</span>
+            }
+          }
+        </div>
+      </div>
+      <p class="ms-note">{{ 'mscreen.note.' + mode() | t }}</p>
+    </section>
+
+    <!-- ============================================================ modes (same side as OYNA) -->
+    <nav class="ms-modes">
+      <button class="mm" (click)="quick()"><app-icon name="quickplay" /><span class="mm-t">{{ 'playMode.quick.name' | t }}<small class="cost"><app-icon name="energy" />{{ 'mscreen.energy' | t }}</small></span></button>
+      @for (m of modes(); track m.id) {
+        <button class="mm" [class.on]="m.id === mode()" [class]="'mm-' + m.id" (click)="openMode(m.id)"><app-icon [name]="m.art!" /><span class="mm-t">{{ m.name }}@if (costsEnergy(m.id)) {<small class="cost"><app-icon name="energy" />{{ 'mscreen.energy' | t }}</small>} @else {<small class="cost free">{{ 'mscreen.freeShort' | t }}</small>}</span></button>
+      }
+      <button class="mm" (click)="rooms()"><app-icon name="rooms" /><span>{{ 'oyna.browseRooms' | t }}</span></button>
+    </nav>
+  </div>
+</div>

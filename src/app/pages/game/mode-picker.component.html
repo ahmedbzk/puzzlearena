@@ -2,7 +2,7 @@
   <!-- ============================================================ step 1: pick a game type -->
   <div class="screen">
     <header class="titlebar">
-      <button class="tb-back" (click)="exit()" [title]="'hub.backToGames' | t"><app-icon class="bk" name="arrow-left" /></button>
+      <button class="tb-back pa-back" (click)="exit()" [title]="'hub.backToGames' | t"><app-icon class="bk" name="arrow-left" /></button>
       <h2>{{ 'hub.pickType' | t }}</h2>
       <span class="tb-side"></span>
     </header>
@@ -161,7 +161,7 @@
   <!-- ============================================================ private room: settings + password before it is made -->
   <div class="screen pr-screen">
     <header class="titlebar">
-      <button class="tb-back" (click)="backToModes()" [title]="'hub.backToGames' | t"><app-icon class="bk" name="arrow-left" /></button>
+      <button class="tb-back pa-back" (click)="backToModes()" [title]="'hub.backToGames' | t"><app-icon class="bk" name="arrow-left" /></button>
       <h2>{{ (makingTeams() ? 'arena.createTeamsTitle' : 'arena.createRoomTitle') | t }}</h2>
       <span class="tb-side"></span>
     </header>

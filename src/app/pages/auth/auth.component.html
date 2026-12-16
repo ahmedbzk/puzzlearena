@@ -1,18 +1,9 @@
-<div class="auth">
-  <!-- Left: what this is -->
+<div class="auth" [class.typing]="typing()">
+  <!-- Left: the game's name, like a mobile game's title screen -->
   <section class="intro">
+    <span class="glow"></span>
     <img class="logo" src="assets/brand/logo-250.webp" alt="PuzzleArena" />
     <p class="slogan">{{ 'auth.slogan' | t }}</p>
-    <ul class="games">
-      <li><span><app-icon name="jigsaw" /></span> {{ 'game.jigsaw.name' | t }}</li>
-      <li><span><app-icon name="sudoku" /></span> {{ 'game.sudoku.name' | t }}</li>
-      <li><span><app-icon name="memory" /></span> {{ 'game.memory.name' | t }}</li>
-    </ul>
-    <ul class="perks">
-      <li><app-icon name="swords" /> {{ 'auth.perk.online' | t }}</li>
-      <li><app-icon name="trophy" /> {{ 'auth.perk.leagues' | t }}</li>
-      <li><app-icon name="gift" /> {{ 'auth.perk.rewards' | t }}</li>
-    </ul>
   </section>
 
   <!-- Right: the form -->
@@ -24,17 +15,6 @@
         <span class="indicator" [class.right]="tab() === 'register'"></span>
       </div>
 
-      @if (providers().google || providers().facebook) {
-        <div class="social">
-          @if (providers().google) {
-            <div class="google" #googleBox></div>
-          }
-          @if (providers().facebook) {
-            <button type="button" class="fb" (click)="facebookLogin()" [disabled]="busy()"><b>f</b> {{ 'auth.facebook' | t }}</button>
-          }
-          <div class="or"><span>{{ 'auth.or' | t }}</span></div>
-        </div>
-      }
     }
 
     @if (tab() === 'login') {
@@ -46,11 +26,11 @@
         }
         <label>
           <span>{{ 'auth.loginField' | t }}</span>
-          <input #loginInput name="login" [(ngModel)]="login.login" required autocomplete="username" autofocus />
+          <div class="inp"><app-icon name="profile" /><input #loginInput name="login" [(ngModel)]="login.login" required autocomplete="username" enterkeyhint="next" (keydown.enter)="next($event, passwordInput)" /></div>
         </label>
         <label>
           <span>{{ 'auth.password' | t }}</span>
-          <input #passwordInput name="password" type="password" [(ngModel)]="login.password" required autocomplete="current-password" />
+          <div class="inp"><app-icon name="lock" /><input #passwordInput name="password" type="password" [(ngModel)]="login.password" required autocomplete="current-password" enterkeyhint="go" /></div>
         </label>
         @if (error(); as e) {
           <p class="error">{{ e }}</p>
@@ -108,28 +88,29 @@
         </form>
       }
     } @else {
-      <form (ngSubmit)="submitRegister()" novalidate>
+      <form class="reg" (ngSubmit)="submitRegister()" novalidate>
+        @if (typing()) {<p class="step">{{ 'auth.typingHint' | t }}</p>}
         @if (invite) {
           <p class="invite-note"><app-icon name="gift" /> {{ 'comm.inviteSignup' | t: { code: invite } }}</p>
         }
         <label [class.invalid]="show('user', userError())">
           <span>{{ 'auth.username' | t }} <em>{{ 'auth.usernameHint' | t }}</em></span>
-          <input name="username" [ngModel]="rUser()" (ngModelChange)="rUser.set($event)" (blur)="touch('user')" maxlength="20" autocomplete="username" />
+          <div class="inp"><app-icon name="profile" /><input #ru name="username" [ngModel]="rUser()" (ngModelChange)="rUser.set($event)" (blur)="touch('user')" maxlength="20" autocomplete="username" enterkeyhint="next" (keydown.enter)="next($event, re)" /></div>
           @if (show('user', userError()); as e) {<small class="bad">{{ e | t }}</small>}
         </label>
         <label [class.invalid]="show('email', emailError())">
           <span>{{ 'auth.email' | t }}</span>
-          <input name="email" type="email" [ngModel]="rEmail()" (ngModelChange)="rEmail.set($event)" (blur)="touch('email')" autocomplete="email" />
+          <div class="inp"><app-icon name="announce" /><input #re name="email" type="email" [ngModel]="rEmail()" (ngModelChange)="rEmail.set($event)" (blur)="touch('email')" autocomplete="email" enterkeyhint="next" (keydown.enter)="next($event, rp)" /></div>
           @if (show('email', emailError()); as e) {<small class="bad">{{ e | t }}</small>} @else {<small>{{ 'auth.emailWhy' | t }}</small>}
         </label>
         <label [class.invalid]="show('pass', passError())">
           <span>{{ 'auth.password' | t }} <em>{{ 'auth.passwordHint' | t }}</em></span>
-          <input name="password" type="password" [ngModel]="rPass()" (ngModelChange)="rPass.set($event)" (blur)="touch('pass')" autocomplete="new-password" />
+          <div class="inp"><app-icon name="lock" /><input #rp name="password" type="password" [ngModel]="rPass()" (ngModelChange)="rPass.set($event)" (blur)="touch('pass')" autocomplete="new-password" enterkeyhint="next" (keydown.enter)="next($event, rp2)" /></div>
           @if (show('pass', passError()); as e) {<small class="bad">{{ e | t }}</small>}
         </label>
         <label [class.invalid]="show('pass2', pass2Error())">
           <span>{{ 'auth.passwordAgain' | t }}</span>
-          <input name="password2" type="password" [ngModel]="rPass2()" (ngModelChange)="rPass2.set($event)" (blur)="touch('pass2')" autocomplete="new-password" />
+          <div class="inp"><app-icon name="lock" /><input #rp2 name="password2" type="password" [ngModel]="rPass2()" (ngModelChange)="rPass2.set($event)" (blur)="touch('pass2')" autocomplete="new-password" enterkeyhint="done" /></div>
           @if (show('pass2', pass2Error()); as e) {<small class="bad">{{ e | t }}</small>}
         </label>
         @if (error(); as e) {
@@ -139,6 +120,28 @@
           <app-icon name="register" /> {{ (busy() ? 'auth.creating' : 'auth.create') | t }}
         </button>
       </form>
+    }
+
+    @if (tab() !== 'forgot') {
+      <div class="social">
+        <div class="or"><span>{{ 'auth.orWith' | t }}</span></div>
+        <div class="sbtns">
+          <div class="sb google" [class.off]="!providers().google">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+            <b>Google</b>
+            @if (providers().google) {
+              <!-- Google's own button, invisible on top: a tap anywhere on the tile signs in with Google. -->
+              <div class="gis" #googleBox></div>
+            } @else {
+              <button type="button" class="cover" (click)="socialOff('Google')" [attr.aria-label]="'Google'"></button>
+            }
+          </div>
+          <button type="button" class="sb fb" [class.off]="!providers().facebook" (click)="providers().facebook ? facebookLogin() : socialOff('Facebook')" [disabled]="busy()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M15.1 12.6h-2.2V20h-3v-7.4H8.3V10h1.6V8.4c0-2.1.9-3.4 3.4-3.4h2v2.6h-1.3c-1 0-1.1.4-1.1 1.1V10h2.4l-.2 2.6z"/></svg>
+            <b>Facebook</b>
+          </button>
+        </div>
+      </div>
     }
   </div>
 </div>

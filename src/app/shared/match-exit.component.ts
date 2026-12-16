@@ -12,14 +12,14 @@ import { GameIconComponent } from './game-icon.component';
   imports: [TranslatePipe, GameIconComponent],
   template: `
     <button class="exit" (click)="ask()" [title]="'arena.leaveMatch' | t">
-      <span class="arrow"><app-icon name="arrow-left" /></span>
+      <span class="arrow"><app-icon name="exit" /></span>
       <span class="label">{{ 'arena.exitCaps' | t }}</span>
     </button>
 
     @if (asking()) {
       <div class="veil" (click)="asking.set(false)">
         <div class="card" (click)="$event.stopPropagation()">
-          <div class="icon">🚪</div>
+          <app-icon class="icon" name="exit" />
           <h3>{{ 'arena.exitConfirm' | t }}</h3>
           <p>{{ warning ?? ('arena.exitDefaultWarning' | t) }}</p>
           <div class="actions">
@@ -52,7 +52,8 @@ import { GameIconComponent } from './game-icon.component';
         box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
         cursor: pointer;
         transition: padding 0.18s ease, filter 0.15s;
-        .arrow { display: grid; place-items: center; font-size: 22px; line-height: 1; }
+        .arrow { display: grid; place-items: center; width: 32px; height: 32px; }
+        .arrow app-icon { width: 100%; height: 100%; }
         .label {
           max-width: 0;
           overflow: hidden;
@@ -86,7 +87,8 @@ import { GameIconComponent } from './game-icon.component';
         box-shadow: 0 0 0 4px #0f1d4a, 0 24px 60px rgba(0, 0, 0, 0.6);
         animation: pop 0.22s cubic-bezier(0.2, 1.4, 0.4, 1);
       }
-      .icon { font-size: 40px; }
+      app-icon ::ng-deep img { width: 100% !important; height: 100% !important; }
+      .icon { display: block; width: 96px; height: 96px; margin: -62px auto 0; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.3)); }
       h3 { margin: 6px 0 6px; font-size: 20px; font-weight: 900; }
       p { margin: 0 0 18px; font-size: 14px; color: #c7d3f5; }
       .actions { display: flex; gap: 10px; }

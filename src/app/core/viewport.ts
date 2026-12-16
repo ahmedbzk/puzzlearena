@@ -24,10 +24,26 @@ export function viewH(): number {
   return window.innerHeight / viewScale();
 }
 
+/** A text box has focus on a touch screen: the on-screen keyboard is (probably) open. */
+export const keyboardOpen = signal(false);
+let lastW = 0;
+
+function typingTarget(): boolean {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === 'TEXTAREA') return true;
+  return el.tagName === 'INPUT' && !['button', 'checkbox', 'radio', 'range', 'file', 'submit', 'color'].includes((el as HTMLInputElement).type);
+}
+
 function fit(): void {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const touch = matchMedia('(pointer: coarse)').matches;
+  // The keyboard opening only takes height away: keep the scale, or the whole game would
+  // shrink to a sliver above the keys. The keyboard just covers the bottom for a while.
+  if (touch && typingTarget() && w === lastW && root0().classList.contains('scaled')) return;
+  lastW = w;
   portraitPhone.set(touch && h > w && w < 820);
   const s = Math.min(1, w / BASE_W, h / BASE_H);
   const root = document.documentElement;
@@ -49,6 +65,8 @@ function fit(): void {
   root.style.setProperty('--vmax', Math.max(vw, vh) / 100 + 'px');
 }
 
+const root0 = () => document.documentElement;
+
 let started = false;
 /** Called once at start-up; follows resizes and turning the device. */
 export function startViewport(): void {
@@ -57,6 +75,16 @@ export function startViewport(): void {
   fit();
   window.addEventListener('resize', fit);
   window.addEventListener('orientationchange', () => setTimeout(fit, 150));
+  const touch = () => matchMedia('(pointer: coarse)').matches;
+  document.addEventListener('focusin', () => keyboardOpen.set(touch() && typingTarget()));
+  // Keyboard closed: back to the full-size fit.
+  document.addEventListener('focusout', () =>
+    setTimeout(() => {
+      const open = touch() && typingTarget();
+      keyboardOpen.set(open);
+      if (!open) fit();
+    }, 120),
+  );
 }
 
 type WebkitDocument = Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };

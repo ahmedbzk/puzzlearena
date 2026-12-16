@@ -1,0 +1,143 @@
+<div class="oy">
+  <header class="oy-bar">
+    <button class="oy-back pa-back" (click)="back()" [title]="'oyna.back' | t"><app-icon name="arrow-left" /></button>
+    <h1>{{ 'oyna.title' | t }}</h1>
+  </header>
+
+  <div class="oy-body">
+    <!-- ============================================================ quick match -->
+    <section class="oy-quick">
+      <div class="oq-head">
+        <app-icon class="oq-badge" name="quickplay" />
+        <div class="oq-title">
+          <h2>{{ 'playMode.quick.name' | t }}</h2>
+          <p>{{ (searchList().length > 1 ? 'oyna.quickSubMany' : 'oyna.quickSub') | t }}</p>
+        </div>
+        <div class="oq-toggle">
+          <button class="nrm" [class.on]="!ranked()" [disabled]="!live.isModeOpen('quick')" (click)="setRanked(false)"><app-icon name="swords" /> {{ 'hub.quickNormal' | t }}</button>
+          <button class="rnk" [class.on]="ranked()" [class.locked]="!rankedAvailable()" (click)="setRanked(true)" [title]="rankedAvailable() ? ('hub.quickRankedSub' | t) : ('oyna.rankedLocked' | t)">
+            <app-icon [name]="rankedAvailable() ? 'trophy' : 'lock'" />
+            {{ 'hub.quickRanked' | t }}
+          </button>
+        </div>
+      </div>
+
+      <div class="oq-games">
+        @for (g of games(); track g.id) {
+          <div class="oq-card" [class]="'g-' + g.id" [class.on]="isOn($any(g.id))" [class.locked]="isLocked($any(g.id))" [style.--g]="g.gradient" (click)="toggle($any(g.id))" role="checkbox" [attr.aria-checked]="isOn($any(g.id))" tabindex="0" (keydown.enter)="toggle($any(g.id))" (keydown.space)="$event.preventDefault(); toggle($any(g.id))">
+            <div class="oq-art">
+              @switch (g.id) {
+                @case ('jigsaw') {
+                  <svg viewBox="0 0 240 250" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                    <defs><path id="oq-pz" d="M10 10h22c-5-14 21-14 16 0h22v22c14-5 14 21 0 16v22H48c5 14-21 14-16 0H10V48c-14 5-14-21 0-16z" /></defs>
+                    <g transform="translate(58 62)"><use href="#oq-pz" fill="#ff5a8a" stroke="#fff" stroke-width="3" /></g>
+                    <g transform="translate(118 62)"><use href="#oq-pz" fill="#ffb02e" stroke="#fff" stroke-width="3" /></g>
+                    <g transform="translate(58 122)"><use href="#oq-pz" fill="#39c6ff" stroke="#fff" stroke-width="3" /></g>
+                    <g transform="translate(150 150) rotate(-18)"><use href="#oq-pz" fill="#7ce35a" stroke="#fff" stroke-width="3" /></g>
+                    <g transform="translate(18 18) rotate(14) scale(.7)"><use href="#oq-pz" fill="#b78cff" stroke="#fff" stroke-width="4" /></g>
+                    <g transform="translate(178 22) rotate(-24) scale(.6)"><use href="#oq-pz" fill="#ff5a8a" stroke="#fff" stroke-width="4" /></g>
+                  </svg>
+                }
+                @case ('sudoku') {
+                  <div class="sd-board">
+                    @for (c of sudokuCells; track $index) {
+                      <span [class.hi]="c === '*'" [class.sel]="c === '#'" [class.red]="c === '!'">{{ c === '*' ? '4' : c === '!' ? '1' : c === '#' ? '' : c }}</span>
+                    }
+                  </div>
+                  <img class="sd-char" src="assets/art/avatars/owlwizard-512.webp" alt="" />
+                }
+                @case ('memory') {
+                  <span class="mm-card back"></span>
+                  <span class="mm-card c2"><img src="assets/art/avatars/starcat-128.webp" alt="" /></span>
+                  <span class="mm-card c3"><img src="assets/art/avatars/starcat-128.webp" alt="" /></span>
+                }
+                @default {
+                  <app-icon class="oq-fallback" [name]="g.id" />
+                }
+              }
+              <span class="oq-tick">
+                @if (isLocked($any(g.id))) {<app-icon name="lock" />}
+                @else if (isOn($any(g.id))) {<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>}
+              </span>
+            </div>
+            <div class="oq-info">
+              <b>{{ g.short }}</b>
+              <small>{{ g.tagline }}</small>
+              @if (isLocked($any(g.id))) {
+                <span class="oq-size lockinfo">{{ 'oyna.rankedAfter' | t: { n: rankedProgress($any(g.id)) } }}</span>
+              } @else {
+                <button class="oq-size" (click)="openSize($any(g.id), $event)" [title]="sizeQuestion($any(g.id))">{{ sizeText($any(g.id)) }} <i>▾</i></button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <button class="oq-go" [disabled]="!searchList().length" (click)="findMatch()">
+        {{ 'hub.findMatch' | t }}
+        <span class="oq-go-chip">{{ searchList().length ? searchNames() : ('quick.pickOne' | t) }}</span>
+      </button>
+    </section>
+
+    <!-- ============================================================ modes + rooms -->
+    <aside class="oy-modes">
+      <h2>{{ 'oyna.modes' | t }}</h2>
+      <div class="om-list">
+        @for (m of otherModes(); track m.id) {
+          <button class="om" [class]="'m-' + m.id" (click)="pickMode(m.id)">
+            <span class="om-art">
+              @switch (m.id) {
+                @case ('duel') {<app-icon class="mode-ic" name="mode-duel" />}
+                @case ('royale') {<app-icon class="mode-ic" name="mode-royale" />}
+                @case ('rush') {<app-icon class="mode-ic" name="mode-rush" />}
+                @default {
+                  <app-icon class="bot" name="bot" />
+                  <img class="a2" src="assets/art/avatars/yeti-128.webp" alt="" />
+                }
+              }
+            </span>
+            <span class="om-text">
+              <b>{{ m.name }}</b>
+              <small>{{ 'oyna.modeSub.' + m.id | t }}</small>
+            </span>
+            @if (costsEnergy(m.id)) {
+              <span class="om-tag"><app-icon name="energy" />1</span>
+            } @else {
+              <span class="om-tag">{{ 'mscreen.freeShort' | t }}</span>
+            }
+          </button>
+        }
+      </div>
+      <div class="oy-rooms">
+        <button class="or-create" (click)="creating.set(true)">＋ {{ 'rooms.create' | t }}</button>
+        <button class="or-browse" (click)="openRooms()">
+          <app-icon name="rooms" /> {{ 'oyna.browseRooms' | t }}@if (roomCount() > 0) { · {{ roomCount() }}}
+        </button>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- size of one game in the quick match -->
+@if (sizeFor(); as id) {
+  <div class="qp-backdrop" (click)="sizeFor.set(null)">
+    <div class="qp-box" (click)="$event.stopPropagation()">
+      <button class="qp-close" (click)="sizeFor.set(null)" [attr.aria-label]="'common.close' | t"><app-icon name="close" /></button>
+      <span class="qp-game-chip"><app-icon [name]="id" /> {{ 'game.' + id + '.name' | t }}</span>
+      <h3>{{ sizeQuestion(id) }}</h3>
+      <div class="qp-sizes">
+        @for (s of sizeOptions(id); track s.pieces) {
+          <button class="qp-size" [class.on]="sizeOf(id) === s.pieces" (click)="setSize(id, s.pieces)">
+            @if (id !== 'sudoku') {<b>{{ s.pieces }}</b>}
+            <span>{{ id === 'jigsaw' ? ('hub.piecesWord' | t) : s.name }}</span>
+            <small>{{ s.hint }}</small>
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+}
+
+@if (creating()) {
+  <app-create-room-dialog [startGame]="null" (closed)="creating.set(false)" />
+}

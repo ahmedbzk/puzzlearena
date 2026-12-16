@@ -116,16 +116,16 @@ export const CATALOG: CatalogItem[] = [
   { id: 'avatar-art-forestdeer', type: 'avatar', name: 'Orman Geyiği', description: 'Hareketli: çiçekli boynuzlarıyla sallanır.', price: 280, value: 'art:forestdeer', rarity: 'rare' },
   { id: 'avatar-art-steamoctopus', type: 'avatar', name: 'Gözlüklü Ahtapot', description: 'Hareketli: suda süzülür.', price: 280, value: 'art:steamoctopus', rarity: 'rare' },
   { id: 'avatar-art-aviatorraccoon', type: 'avatar', name: 'Pilot Rakun', description: 'Hareketli: atkısı rüzgârda uçuşur.', price: 280, value: 'art:aviatorraccoon', rarity: 'rare' },
-  { id: 'avatar-art-polarbear', type: 'avatar', name: 'Kutup Ayısı', description: 'Hareketli: kar gözlüklü sevimli ayı.', price: 100, value: 'art:polarbear', rarity: 'common' },
-  { id: 'avatar-art-coolfrog', type: 'avatar', name: 'Havalı Kurbağa', description: 'Hareketli: güneş gözlüklü zıpzıp.', price: 100, value: 'art:coolfrog', rarity: 'common' },
-  { id: 'avatar-art-bunny', type: 'avatar', name: 'Tavşan', description: 'Hareketli: yaprak şapkalı zıpzıp.', price: 100, value: 'art:bunny', rarity: 'common' },
-  { id: 'avatar-art-cloudy', type: 'avatar', name: 'Pamuk Bulut', description: 'Hareketli: gökyüzünde süzülür.', price: 100, value: 'art:cloudy', rarity: 'common' },
-  { id: 'avatar-art-puppy', type: 'avatar', name: 'Yavru Köpek', description: 'Hareketli: sevinçle zıplar.', price: 100, value: 'art:puppy', rarity: 'common' },
-  { id: 'avatar-art-chefhog', type: 'avatar', name: 'Aşçı Kirpi', description: 'Hareketli: kaşığıyla hazır bekler.', price: 100, value: 'art:chefhog', rarity: 'common' },
-  { id: 'avatar-art-meerkat', type: 'avatar', name: 'Dedektif Mirket', description: 'Hareketli: büyüteciyle ipucu arar.', price: 100, value: 'art:meerkat', rarity: 'common' },
-  { id: 'avatar-art-hamster', type: 'avatar', name: 'Oyuncu Hamster', description: 'Hareketli: çekirdeğini kemirir.', price: 100, value: 'art:hamster', rarity: 'common' },
-  { id: 'avatar-art-koala', type: 'avatar', name: 'Uykucu Koala', description: 'Hareketli: mışıl mışıl uyur.', price: 100, value: 'art:koala', rarity: 'common' },
-  { id: 'avatar-art-snackraccoon', type: 'avatar', name: 'Atıştırmacı Rakun', description: 'Hareketli: kurabiyesini kemirir.', price: 100, value: 'art:snackraccoon', rarity: 'common' },
+  { id: 'avatar-art-polarbear', type: 'avatar', name: 'Kutup Ayısı', description: 'Hareketli: kar gözlüklü sevimli ayı.', price: 0, value: 'art:polarbear', rarity: 'common' },
+  { id: 'avatar-art-coolfrog', type: 'avatar', name: 'Havalı Kurbağa', description: 'Hareketli: güneş gözlüklü zıpzıp.', price: 0, value: 'art:coolfrog', rarity: 'common' },
+  { id: 'avatar-art-bunny', type: 'avatar', name: 'Tavşan', description: 'Hareketli: yaprak şapkalı zıpzıp.', price: 0, value: 'art:bunny', rarity: 'common' },
+  { id: 'avatar-art-cloudy', type: 'avatar', name: 'Pamuk Bulut', description: 'Hareketli: gökyüzünde süzülür.', price: 0, value: 'art:cloudy', rarity: 'common' },
+  { id: 'avatar-art-puppy', type: 'avatar', name: 'Yavru Köpek', description: 'Hareketli: sevinçle zıplar.', price: 0, value: 'art:puppy', rarity: 'common' },
+  { id: 'avatar-art-chefhog', type: 'avatar', name: 'Aşçı Kirpi', description: 'Hareketli: kaşığıyla hazır bekler.', price: 0, value: 'art:chefhog', rarity: 'common' },
+  { id: 'avatar-art-meerkat', type: 'avatar', name: 'Dedektif Mirket', description: 'Hareketli: büyüteciyle ipucu arar.', price: 0, value: 'art:meerkat', rarity: 'common' },
+  { id: 'avatar-art-hamster', type: 'avatar', name: 'Oyuncu Hamster', description: 'Hareketli: çekirdeğini kemirir.', price: 0, value: 'art:hamster', rarity: 'common' },
+  { id: 'avatar-art-koala', type: 'avatar', name: 'Uykucu Koala', description: 'Hareketli: mışıl mışıl uyur.', price: 0, value: 'art:koala', rarity: 'common' },
+  { id: 'avatar-art-snackraccoon', type: 'avatar', name: 'Atıştırmacı Rakun', description: 'Hareketli: kurabiyesini kemirir.', price: 0, value: 'art:snackraccoon', rarity: 'common' },
   // Drawn frame collection (2026-12-11)
   { id: 'frame-art-phoenixwing', type: 'frame', name: 'Anka Kanadı', description: 'Hareketli: alev kanatlar avatarını sarar.', price: 1600, gemPrice: 90, value: 'art:phoenixwing', rarity: 'legendary' },
   { id: 'frame-art-voidswirl', type: 'frame', name: 'Boşluk Girdabı', description: 'Hareketli: karanlık girdap durmadan döner.', price: 1600, gemPrice: 90, value: 'art:voidswirl', rarity: 'legendary' },
@@ -308,12 +308,56 @@ for (const item of CATALOG) {
 
 CATALOG.push(...SEASON_ITEMS);
 
+/**
+ * Taken out of the game for good (2026-12-16): emoji avatars, and frames whose cut-out
+ * left a dark halo, ragged edges or a filled background, plus the plain colour rings.
+ * On start these are removed from every owner (see retireItems) and never come back.
+ */
+export const RETIRED_ITEM_IDS: string[] = [
+  ...FREE_AVATARS.map((_, i) => `avatar-free-${i}`),
+  'frame-fx-fire', 'frame-art-violet', 'frame-fx-electric', 'frame-art-moon', 'frame-fx-ice',
+  'frame-art-voidswirl', 'frame-art-saturn', 'frame-art-blackhole', 'frame-fx-rainbow', 'frame-fx-galaxy',
+  'frame-emerald', 'frame-ruby', 'frame-gold', 'frame-rainbow', 'frame-fx-toxic',
+];
+/**
+ * Bought emoji avatars (Aslan, Roket, Penguen…): avatars are drawn only, an emoji one showed as
+ * the default cat. Taken out on 2026-12-16; owners get back what they paid (see retireItems).
+ */
+export const RETIRED_PAID_IDS: string[] = CATALOG.filter((i) => i.type === 'avatar' && !SEASON_ONLY_IDS.has(i.id) && !/^(svg|art|img|imgs):/.test(i.value)).map((i) => i.id);
+RETIRED_ITEM_IDS.push(...RETIRED_PAID_IDS);
+for (let i = CATALOG.length - 1; i >= 0; i--) if (RETIRED_ITEM_IDS.includes(CATALOG[i].id)) CATALOG.splice(i, 1);
+
+/** Old emoji avatars → the free drawn avatar that replaces them (players and bots). */
+export const EMOJI_AVATAR_MAP: Record<string, string> = {
+  '😎': 'art:coolfrog', '🦊': 'svg:fox', '🐱': 'svg:cat', '🐼': 'svg:panda', '🦉': 'art:meerkat', '🐯': 'art:snackraccoon',
+  '🐺': 'art:polarbear', '🐸': 'svg:frog', '🦄': 'art:cloudy', '🐙': 'art:chefhog', '🤖': 'art:hamster', '👾': 'art:koala',
+  '🐬': 'art:puppy', '🦅': 'art:bunny',
+};
+
+/** Drawn avatars start with one of these prefixes; anything else is an old emoji. */
+export const isDrawnAvatar = (v: string) => v.startsWith('svg:') || v.startsWith('art:') || v.startsWith('img:') || v.startsWith('imgs:');
+
 /** Free for everyone: no gold price and no gem price. */
 export function isFreeItem(i: { price: number; gemPrice?: number | null }): boolean {
   return i.price === 0 && (i.gemPrice ?? null) === null;
 }
 
-export const FREE_AVATAR_VALUES = [
-  ...FREE_AVATARS.map(([v]) => v),
-  ...ANIMATED_AVATARS.filter(([, , , price, gems]) => price === 0 && gems === null).map(([id]) => `svg:${id}`),
-];
+export const FREE_AVATAR_VALUES = CATALOG.filter((i) => i.type === 'avatar' && isFreeItem(i)).map((i) => i.value);
+
+type ItemReader = { item: { findUnique: Function; findFirst: Function } };
+
+/** The starter frame id, or null once an admin deleted it. */
+export async function starterFrameId(db: ItemReader): Promise<string | null> {
+  const it = await db.item.findUnique({ where: { id: STARTER_FRAME_ID }, select: { managed: true } });
+  return it && it.managed !== 'deleted' ? STARTER_FRAME_ID : null;
+}
+
+/** Avatar a new player starts with (and the fallback for deleted avatars): the first free one still in the shop. */
+export async function defaultAvatar(db: ItemReader, skipIds: string[] = []): Promise<string> {
+  const first = await db.item.findFirst({
+    where: { type: 'avatar', active: true, managed: { not: 'deleted' }, price: 0, gemPrice: null, id: { notIn: skipIds } },
+    orderBy: { sortOrder: 'asc' },
+    select: { value: true },
+  });
+  return first?.value ?? FREE_AVATAR_VALUES[0];
+}

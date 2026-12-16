@@ -4,7 +4,6 @@ import { botLook } from '../../core/race/bot-looks';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { EnergyService } from '../../core/services/energy.service';
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
-import { FaceComponent } from '../../shared/faces/face.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService, DailyBoard, RushBoard, Variant } from '../../core/api/api.service';
 import { ART_THEMES, ArtThemeId, createArtCanvas } from '../../core/art/procedural-art';
@@ -52,7 +51,7 @@ const byId = (...ids: PlayMode[]) => ids.map(modeCard);
 @Component({
   selector: 'app-jigsaw-setup',
   standalone: true,
-  imports: [BotLevelSelectComponent, ModePickerComponent, GameIconComponent, AvatarComponent, FaceComponent, PartyBgComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
+  imports: [BotLevelSelectComponent, ModePickerComponent, GameIconComponent, AvatarComponent, PartyBgComponent, TranslatePipe, NoEmojiPipe, IconsPipe],
   templateUrl: './jigsaw-setup.component.html',
   styleUrls: ['./setup.styles.scss', './jigsaw-setup.component.scss'],
 })
@@ -170,14 +169,15 @@ export class JigsawSetupComponent implements OnInit {
     }
   }
 
+  /** The modes live on the OYNA screen now: back goes there. */
   backToModes(): void {
     this.pop.set(null);
-    this.step.set('modes');
+    this.exit();
   }
 
-  /** Back to the game list. */
+  /** Back to OYNA. */
   exit(): void {
-    this.router.navigate(['/oyunlar']);
+    this.router.navigate(['/oyna']);
   }
 
   /** Bots / rush picked in the shared mode picker: the local lobby. */

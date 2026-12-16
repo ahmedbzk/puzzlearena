@@ -16,7 +16,7 @@ import { createHash, randomInt } from 'crypto';
 import { MailerService, maskEmail } from '../mail/mailer.service';
 import { isUniqueViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
-import { FREE_AVATAR_VALUES, STARTER_FRAME_ID } from '../shop/catalog';
+import { defaultAvatar, starterFrameId } from '../shop/catalog';
 import { applyCoins } from '../users/coin-ledger';
 import { UsersService } from '../users/users.service';
 import { EmailDto, ForgotDto, LoginDto, PasswordDto, RegisterDto, ResetDto } from './auth.dto';
@@ -94,8 +94,8 @@ export class AuthService {
           referredById,
           // Picked on the welcome screen right after sign-up.
           onboarded: false,
-          avatar: FREE_AVATAR_VALUES[0],
-          frameItemId: STARTER_FRAME_ID,
+          avatar: await defaultAvatar(tx),
+          frameItemId: await starterFrameId(tx),
           coins: 0,
           lastLoginAt: new Date(),
           signupIpHash: ipKey,

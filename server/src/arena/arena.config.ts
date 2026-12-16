@@ -81,7 +81,7 @@ export const PARTY_KINDS = ['private', 'quick', 'ranked', 'duel', 'royale', 'tea
 export const TEAM_SIZE = 2;
 export const ROOM_NAME_MAX = 24;
 /** Hızlı Oyun can search this many games at once. */
-export const MAX_SEARCHES = 3;
+export const MAX_SEARCHES = 6;
 
 /** Rooms that are always open on the Oyun Odaları list (hosted by league accounts). */
 export const SHOWCASE_ROOMS: { game: string; party: 'private' | 'teams'; mode: number; maxPlayers: number; name: string }[] = [

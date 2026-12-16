@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PuzzleArena</string>
+    <string name="title_activity_main">PuzzleArena</string>
+    <string name="package_name">com.puzzlearena.app</string>
+    <string name="custom_url_scheme">com.puzzlearena.app</string>
+</resources>

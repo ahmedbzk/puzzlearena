@@ -44,12 +44,12 @@ export function botRewardScale(levels: OfflineBotLevel[]): number {
 }
 
 const BOT_PROFILES = [
-  { name: 'KedyKraliçe', avatar: '🐱' },
-  { name: 'PuzzleUstası', avatar: '🦊' },
-  { name: 'Ayşe_42', avatar: '🦉' },
-  { name: 'HızlıMert', avatar: '🐺' },
-  { name: 'ZeynepPro', avatar: '🐼' },
-  { name: 'Parçacı', avatar: '🐯' },
+  { name: 'KedyKraliçe', avatar: 'art:starcat' },
+  { name: 'PuzzleUstası', avatar: 'art:dapperfox' },
+  { name: 'Ayşe_42', avatar: 'art:owlwizard' },
+  { name: 'HızlıMert', avatar: 'art:yeti' },
+  { name: 'ZeynepPro', avatar: 'svg:panda' },
+  { name: 'Parçacı', avatar: 'art:lionking' },
 ];
 const SKILLS = [0.78, 1, 1.3, 1.55];
 

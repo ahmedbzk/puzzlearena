@@ -102,15 +102,17 @@
   min-width: clamp(220px, calc(var(--vw) * 20), 300px);
   padding: 14px 34px;
   border: 3px solid rgba(255, 255, 255, 0.5);
-  border-bottom: 7px solid #2f7a12;
+  border-bottom: 7px solid #14532d;
   border-radius: 999px;
   font-size: clamp(20px, calc(var(--vh) * 3), 26px);
   font-weight: 900;
   letter-spacing: 0.5px;
+  /* White text needs a deep green behind it and a dark outline: the old light-lime
+     gradient made the label unreadable. */
   color: #fff;
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
-  background: linear-gradient(180deg, #c6f27f 0%, var(--green-1) 35%, var(--green-2) 100%);
-  box-shadow: 0 12px 30px rgba(76, 175, 36, 0.4), inset 0 2px 0 rgba(255, 255, 255, 0.5);
+  text-shadow: 0 2px 0 #14532d, 0 0 3px #14532d, 0 0 1px #052e16;
+  background: linear-gradient(180deg, #4ade80 0%, #22c55e 30%, #16a34a 70%, #15803d 100%);
+  box-shadow: 0 12px 28px rgba(22, 163, 74, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.45);
   cursor: pointer;
   transition: transform 0.12s, filter 0.15s, border-bottom-width 0.12s;
   &:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.07); }

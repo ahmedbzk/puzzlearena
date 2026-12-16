@@ -6,6 +6,16 @@ import { AutoSizesDirective } from './auto-sizes.directive';
 /** Animated frames: a frame value "fx:<id>" (market items); anything else is a CSS background. */
 export const FRAME_FX_PREFIX = 'fx:';
 
+/** Shown when a player has no avatar yet. */
+export const DEFAULT_AVATAR = 'svg:cat';
+
+/** Emoji avatars were retired: old values (match history, chat lines) map to these. Same table as the server's. */
+const EMOJI_AVATAR: Record<string, string> = {
+  '😎': 'art:coolfrog', '🦊': 'svg:fox', '🐱': 'svg:cat', '🐼': 'svg:panda', '🦉': 'art:meerkat', '🐯': 'art:snackraccoon',
+  '🐺': 'art:polarbear', '🐸': 'svg:frog', '🦄': 'art:cloudy', '🐙': 'art:chefhog', '🤖': 'art:hamster', '👾': 'art:koala',
+  '🐬': 'art:puppy', '🦅': 'art:bunny',
+};
+
 /**
  * Avatar (emoji or animated face) with an optional cosmetic frame.
  * Static frames are a CSS gradient ring. Animated frames ("fx:fire", "fx:gold" …) are
@@ -78,13 +88,24 @@ export const FRAME_FX_PREFIX = 'fx:';
       /* the face fills its circle: give app-face a real box so drawn portraits size to it */
       .face app-face { display: grid; place-items: center; width: 100%; height: 100%; }
 
-      /* ---------- drawn frames (src/assets/art/frames): the picture sits over the face ---------- */
+      /* ---------- drawn frames (src/assets/art/frames) ----------
+         The face sits IN FRONT of the frame, in a clean round window with a thin rim, so
+         decorations that reach inward (tentacles, dragon heads…) never cover it; the frame's
+         outer parts still show around it. The face is clipped to its circle, so an animated
+         avatar never pokes into the frame. */
       .artf { background: none; padding: 0; box-shadow: none; overflow: visible; }
       .artf .face {
-        /* the frame picture is 1.3x the box; the face fills its hole (and tucks under the ring) */
-        width: calc(var(--size) * 1.3 * var(--hole) * 1.06);
-        height: calc(var(--size) * 1.3 * var(--hole) * 1.06);
+        /* the frame picture is 1.3x the box; the face covers the ring's inner edge a little */
+        z-index: 4;
+        width: calc(var(--size) * 1.3 * var(--hole) * 1.04);
+        height: calc(var(--size) * 1.3 * var(--hole) * 1.04);
         font-size: calc(var(--size) * 1.3 * var(--hole) * 0.62);
+        overflow: hidden;
+        isolation: isolate;
+        box-shadow:
+          0 0 0 max(1.5px, calc(var(--size) * 0.018)) #0b1020,
+          0 0 0 max(2.5px, calc(var(--size) * 0.03)) rgba(255, 255, 255, 0.32),
+          0 calc(var(--size) * 0.03) calc(var(--size) * 0.09) rgba(0, 0, 0, 0.55);
       }
       .fwrap { position: absolute; z-index: 3; left: -15%; top: -15%; width: 130%; height: 130%; pointer-events: none; }
       .fwrap img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
@@ -124,7 +145,7 @@ export const FRAME_FX_PREFIX = 'fx:';
         60% { filter: brightness(1.3) drop-shadow(0 0 5px #93c5fd); }
         64% { filter: brightness(1); }
       }
-      @keyframes fa-sway { 0%, 100% { transform: rotate(-5deg) scale(1); } 50% { transform: rotate(5deg) scale(1.03); } }
+      @keyframes fa-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
       @keyframes fa-glow-gold { 0%, 100% { filter: drop-shadow(0 0 2px rgba(251, 191, 36, 0.3)); } 50% { filter: brightness(1.15) drop-shadow(0 0 9px rgba(251, 191, 36, 0.85)); } }
       @keyframes fa-neon { 0%, 100% { filter: drop-shadow(0 0 3px rgba(236, 72, 153, 0.5)); } 50% { filter: brightness(1.25) drop-shadow(0 0 10px rgba(34, 211, 238, 0.9)); } }
       @keyframes fa-glow { 0%, 100% { filter: drop-shadow(0 0 2px rgba(186, 230, 253, 0.4)); } 50% { filter: brightness(1.18) drop-shadow(0 0 10px rgba(186, 230, 253, 0.95)); } }
@@ -232,11 +253,24 @@ export const FRAME_FX_PREFIX = 'fx:';
       @keyframes flicker { 0%, 62%, 100% { opacity: 0; } 64%, 70% { opacity: 1; } 72% { opacity: 0.2; } 74%, 78% { opacity: 1; } }
       @keyframes rise { 0% { transform: translateY(0) scale(0.5); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(calc(var(--size) * -0.9)) scale(1.1); opacity: 0; } }
       @media (prefers-reduced-motion: reduce) { .fx::before, .fx::after, i, .fwrap, .fwrap img, .fwrap::after { animation: none !important; } }
+      /* Whole-picture motion (frame bobbing, swaying, pulsing, light sweeps; portraits bouncing)
+         looked cheap: frames and drawn portraits stand still. Real motion has to come from the
+         picture's own parts (flames, gears, blinking eyes), not from moving the whole image. */
+      .fwrap, .fwrap img { animation: none !important; filter: none !important; }
+      .fwrap::after { display: none; }
+      .face ::ng-deep .pa-art { animation: none !important; }
     `,
   ],
 })
 export class AvatarComponent {
-  @Input() emoji: string | null | undefined = '😎';
+  /** Avatar value. Old emoji avatars (from before drawn avatars) show their drawn replacement. */
+  @Input() set emoji(v: string | null | undefined) {
+    this.face = v && !/^(svg|art|img|imgs):/.test(v) ? (EMOJI_AVATAR[v] ?? DEFAULT_AVATAR) : (v ?? DEFAULT_AVATAR);
+  }
+  get emoji(): string {
+    return this.face;
+  }
+  private face = DEFAULT_AVATAR;
   @Input() frame: string | null | undefined = null;
   @Input() size = 40;
 
