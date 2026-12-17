@@ -84,6 +84,7 @@ export const routes: Routes = [
       { path: 'gorevler', loadComponent: () => import('./pages/admin/admin-quests.component').then((m) => m.AdminQuestsComponent) },
       { path: 'satin-almalar', loadComponent: () => import('./pages/admin/admin-purchases.component').then((m) => m.AdminPurchasesComponent) },
       { path: 'kayitlar', loadComponent: () => import('./pages/admin/admin-logs.component').then((m) => m.AdminLogsComponent) },
+      { path: 'hatalar', loadComponent: () => import('./pages/admin/admin-errors.component').then((m) => m.AdminErrorsComponent) },
     ],
   },
   // PixiJS is only loaded when a match starts (separate lazy chunk).

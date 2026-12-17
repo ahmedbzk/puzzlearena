@@ -32,6 +32,7 @@ import { ClanModalComponent } from '../../shared/clan/clan-modal.component';
 import { ClanLockedModalComponent } from '../../shared/clan/clan-locked-modal.component';
 import { ClanCrestComponent } from '../../shared/clan/clan-crest.component';
 import { ClanService } from '../../core/services/clan.service';
+import { PhoneNotifyService } from '../../core/services/phone-notify.service';
 import { TournamentModalComponent, TournamentView } from '../../shared/modals/tournament-modal.component';
 import { CLAN_UNLOCK_LEVEL, TOURNAMENT_ENABLED } from '../../core/features';
 import { SeasonEndModalComponent } from '../../shared/modals/season-end-modal.component';
@@ -59,6 +60,7 @@ export class LobbyComponent implements OnInit {
   readonly friends = inject(FriendsService);
   readonly community = inject(CommunityService);
   readonly clans = inject(ClanService);
+  private readonly phone = inject(PhoneNotifyService);
   readonly chat = inject(ChatService);
   readonly notifications = inject(NotificationsService);
   private router = inject(Router);
@@ -166,6 +168,8 @@ export class LobbyComponent implements OnInit {
     this.api.rewardSummary().subscribe({
       next: (s) => {
         this.summary.set(s);
+        const resetAt = this.auth.user()?.energy?.resetAt;
+        if (resetAt) this.phone.visit(s.dailyAvailable, resetAt);
         if (autoOpen && s.dailyAvailable && !sessionStorageFlag('pa.dailyShown')) this.modal.set('daily');
       },
     });

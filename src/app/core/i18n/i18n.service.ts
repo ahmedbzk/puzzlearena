@@ -105,6 +105,7 @@ const TR: Dict = {
   'lobby.buyCoins': 'Altın satın al',
   // navbar
   'nav.backToLobby': 'Lobiye Dön',
+  'nav.back': 'Geri',
   'nav.level': 'Seviye',
   // games
   'games.titlePlay': 'Hangi oyunu oynamak istiyorsun?',
@@ -205,6 +206,7 @@ const EN: Dict = {
   'lobby.logout': 'Sign Out',
   'lobby.buyCoins': 'Buy coins',
   'nav.backToLobby': 'Back to Lobby',
+  'nav.back': 'Back',
   'nav.level': 'Level',
   'games.titlePlay': 'Which game do you want to play?',
   'games.titleLearn': 'Which game do you want to learn?',

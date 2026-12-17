@@ -27,6 +27,45 @@ export function viewH(): number {
 /** A text box has focus on a touch screen: the on-screen keyboard is (probably) open. */
 export const keyboardOpen = signal(false);
 let lastW = 0;
+/** Window height with the keyboard closed (taken at the last real fit). */
+let fullH = 0;
+let liftTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Inside the Android app (Capacitor): its WebView may not shrink when the keyboard opens. */
+function nativeApp(): boolean {
+  return !!(window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+}
+
+/**
+ * The keyboard covers the lower part of the screen. If the box being typed in sits under it,
+ * slide the whole game up just enough that the box (and what is above it, like the chat
+ * messages) shows right above the keys. 0 = no lift.
+ */
+function lift(): void {
+  const root = root0();
+  const el = document.activeElement as HTMLElement | null;
+  if (!keyboardOpen() || !el || !typingTarget()) {
+    root.style.removeProperty('--kb-lift');
+    return;
+  }
+  const vv = window.visualViewport;
+  let avail = vv ? vv.height + vv.offsetTop : window.innerHeight;
+  // The app's WebView did not shrink: assume the usual landscape keyboard (a bit over half).
+  if (nativeApp() && fullH && avail > fullH * 0.85) avail = fullH * 0.42;
+  const current = parseFloat(root.style.getPropertyValue('--kb-lift')) || 0;
+  const r = el.getBoundingClientRect();
+  const bottom = r.bottom + current; // where it sits without the lift
+  const top = r.top + current;
+  const need = Math.max(0, Math.min(bottom + 14 - avail, top - 8));
+  if (need > 1) root.style.setProperty('--kb-lift', Math.round(need) + 'px');
+  else root.style.removeProperty('--kb-lift');
+}
+function liftSoon(): void {
+  clearTimeout(liftTimer);
+  // Twice: right away, and after the keyboard finished sliding in (the window shrinks late).
+  lift();
+  liftTimer = setTimeout(lift, 350);
+}
 
 function typingTarget(): boolean {
   const el = document.activeElement as HTMLElement | null;
@@ -42,8 +81,13 @@ function fit(): void {
   const touch = matchMedia('(pointer: coarse)').matches;
   // The keyboard opening only takes height away: keep the scale, or the whole game would
   // shrink to a sliver above the keys. The keyboard just covers the bottom for a while.
-  if (touch && typingTarget() && w === lastW && root0().classList.contains('scaled')) return;
+  if (touch && typingTarget() && w === lastW && root0().classList.contains('scaled')) {
+    liftSoon();
+    return;
+  }
   lastW = w;
+  fullH = h;
+  root0().classList.toggle('touch', touch);
   portraitPhone.set(touch && h > w && w < 820);
   const s = Math.min(1, w / BASE_W, h / BASE_H);
   const root = document.documentElement;
@@ -76,13 +120,20 @@ export function startViewport(): void {
   window.addEventListener('resize', fit);
   window.addEventListener('orientationchange', () => setTimeout(fit, 150));
   const touch = () => matchMedia('(pointer: coarse)').matches;
-  document.addEventListener('focusin', () => keyboardOpen.set(touch() && typingTarget()));
+  document.addEventListener('focusin', () => {
+    keyboardOpen.set(touch() && typingTarget());
+    liftSoon();
+  });
+  window.visualViewport?.addEventListener('resize', () => keyboardOpen() && liftSoon());
   // Keyboard closed: back to the full-size fit.
   document.addEventListener('focusout', () =>
     setTimeout(() => {
       const open = touch() && typingTarget();
       keyboardOpen.set(open);
-      if (!open) fit();
+      if (!open) {
+        root0().style.removeProperty('--kb-lift');
+        fit();
+      } else liftSoon();
     }, 120),
   );
 }

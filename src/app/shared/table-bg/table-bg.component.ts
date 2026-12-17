@@ -110,7 +110,7 @@ function spread(i: number, mod: number, mul: number): number {
       @for (b of t.blobs; track $index) {
         <span
           class="blob"
-          [style.background]="b.color"
+          [style.background]="'radial-gradient(circle, ' + b.color + ' 0%, transparent 70%)'"
           [style.width]="b.size + 'cqmax'"
           [style.height]="b.size + 'cqmax'"
           [style.left.%]="b.x"
@@ -140,9 +140,9 @@ function spread(i: number, mod: number, mul: number): number {
       .blob {
         position: absolute;
         border-radius: 50%;
-        filter: blur(min(60px, 12cqmin));
-        opacity: 0.4;
-        mix-blend-mode: screen;
+        /* A soft gradient instead of blur() + mix-blend-mode: those re-rendered a screen-sized
+           layer every frame and made phones stutter (the market shows several tables at once). */
+        opacity: 0.45;
         animation: drift ease-in-out infinite alternate;
         will-change: transform;
       }
@@ -194,8 +194,8 @@ function spread(i: number, mod: number, mul: number): number {
         animation-timing-function: linear;
       }
       @keyframes drift {
-        from { transform: translate(0, 0) scale(1); }
-        to { transform: translate(14cqw, 10cqh) scale(1.25); }
+        from { transform: translate(0, 0); }
+        to { transform: translate(30%, 22%); }
       }
       @keyframes twinkle {
         0%, 100% { opacity: 0.15; transform: scale(0.6); }
@@ -229,7 +229,9 @@ export class TableBgComponent {
     }
     const falling = p.kind === 'petal' || p.kind === 'snow';
     const rising = p.kind === 'bubble' || p.kind === 'ember';
-    this.particles = Array.from({ length: p.count }, (_, i) => ({
+    // Phones get half the particles: each one is its own moving layer.
+    const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+    this.particles = Array.from({ length: coarse ? Math.ceil(p.count / 2) : p.count }, (_, i) => ({
       x: spread(i, 100, 37),
       // Falling things start above the screen, rising ones below; stars sit anywhere.
       y: falling ? -10 : rising ? 100 + spread(i, 10, 3) : spread(i, 100, 53),

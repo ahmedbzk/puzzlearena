@@ -13,6 +13,7 @@ import { TranslatePipe } from '../../core/i18n/i18n.service';
 import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
+import { useNavBack } from '../../shared/nav-back.service';
 
 export interface LobbySize {
   value: number;
@@ -43,7 +44,6 @@ export interface LobbyStart {
       <app-party-bg [accent]="color" [theme]="theme" />
 
       <div class="party-card compact" [style.--c]="color" [style.--g]="gradient" [style.--wm]="'url(assets/icons/' + icon + '.webp)'">
-        <button class="pc-back pa-back" (click)="exit()" [title]="'hub.backToGames' | t"><app-icon class="bk" name="arrow-left" /></button>
         <div class="mode-strip" style="border-radius: 26px 26px 0 0">
           <span class="ms-big"><app-icon [name]="icon" /></span>
           <span><strong>{{ gameName }}</strong><span class="txt"><app-icon name="bot" /> {{ 'hub.botsStrip' | t | noEmoji }}</span></span>
@@ -119,6 +119,10 @@ export interface LobbyStart {
   styleUrls: ['./setup.styles.scss'],
 })
 export class BotLobbyComponent {
+  constructor() {
+    useNavBack(() => this.exit());
+  }
+
   private router = inject(Router);
   readonly auth = inject(AuthService);
 

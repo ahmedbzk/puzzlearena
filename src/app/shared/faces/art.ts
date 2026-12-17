@@ -101,6 +101,18 @@ const FACE_ART: Record<string, FaceArt> = {
   'svg:alien': avatar('alien', 'float'),
   'svg:robot': avatar('robot'),
   '🧙': avatar('wizard'),
+  // season pass portraits (their catalogue values stay the old emoji)
+  '☄️': avatar('cometstar', 'float'),
+  '🦚': avatar('peacockqueen', 'glow'),
+  '🐉': avatar('blossomdragon', 'glow'),
+  // "Paha Biçilemez" collection
+  'art:phoenixchick': avatar('phoenixchick', 'glow'),
+  'art:tigerknight': avatar('tigerknight', 'breathe'),
+  'art:clocklion': avatar('clocklion', 'glow'),
+  'art:puzzleowl': avatar('puzzleowl', 'float'),
+  'art:seadragon': avatar('seadragon', 'sway'),
+  'art:sunprince': avatar('sunprince', 'glow'),
+  'art:castleturtle': avatar('castleturtle', 'hop'),
 
   // emotes (existing catalogue values)
   '😂': emote('laugh', 'laugh'),

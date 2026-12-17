@@ -18,6 +18,7 @@ import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
 import { artThumbs } from '../../shared/room-settings-form.component';
 import { PageTurnService } from './page-turn.service';
 import { ModeSettings, OTHER_MODES, OtherMode, PlayLauncherService, defaultPlayers, defaultSize, modeSizes } from './play-launcher.service';
+import { useNavBack } from '../../shared/nav-back.service';
 
 type SetId = 'players' | 'size' | 'rivals' | 'level' | 'variant' | 'picture';
 interface SetRow {
@@ -161,6 +162,7 @@ export class ModeScreenComponent {
   }
 
   constructor() {
+    useNavBack(() => this.back(), computed(() => this.card().name));
     // An unknown or closed mode goes back to OYNA.
     const m = this.mode();
     if (!OTHER_MODES.includes(m) || !this.live.isModeOpen(m)) void this.router.navigate(['/oyna'], { replaceUrl: true });

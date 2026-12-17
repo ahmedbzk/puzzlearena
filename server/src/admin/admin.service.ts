@@ -16,7 +16,7 @@ import { AdminUser } from './admin.guard';
 import { assertCanManage, isOwnerName } from './owner';
 
 const ITEM_TYPES = ['avatar', 'frame', 'table', 'emote'];
-const RARITIES = ['common', 'rare', 'epic', 'legendary'];
+const RARITIES = ['common', 'rare', 'epic', 'legendary', 'priceless'];
 const CAMPAIGN_KINDS = ['banner', 'popup', 'sale', 'boost'];
 const ROLES = ['player', 'admin'];
 

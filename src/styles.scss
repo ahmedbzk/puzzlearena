@@ -199,8 +199,21 @@ html.scaled app-root {
   width: var(--app-w);
   height: var(--app-h);
   overflow: hidden;
-  transform: scale(var(--s));
+  transform: translateY(calc(-1 * var(--kb-lift, 0px))) scale(var(--s));
   transform-origin: 0 0;
+  transition: transform 0.18s ease-out;
+}
+
+/*
+ * Phones and tablets: no background blur anywhere. Android's WebView, inside the scaled game,
+ * sometimes stops repainting under blurred layers (only the tapped spot showed up); it is also
+ * the heaviest effect for a phone's GPU. The panels' own colours stay.
+ */
+html.touch *,
+html.touch *::before,
+html.touch *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* ------------------------------------------------------------------ page turn (OYNA ↔ mode screens)

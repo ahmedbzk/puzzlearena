@@ -132,6 +132,8 @@ const EMOJI_AVATAR: Record<string, string> = {
       .fa-spinslow img { animation: spin 26s linear infinite; }
       .fa-spinslow::after { display: none; }
       @keyframes fa-sweep { 0%, 55% { background-position: 160% 0; } 85%, 100% { background-position: -60% 0; } }
+      /* Phones: the masked frame shine moves a background (not GPU-able): touch screens skip it. */
+      @media (pointer: coarse) { .fwrap::after { animation: none; display: none; } }
       @keyframes fa-blaze {
         from { transform: scale(0.99); filter: brightness(1) drop-shadow(0 0 2px rgba(249, 115, 22, 0.4)); }
         to { transform: scale(1.035); filter: brightness(1.25) drop-shadow(0 0 8px rgba(249, 115, 22, 0.8)); }

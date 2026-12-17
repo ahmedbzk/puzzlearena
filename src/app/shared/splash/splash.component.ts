@@ -190,10 +190,13 @@ const BURST = Array.from({ length: 12 }, (_, i) => ({ a: i * 30, c: COLORS[i % C
         animation: iris 1100ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
       }
       [data-phase='leaving'] .center { animation: zoomOut 1100ms cubic-bezier(0.6, 0, 0.4, 1) forwards; }
+      /* Phones: a plain fade. A full-screen animated mask is what Android's WebView handles worst. */
+      :host-context(html.touch) [data-phase='leaving'] { -webkit-mask: none; mask: none; animation: fadeAway 600ms ease forwards; }
+      @keyframes fadeAway { to { opacity: 0; } }
 
       @keyframes fadeIn { from { opacity: 0; } }
       @keyframes pop { from { opacity: 0; transform: scale(0.6); } }
-      @keyframes logoIn { from { opacity: 0; transform: scale(0.85); filter: blur(8px) brightness(1.8); } }
+      @keyframes logoIn { from { opacity: 0; transform: scale(0.85); } }
       @keyframes rise { from { opacity: 0; transform: translateY(16px) scale(0.9); } }
       @keyframes bob { 50% { translate: 0 -8px; } }
       @keyframes breathe { 50% { opacity: 0.55; } }

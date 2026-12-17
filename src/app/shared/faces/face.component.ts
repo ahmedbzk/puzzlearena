@@ -33,6 +33,9 @@ const ART_CSS = `
 .pa-art.round::after { border-radius: 50%; -webkit-mask: none; mask: none; }
 .pa-art:hover { animation-duration: 0.6s !important; }
 @keyframes pa-shine { 0%, 62% { background-position: 160% 0; } 88%, 100% { background-position: -60% 0; } }
+/* Phones: the masked shine moves a background, which the GPU cannot do; with a dozen portraits on
+   screen (market) it cost a lot of frames, so touch screens go without it. */
+@media (pointer: coarse) { .pa-art::after { animation: none; display: none; } }
 
 .pa-art.a-breathe { animation: pa-breathe 2.8s ease-in-out infinite; }
 .pa-art.a-float { animation: pa-float 2.6s ease-in-out infinite; }

@@ -535,17 +535,44 @@
   .bottom .play-col { flex-direction: row; align-items: stretch; gap: 12px; }
   .bottom .play-col .daily-game { align-self: stretch; max-width: 280px; }
   .bottom .play-col .play { width: auto; min-width: clamp(190px, calc(var(--vw) * 17), 280px); }
-  /* Five side buttons (Destek included): icon beside the label, so they fit above the reward row. */
-  .left { gap: 10px; }
+  /* Phones held sideways: the side buttons become a 2-column grid of big tiles (Market across
+     the top), and the leagues get compact so the right column never runs under OYNA. */
+  :host { grid-template-columns: 250px minmax(0, 1fr) 250px; }
+  .left {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-content: center;
+    gap: 12px 10px;
+  }
   .tile {
-    width: 168px;
+    width: auto;
+    min-width: 0;
+    gap: 3px;
+    padding: 9px 4px 8px;
+    border-radius: 18px;
+    .t-icon { font-size: 36px; }
+    .t-label { font-size: 13px; letter-spacing: 0.3px; -webkit-text-stroke-width: 3.5px; white-space: nowrap; }
+  }
+  .tile.shop {
+    grid-column: 1 / -1;
     flex-direction: row;
-    justify-content: flex-start;
     gap: 10px;
-    padding: 6px 12px 7px;
-    .t-icon { font-size: 28px; }
-    .t-icon.emoji { font-size: 24px; }
-    .t-label { font-size: 15px; }
+    padding: 8px 12px;
+    .t-icon { font-size: 40px; }
+    .t-label { font-size: 19px; }
+  }
+  .right { gap: 8px; justify-content: center; min-height: 0; }
+  .side-title { margin: 0; font-size: 13px; }
+  .league {
+    gap: 8px;
+    padding: 6px 10px 7px;
+    --lift: 4px;
+    .l-game { font-size: 28px; }
+    .l-name { font-size: 10px; }
+    strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    small { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .l-rank b { font-size: 12px; }
+    .l-go { font-size: 18px; }
   }
 }
 

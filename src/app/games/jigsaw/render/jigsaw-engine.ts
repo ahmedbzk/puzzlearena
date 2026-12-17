@@ -84,6 +84,17 @@ export class JigsawEngine {
     offsets: { piece: Piece; dx: number; dy: number }[];
   } | null = null;
   private lastTap: { piece: Piece; time: number; x: number; y: number; moved: boolean } | null = null;
+  /**
+   * Tap to place (easier than dragging on a phone): a tap on a piece selects it, then a tap on
+   * its cell on the board puts it there. A tap on a wrong cell shakes it; a tap on the table
+   * outside the board moves it there.
+   */
+  private selected: Piece | null = null;
+  private selectFx: Graphics[] = [];
+  /** Was the tapped piece already selected when the finger went down (a second tap deselects). */
+  private tapWasSelected = false;
+  /** A press on empty space while a piece is selected; null once it turns into a pan. */
+  private emptyTap: { x: number; y: number } | null = null;
   /** The piece picked up last: the Rotate button turns it (the pointer is on the button by then). */
   private lastHeld: Piece | null = null;
   private lastPointer: { x: number; y: number } | null = null;
@@ -168,6 +179,7 @@ export class JigsawEngine {
 
   setInteractive(value: boolean): void {
     this.interactive = value;
+    if (!value) this.select(null);
   }
 
   /**
@@ -181,7 +193,10 @@ export class JigsawEngine {
 
   /** Blocks picking up/rotating (drops any current drag first) and tints loose pieces icy. */
   setFrozen(on: boolean): void {
-    if (on) this.endDrag();
+    if (on) {
+      this.endDrag();
+      this.select(null);
+    }
     this.frozen = on;
     this.refreshLooks();
   }
@@ -189,6 +204,7 @@ export class JigsawEngine {
   /** Fades loose clusters without an edge piece and makes them unpickable. */
   setEdgesOnly(on: boolean): void {
     this.edgesOnly = on;
+    if (this.selected && this.isHidden(this.selected.group)) this.select(null);
     this.refreshLooks();
   }
 
@@ -332,6 +348,7 @@ export class JigsawEngine {
   /** Scramble attack: moves up to n loose single pieces (chosen from seed) to random table spots. */
   scramble(n: number, seed: number): void {
     this.endDrag();
+    this.select(null);
     this.emitAction({ k: 's', seed, n });
     this.doScramble(n, seed);
   }
@@ -459,13 +476,19 @@ export class JigsawEngine {
   private buildBoard(): void {
     const { width, height } = this.layout;
     const pad = Math.max(this.layout.pieceWidth, this.layout.pieceHeight) * 0.12;
+    // The board is lighter than any table theme and framed in gold, so where the picture
+    // goes is never lost against the table; faint cell lines show where each piece sits.
     const frame = new Graphics()
       .roundRect(-pad, -pad, width + pad * 2, height + pad * 2, pad)
-      .fill({ color: 0x000000, alpha: 0.28 })
+      .fill({ color: 0x000000, alpha: 0.45 })
       .roundRect(-pad, -pad, width + pad * 2, height + pad * 2, pad)
-      .stroke({ color: 0xffffff, alpha: 0.12, width: Math.max(2, pad * 0.25) })
+      .stroke({ color: 0xffd23f, alpha: 0.9, width: Math.max(3, pad * 0.35) })
       .rect(0, 0, width, height)
-      .fill({ color: 0x0b0f1f, alpha: 0.55 });
+      .fill({ color: 0x5b6aa3, alpha: 1 });
+    const { cols, rows, pieceWidth: pw, pieceHeight: ph } = this.layout;
+    for (let c = 1; c < cols; c++) frame.moveTo(c * pw, 0).lineTo(c * pw, height);
+    for (let r = 1; r < rows; r++) frame.moveTo(0, r * ph).lineTo(width, r * ph);
+    frame.stroke({ color: 0xffffff, alpha: 0.16, width: Math.max(1, pad * 0.12) });
     this.boardLayer.addChild(frame);
 
     this.ghost = new Sprite(Texture.from(this.picture));
@@ -607,6 +630,7 @@ export class JigsawEngine {
     const piece = canGrab ? this.pick(world.x, world.y) : null;
 
     if (!piece) {
+      this.emptyTap = this.selected && canGrab ? { x: e.global.x, y: e.global.y } : null;
       if (this.viewLocked) return;
       this.panning = { startX: e.global.x, startY: e.global.y, worldX: this.world.x, worldY: this.world.y };
       this.app.canvas.style.cursor = 'grabbing';
@@ -630,6 +654,7 @@ export class JigsawEngine {
       return;
     }
     this.lastTap = { piece, time: now, x: e.global.x, y: e.global.y, moved: false };
+    this.tapWasSelected = !!this.selected && this.selected.group === piece.group;
 
     this.startDrag(piece, world);
     this.app.canvas.style.cursor = 'grabbing';
@@ -659,6 +684,8 @@ export class JigsawEngine {
       this.lastPointer = { x: e.global.x, y: e.global.y };
     }
     if (e.pointerId !== this.activePointer) return;
+    const et = this.emptyTap;
+    if (et && Math.hypot(e.global.x - et.x, e.global.y - et.y) > 10) this.emptyTap = null;
     if (this.dragging) {
       const t = this.lastTap;
       if (t && !t.moved && Math.hypot(e.global.x - t.x, e.global.y - t.y) > 8) t.moved = true;
@@ -680,8 +707,84 @@ export class JigsawEngine {
     this.activePointer = null;
     this.app.canvas.style.cursor = 'default';
     this.panning = null;
+    const drag = this.dragging;
+    const t = this.lastTap;
+    const tapped = drag && t && !t.moved && t.piece === drag.anchor ? drag.anchor : null;
+    const empty = this.emptyTap;
+    this.emptyTap = null;
     this.endDrag();
+    if (tapped) {
+      // A tap, not a drag: select the piece (a second tap on it lets go).
+      this.select(this.tapWasSelected || tapped.group.locked ? null : tapped);
+    } else if (drag) {
+      this.select(null);
+    } else if (empty && this.selected && e.type !== 'pointercancel') {
+      this.placeSelected(e.global);
+    }
   };
+
+  /** Marks the selected piece (and its cluster) with a pulsing gold outline. */
+  private select(p: Piece | null): void {
+    for (const g of this.selectFx) {
+      gsap.killTweensOf(g);
+      g.destroy();
+    }
+    this.selectFx = [];
+    this.selected = p && !p.group.locked && this.interactive && !this.frozen ? p : null;
+    if (!this.selected) return;
+    const width = Math.max(3, Math.max(this.layout.pieceWidth, this.layout.pieceHeight) * 0.07);
+    for (const q of this.selected.group.pieces) {
+      const mark = new Graphics().poly(q.outline).stroke({ color: 0xffd23f, width, alpha: 1 });
+      q.inner.addChild(mark);
+      gsap.to(mark, { alpha: 0.4, duration: 0.45, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+      this.selectFx.push(mark);
+    }
+    this.bringToFront(this.selected.group);
+  }
+
+  /**
+   * Second tap of tap-to-place. On the board: the piece goes in if the tapped cell is where it (or
+   * any piece of its cluster) belongs, otherwise it shakes and stays selected. On the table outside
+   * the board: the piece moves there. Recorded as a normal drop, so replays and bots see no change.
+   */
+  private placeSelected(global: { x: number; y: number }): void {
+    const p = this.selected;
+    if (!p || p.group.locked || !this.interactive || this.frozen) return this.select(null);
+    const w = this.world.toLocal(global);
+    const { pieceWidth: pw, pieceHeight: ph, width, height } = this.layout;
+    const onBoard = w.x >= 0 && w.y >= 0 && w.x < width && w.y < height;
+    let x: number;
+    let y: number;
+    if (onBoard) {
+      const fits = p.group.pieces.some(
+        (q) => q.r === 0 && w.x >= q.correctX && w.x < q.correctX + pw && w.y >= q.correctY && w.y < q.correctY + ph,
+      );
+      if (!fits) return this.shake(p.group);
+      x = p.correctX;
+      y = p.correctY;
+    } else {
+      x = Math.round((w.x - pw / 2) * 10) / 10;
+      y = Math.round((w.y - ph / 2) * 10) / 10;
+    }
+    this.select(null);
+    this.events.onPickUp?.();
+    this.emitAction({ k: 'd', i: p.index, x, y });
+    this.dropAt(p, x, y);
+  }
+
+  /** "Not here": a quick side-to-side wiggle; the piece stays where it was. */
+  private shake(group: Group): void {
+    const d = Math.max(4, this.layout.pieceWidth * 0.06);
+    for (const q of group.pieces) {
+      gsap.killTweensOf(q.view, 'x');
+      q.view.x = q.x;
+      this.tween(q.view, {
+        keyframes: [{ x: q.x - d }, { x: q.x + d }, { x: q.x - d / 2 }, { x: q.x }],
+        duration: 0.32,
+        ease: 'power1.inOut',
+      });
+    }
+  }
 
   /** Drops the current drag where it is (records a 'd' action). The pointer stays captured. */
   private endDrag(): void {
@@ -910,6 +1013,8 @@ export class JigsawEngine {
     }
 
     this.refreshLooks();
+    // The selected piece may have joined a cluster or gone onto the board meanwhile.
+    if (this.selected && (joined || locked)) this.select(this.selected);
     if (joined || locked) this.emitProgress();
   }
 

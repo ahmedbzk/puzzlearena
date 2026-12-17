@@ -235,6 +235,7 @@ const TRACKS: SeasonTrack[] = ['free', 'premium'];
         &.rare { border-color: rgba(56, 189, 248, 0.55); }
         &.epic { border-color: rgba(168, 85, 247, 0.7); }
         &.legendary { border-color: rgba(251, 191, 36, 0.9); box-shadow: 0 0 14px rgba(251, 191, 36, 0.25); }
+        &.priceless { border-color: rgba(255, 95, 210, 0.95); box-shadow: 0 0 16px rgba(255, 95, 210, 0.4); }
         &.ready { border-color: #4ade80; background: rgba(34, 197, 94, 0.14); }
         &.claimed { opacity: 0.5; }
         small { font-size: 11px; color: var(--text-dim); }

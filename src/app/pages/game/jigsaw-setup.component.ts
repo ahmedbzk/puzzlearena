@@ -19,6 +19,7 @@ import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
 import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
+import { useNavBack } from '../../shared/nav-back.service';
 
 export { PLAY_MODES } from '../../core/play-modes';
 export type { PlayMode } from '../../core/play-modes';
@@ -56,6 +57,10 @@ const byId = (...ids: PlayMode[]) => ids.map(modeCard);
   styleUrls: ['./setup.styles.scss', './jigsaw-setup.component.scss'],
 })
 export class JigsawSetupComponent implements OnInit {
+  constructor() {
+    useNavBack(() => this.backToModes());
+  }
+
   readonly live = inject(LiveService);
   private energy = inject(EnergyService);
   private router = inject(Router);

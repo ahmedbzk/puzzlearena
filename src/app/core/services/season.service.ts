@@ -14,7 +14,7 @@ export interface SeasonReward {
   /** '🪙' for coins; emoji (avatar/emote) or CSS gradient (frame/table) for items. */
   value: string;
   type: 'coins' | 'avatar' | 'frame' | 'table' | 'emote';
-  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+  rarity: 'common' | 'rare' | 'epic' | 'legendary' | 'priceless';
 }
 
 export interface SeasonTier {

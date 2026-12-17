@@ -15,7 +15,7 @@ export interface CatalogItem {
   /** Gem price; null/undefined = can't be bought with gems. */
   gemPrice?: number | null;
   value: string;
-  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+  rarity: 'common' | 'rare' | 'epic' | 'legendary' | 'priceless';
 }
 
 /** Free frame every new player starts with (equipped at sign-up). */
@@ -85,6 +85,14 @@ export const CATALOG: CatalogItem[] = [
   { id: 'avatar-art-crab', type: 'avatar', name: 'Uzay Krabı', description: 'Fanusunun içinden göz kırpar.', price: 300, value: 'art:crab', rarity: 'rare' },
   { id: 'avatar-art-cosmocat', type: 'avatar', name: 'Kozmik Kedi', description: 'Uzay kaskı takan meraklı kedi.', price: 450, gemPrice: 25, value: 'art:cosmocat', rarity: 'epic' },
   { id: 'avatar-art-warcat', type: 'avatar', name: 'Savaşçı Kedi', description: 'Premium: zırhını kuşanmış arena savaşçısı.', price: 0, gemPrice: 60, value: 'art:warcat', rarity: 'legendary' },
+  // "Paha Biçilemez" collection (2026-12-17): above legendary, gems only.
+  { id: 'avatar-art-phoenixchick', type: 'avatar', name: 'Taçlı Anka Yavrusu', description: 'Paha biçilemez: alevli kanatlarını açan küçük anka.', price: 0, gemPrice: 120, value: 'art:phoenixchick', rarity: 'priceless' },
+  { id: 'avatar-art-tigerknight', type: 'avatar', name: 'Kaplan Şövalye', description: 'Paha biçilemez: altın zırhlı sevimli kaplan.', price: 0, gemPrice: 120, value: 'art:tigerknight', rarity: 'priceless' },
+  { id: 'avatar-art-clocklion', type: 'avatar', name: 'Saat Aslanı', description: 'Paha biçilemez: zamanı yöneten altın aslan.', price: 0, gemPrice: 120, value: 'art:clocklion', rarity: 'priceless' },
+  { id: 'avatar-art-puzzleowl', type: 'avatar', name: 'Yapboz Büyücüsü', description: 'Paha biçilemez: yapboz kürresiyle büyü yapan baykuş.', price: 0, gemPrice: 120, value: 'art:puzzleowl', rarity: 'priceless' },
+  { id: 'avatar-art-seadragon', type: 'avatar', name: 'Deniz Ejderi', description: 'Paha biçilemez: incili, dalgalardan çıkan ejder.', price: 0, gemPrice: 120, value: 'art:seadragon', rarity: 'priceless' },
+  { id: 'avatar-art-sunprince', type: 'avatar', name: 'Güneş Prensi', description: 'Paha biçilemez: kanatlı tacıyla güneş gibi parlar.', price: 0, gemPrice: 120, value: 'art:sunprince', rarity: 'priceless' },
+  { id: 'avatar-art-castleturtle', type: 'avatar', name: 'Şato Kaplumbağası', description: 'Paha biçilemez: sırtında sihirli şato taşır.', price: 0, gemPrice: 120, value: 'art:castleturtle', rarity: 'priceless' },
   // Drawn portrait collection (2026-12-11), common → legendary.
   { id: 'avatar-art-phoenixgold', type: 'avatar', name: 'Altın Anka', description: 'Hareketli: taçlı altın anka, ışıl ışıl parlar.', price: 1200, gemPrice: 60, value: 'art:phoenixgold', rarity: 'legendary' },
   { id: 'avatar-art-jadedragon', type: 'avatar', name: 'Yeşim Ejderha', description: 'Hareketli: altın boynuzlu kadim ejderha.', price: 1200, gemPrice: 60, value: 'art:jadedragon', rarity: 'legendary' },
@@ -281,13 +289,13 @@ export const CATALOG: CatalogItem[] = [
  */
 export const SEASON_ITEMS: CatalogItem[] = [
   { id: 'emote-season-star', type: 'emote', name: 'Sezon Yıldızı', description: 'Sezon bileti ödülü.', price: 100, value: '🌟', rarity: 'rare' },
-  { id: 'avatar-season-comet', type: 'avatar', name: 'Kuyruklu Yıldız', description: 'Sezon bileti ödülü.', price: 200, value: '☄️', rarity: 'rare' },
+  { id: 'avatar-season-comet', type: 'avatar', name: 'Kuyruklu Yıldız', description: 'Sezon bileti ödülü.', price: 200, value: '☄️', rarity: 'priceless' },
   { id: 'frame-season-silver', type: 'frame', name: 'Sezon Gümüş Çerçeve', description: 'Sezon bileti ödülü.', price: 300, value: 'linear-gradient(135deg,#f1f5f9,#94a3b8,#e2e8f0)', rarity: 'epic' },
   { id: 'emote-season-trophy', type: 'emote', name: 'Kupa', description: 'Premium sezon bileti ödülü.', price: 150, value: '🏆', rarity: 'epic' },
-  { id: 'avatar-season-peacock', type: 'avatar', name: 'Tavus Kuşu', description: 'Premium sezon bileti ödülü.', price: 300, value: '🦚', rarity: 'epic' },
+  { id: 'avatar-season-peacock', type: 'avatar', name: 'Tavus Kuşu', description: 'Premium sezon bileti ödülü.', price: 300, value: '🦚', rarity: 'priceless' },
   { id: 'table-season-galaxy', type: 'table', name: 'Galaksi Masası', description: 'Premium sezon bileti ödülü.', price: 400, value: 'radial-gradient(ellipse at 25% 30%,#7e22ce 0%,transparent 40%),radial-gradient(ellipse at 75% 65%,#1d4ed8 0%,transparent 45%),radial-gradient(circle at 50% 50%,#0f0a2e 0%,#030014 100%)', rarity: 'epic' },
   { id: 'emote-season-gem', type: 'emote', name: 'Elmas', description: 'Premium sezon bileti ödülü.', price: 200, value: '💎', rarity: 'legendary' },
-  { id: 'avatar-season-dragon', type: 'avatar', name: 'Sezon Ejderhası', description: 'Premium sezon bileti ödülü.', price: 500, value: '🐉', rarity: 'legendary' },
+  { id: 'avatar-season-dragon', type: 'avatar', name: 'Sezon Ejderhası', description: 'Premium sezon bileti ödülü.', price: 500, value: '🐉', rarity: 'priceless' },
   { id: 'frame-season-gold', type: 'frame', name: 'Sezon Altın Çerçeve', description: 'Premium sezon biletinin son ödülü.', price: 800, value: 'conic-gradient(#fde047,#f59e0b,#fff7ae,#d97706,#fde047)', rarity: 'legendary' },
 ];
 
@@ -300,7 +308,7 @@ export const SEASON_ONLY_IDS = new Set(SEASON_ITEMS.map((i) => i.id));
  * after this, so they stay never-for-sale.
  */
 for (const item of CATALOG) {
-  if (item.rarity === 'legendary' && item.price > 0) {
+  if ((item.rarity === 'legendary' || item.rarity === 'priceless') && item.price > 0) {
     item.gemPrice = item.gemPrice ?? Math.max(1, Math.round(item.price / 20));
     item.price = 0;
   }

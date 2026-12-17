@@ -34,6 +34,17 @@ type SortMode = 'rarity' | 'cheap' | 'expensive' | 'name';
 type WearType = 'avatar' | 'frame' | 'table' | 'emote';
 type Currency = 'coins' | 'gems';
 type Tab = ItemType | 'coins' | 'gems' | 'deals';
+const TABS: readonly Tab[] = ['avatar', 'frame', 'table', 'emote', 'coins', 'gems', 'deals'];
+/** The market tab the player had open last (localStorage). */
+const TAB_KEY = 'pa.marketTab';
+function readSavedTab(): Tab | null {
+  try {
+    const t = localStorage.getItem(TAB_KEY) as Tab | null;
+    return t && TABS.includes(t) ? t : null;
+  } catch {
+    return null;
+  }
+}
 
 @Component({
   selector: 'app-market',
@@ -309,9 +320,9 @@ export class MarketComponent implements OnInit {
   readonly gifting = signal<{ item: ShopItem; friendId: number | null; currency: 'coins' | 'gems' } | null>(null);
   /** Opened from the friends list ("?hediye=<id>"): that friend is pre-selected. */
   private giftFriend: number | null = null;
-  private readonly rarityOrder: ShopItem['rarity'][] = ['legendary', 'epic', 'rare', 'common'];
+  private readonly rarityOrder: ShopItem['rarity'][] = ['priceless', 'legendary', 'epic', 'rare', 'common'];
   /** Drawn icon per rarity (common has none). */
-  readonly rarityIcon: Record<ShopItem['rarity'], string> = { legendary: 'crown', epic: 'art/emotes/heart', rare: 'gem', common: '' };
+  readonly rarityIcon: Record<ShopItem['rarity'], string> = { priceless: 'premium', legendary: 'crown', epic: 'art/emotes/heart', rare: 'gem', common: '' };
 
   /** Items of this tab (for the counts). */
   readonly tabItems = computed(() => (this.items() ?? []).filter((i) => i.type === this.tab()));
@@ -373,6 +384,12 @@ export class MarketComponent implements OnInit {
   private toastTimer?: ReturnType<typeof setTimeout>;
 
   ngOnInit(): void {
+    // The market opens where the player left it last time (Kampanyalar until they pick a tab).
+    const saved = readSavedTab();
+    if (saved) {
+      this.tab.set(saved);
+      this.tabChosen = true;
+    }
     // The "get gems" pop-up may send the player here while the market is already open.
     this.route.queryParamMap.subscribe((q) => {
       const tab = q.get('tab');
@@ -585,6 +602,11 @@ export class MarketComponent implements OnInit {
   pickTab(id: Tab): void {
     this.tabChosen = true;
     this.tab.set(id);
+    try {
+      localStorage.setItem(TAB_KEY, id);
+    } catch {
+      /* private mode: just not remembered */
+    }
   }
 
   private loadBundles(): void {
@@ -593,6 +615,8 @@ export class MarketComponent implements OnInit {
         this.bundles.set(list);
         // Something on sale: the market opens on Kampanyalar.
         if (list.length && !this.tabChosen && this.tab() === 'avatar') this.tab.set('deals');
+        // Remembered Kampanyalar but nothing is on sale any more: show avatars instead.
+        if (!list.length && this.tab() === 'deals') this.tab.set('avatar');
         const want = this.openBundle && list.find((b) => b.id === this.openBundle);
         this.openBundle = null;
         if (want) {

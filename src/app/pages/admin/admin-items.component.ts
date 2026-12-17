@@ -241,6 +241,7 @@ const worth = (i: AdminItem) => (i.price || 0) + (i.gemPrice ?? 0) * 20;
       .seg .r-rare.on { background: #2563eb; }
       .seg .r-epic.on { background: #9333ea; }
       .seg .r-legendary.on { background: #d97706; }
+      .seg .r-priceless.on { background: linear-gradient(90deg, #db2777, #7c3aed); }
       .search { width: 240px; }
       .sort { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--a-dim); font-size: 13px; }
       .picks { margin: 4px 0 10px; color: var(--a-dim); }
@@ -255,6 +256,7 @@ const worth = (i: AdminItem) => (i.price || 0) + (i.gemPrice ?? 0) * 20;
       .it.r-rare { --rc: #3b82f6; }
       .it.r-epic { --rc: #a855f7; }
       .it.r-legendary { --rc: #f59e0b; }
+      .it.r-priceless { --rc: #ff5fd2; }
       .it.off { opacity: 0.62; }
       .it.off:hover { opacity: 1; }
       .it.picked { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.3); opacity: 1; }
@@ -328,7 +330,7 @@ export class AdminItemsComponent implements OnInit {
   readonly bulkRarity = signal('');
   readonly bulkReady = computed(() => this.filled(this.bulkGold()) || this.filled(this.bulkGem()) || !!this.bulkRarity());
   readonly types = ['avatar', 'frame', 'table', 'emote'] as const;
-  readonly rarities = ['common', 'rare', 'epic', 'legendary'] as const;
+  readonly rarities = ['common', 'rare', 'epic', 'legendary', 'priceless'] as const;
   readonly typeLabel = ITEM_TYPE_LABEL;
   readonly rarityLabel = RARITY_LABEL;
   readonly statuses: { id: Status; label: string }[] = [

@@ -24,6 +24,7 @@ import { ClansModule } from './clans/clans.module';
 import { ChatModule } from './chat/chat.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { SupportModule } from './support/support.module';
+import { ClientErrorsModule } from './client-errors/client-errors.module';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { SupportModule } from './support/support.module';
     ChatModule,
     NotificationsModule,
     SupportModule,
+    ClientErrorsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],
 })

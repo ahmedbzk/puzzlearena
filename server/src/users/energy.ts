@@ -110,6 +110,8 @@ export function energyView(s: EnergyState, now: Date) {
     current: cur.energy,
     max: LIVE.economy.energyMax,
     nextAt: cur.energy < LIVE.economy.energyMax ? cur.at.getTime() + regenMs() : null,
+    /** When it is full again by waiting (for the phone's "energy full" notice), null when full. */
+    fullAt: cur.energy < LIVE.economy.energyMax ? cur.at.getTime() + (LIVE.economy.energyMax - cur.energy) * regenMs() : null,
     resetAt: nextTrMidnight(now).getTime(),
     offers: Object.values(energyOffers()),
   };

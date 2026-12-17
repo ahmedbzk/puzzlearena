@@ -158,7 +158,7 @@
 .qp-go:disabled { filter: grayscale(0.8); opacity: 0.6; cursor: not-allowed; }
 .qp-steps { display: flex; justify-content: center; gap: 6px; margin: -8px 0 14px; i { width: 26px; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.2); &.on { background: #facc15; } } }
 .qp-game-chip { display: flex; width: fit-content; margin: -6px auto 8px; align-items: center; gap: 6px; padding: 4px 14px; border-radius: 99px; font-size: 14px; font-weight: 900; background: rgba(255, 255, 255, 0.12); app-icon { font-size: 20px; } }
-@media (max-height: 560px) {
+@container app (max-height: 760px) {
   .qp-box { padding: 16px 18px 18px; h3 { font-size: 20px; margin-bottom: 12px; } }
   .qp-game .qp-icon, .qp-card .qp-icon { font-size: 44px; }
   .qp-card { padding: 12px 10px; b { font-size: 19px; } }

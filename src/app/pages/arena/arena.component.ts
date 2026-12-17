@@ -65,6 +65,7 @@ import { loadPicture, pictureCanvas, roomPictureData } from '../../core/art/room
 import { RoomSettingsFormComponent } from '../../shared/room-settings-form.component';
 import { GameSetupService } from '../../core/services/game-setup.service';
 import { GAMES } from '../../core/games';
+import { useNavBack } from '../../shared/nav-back.service';
 
 type Screen = 'connecting' | 'password' | 'queue' | 'lobby' | 'loading' | 'intro' | 'countdown' | 'playing' | 'waiting' | 'between' | 'out' | 'result' | 'error';
 const MENU_MUSIC_SCREENS = new Set<Screen>(['connecting', 'password', 'queue', 'lobby', 'error']);
@@ -115,6 +116,9 @@ const REVEAL_OUT_MS = 750;
 /** Each kind's colour on that screen. */
 const REVEAL_ACCENT: Partial<Record<ArenaKind, string>> = { duel: '#e0245e', royale: '#7c3aed', teams: '#0ea5e9', private: '#ec4899', quick: '#f59e0b', ranked: '#eab308' };
 
+/** How long a ranked search waits before "Normal maçla devam et" shows. */
+const RANKED_SLOW_MS = 30_000;
+
 @Component({
   selector: 'app-arena',
   standalone: true,
@@ -123,6 +127,10 @@ const REVEAL_ACCENT: Partial<Record<ArenaKind, string>> = { duel: '#e0245e', roy
   styleUrls: ['../play/play.component.scss', './arena.component.scss', './arena-teams.scss', './arena-room.scss'],
 })
 export class ArenaComponent implements OnInit, OnDestroy {
+  constructor() {
+    useNavBack(() => this.leave());
+  }
+
   /** Server-sent messages (Turkish) in the player's language. */
   readonly srvText = translateServer;
   readonly friends = inject(FriendsService);
@@ -327,6 +335,8 @@ export class ArenaComponent implements OnInit, OnDestroy {
   });
   /** How long this search has been running (ms). */
   readonly searchMs = signal(0);
+  /** Ranked has no bots: after RANKED_SLOW_MS of searching we offer the normal queue. */
+  readonly rankedSlow = computed(() => this.queueCard().id === 'ranked' && this.searchMs() >= RANKED_SLOW_MS && this.queue()?.startsInMs == null);
   private searchFrom = 0;
   /** The party lobby we searched from: its own updates (search cancelled) open the lobby again. */
   private partyRoomId: string | null = null;
@@ -1538,6 +1548,16 @@ export class ArenaComponent implements OnInit, OnDestroy {
   leave(): void {
     this.arena.send('arena:leave', {});
     this.router.navigate(['/oyun', this.game()]);
+  }
+
+  /** Leaves the ranked search and searches the same games and sizes in the normal queue. */
+  toNormal(): void {
+    this.arena.send('arena:leave', {});
+    const params: Record<string, string | number> = { ...this.route.snapshot.queryParams, kind: 'quick', t: Date.now() };
+    if (typeof params['multi'] === 'string') params['multi'] = params['multi'].replace(/\.ranked\./g, '.quick.');
+    this.router
+      .navigateByUrl('/', { skipLocationChange: true })
+      .then(() => this.router.navigate(['/arena'], { queryParams: params, replaceUrl: true }));
   }
 
   again(): void {

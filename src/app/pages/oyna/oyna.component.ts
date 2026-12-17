@@ -12,6 +12,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { EnergyService } from '../../core/services/energy.service';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { CreateRoomDialogComponent } from '../rooms/create-room-dialog.component';
+import { useNavBack } from '../../shared/nav-back.service';
 
 
 /**
@@ -167,6 +168,7 @@ export class OynaComponent {
   }
 
   constructor() {
+    useNavBack(() => this.back());
     this.api.quickPrefs().subscribe({
       next: (p) => this.applyPrefs(p),
       error: () => this.applyPrefs({ games: [], cfg: {} }),

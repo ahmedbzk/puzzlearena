@@ -8,6 +8,7 @@ import { PlayMode, modeCard, pieceOptions } from '../../core/play-modes';
 import { FaceComponent } from '../../shared/faces/face.component';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { CreateRoomDialogComponent } from './create-room-dialog.component';
+import { useNavBack } from '../../shared/nav-back.service';
 
 interface OpenRoom {
   code: string;
@@ -40,6 +41,10 @@ type ModeFilter = 'all' | 'private' | 'teams' | 'duel' | 'royale';
   styleUrl: './rooms.component.scss',
 })
 export class RoomsComponent implements OnInit {
+  constructor() {
+    useNavBack(() => this.back());
+  }
+
   private http = inject(HttpClient);
   private router = inject(Router);
   private route = inject(ActivatedRoute);

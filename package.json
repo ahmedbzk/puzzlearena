@@ -20,6 +20,7 @@
     "@angular/router": "^17.3.0",
     "@capacitor/android": "^7.6.11",
     "@capacitor/core": "^7.6.11",
+    "@capacitor/local-notifications": "^7.0.7",
     "gsap": "^3.12.5",
     "pixi.js": "^8.6.6",
     "rxjs": "~7.8.0",

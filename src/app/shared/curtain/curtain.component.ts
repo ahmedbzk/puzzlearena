@@ -32,7 +32,6 @@ import { CurtainService } from './curtain.service';
         inset: 0;
         z-index: 1000;
         pointer-events: none;
-        perspective: 1600px;
       }
       .curtain[data-state='idle'] { visibility: hidden; }
       .curtain:not([data-state='idle']) { pointer-events: all; }
@@ -49,8 +48,6 @@ import { CurtainService } from './curtain.service';
         box-shadow: 0 0 24px rgba(0, 0, 0, 0.5);
         /* Composited 3D transform only: smooth even while the next page renders. */
         transition: transform 650ms cubic-bezier(0.76, 0, 0.24, 1);
-        will-change: transform;
-        backface-visibility: hidden;
         transform: translate3d(0, 0, 0);
       }
       .left { left: 0; transform-origin: left center; border-right: 2px solid rgba(255, 255, 255, 0.08); }
@@ -74,9 +71,9 @@ import { CurtainService } from './curtain.service';
 
       /* Open (hidden) position: folded back past the screen edges like paper flaps. */
       .curtain[data-state='idle'] .left,
-      .curtain[data-state='opening'] .left { transform: translate3d(-102%, 0, 0) rotateY(18deg); }
+      .curtain[data-state='opening'] .left { transform: translate3d(-102%, 0, 0); }
       .curtain[data-state='idle'] .right,
-      .curtain[data-state='opening'] .right { transform: translate3d(102%, 0, 0) rotateY(-18deg); }
+      .curtain[data-state='opening'] .right { transform: translate3d(102%, 0, 0); }
       .curtain[data-state='opening'] .panel { transition-duration: 800ms; }
 
       .center {
@@ -109,7 +106,7 @@ import { CurtainService } from './curtain.service';
         }
       }
       @keyframes load { from { width: 4%; } to { width: 100%; } }
-      @keyframes splashIn { from { opacity: 0; transform: scale(0.9); } }
+      @keyframes splashIn { from { opacity: 0; } }
     `,
   ],
 })

@@ -999,3 +999,25 @@ model SupportMessage {
   @@index([ticketId, createdAt])
   @@map("support_messages")
 }
+
+/// An error a player's browser or phone hit. The same error is one row whose count goes up.
+model ClientError {
+  id          Int      @id @default(autoincrement())
+  /// Hash of message + first stack line: the same bug on every phone lands in one row.
+  fingerprint String   @unique @db.VarChar(64)
+  message     String   @db.VarChar(500)
+  stack       String?  @db.Text
+  /// The screen (hash route) where it happened the last time.
+  url         String?  @db.VarChar(255)
+  /// web | android
+  platform    String   @db.VarChar(16)
+  userAgent   String?  @map("user_agent") @db.VarChar(255)
+  /// The last signed-in player who hit it (null for guests).
+  userId      Int?     @map("user_id")
+  count       Int      @default(1)
+  firstAt     DateTime @default(now()) @map("first_at")
+  lastAt      DateTime @default(now()) @map("last_at")
+
+  @@index([lastAt])
+  @@map("client_errors")
+}

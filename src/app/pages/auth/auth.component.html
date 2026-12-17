@@ -2,8 +2,20 @@
   <!-- Left: the game's name, like a mobile game's title screen -->
   <section class="intro">
     <span class="glow"></span>
-    <img class="logo" src="assets/brand/logo-250.webp" alt="PuzzleArena" />
+    <img
+      class="logo"
+      src="assets/brand/logo-1000.webp"
+      srcset="assets/brand/logo-500.webp 500w, assets/brand/logo-1000.webp 1000w"
+      sizes="(max-width: 900px) 900px, 400px"
+      alt="PuzzleArena"
+      draggable="false"
+    />
     <p class="slogan">{{ 'auth.slogan' | t }}</p>
+    <ul class="games">
+      @for (g of games; track g.id) {
+        <li [style.--g]="g.gradient"><app-icon [name]="g.id" /><span>{{ g.name }}</span></li>
+      }
+    </ul>
   </section>
 
   <!-- Right: the form -->
@@ -26,7 +38,7 @@
         }
         <label>
           <span>{{ 'auth.loginField' | t }}</span>
-          <div class="inp"><app-icon name="profile" /><input #loginInput name="login" [(ngModel)]="login.login" required autocomplete="username" enterkeyhint="next" (keydown.enter)="next($event, passwordInput)" /></div>
+          <div class="inp"><app-icon name="account" /><input #loginInput name="login" [(ngModel)]="login.login" required autocomplete="username" enterkeyhint="next" (keydown.enter)="next($event, passwordInput)" /></div>
         </label>
         <label>
           <span>{{ 'auth.password' | t }}</span>
@@ -95,7 +107,7 @@
         }
         <label [class.invalid]="show('user', userError())">
           <span>{{ 'auth.username' | t }} <em>{{ 'auth.usernameHint' | t }}</em></span>
-          <div class="inp"><app-icon name="profile" /><input #ru name="username" [ngModel]="rUser()" (ngModelChange)="rUser.set($event)" (blur)="touch('user')" maxlength="20" autocomplete="username" enterkeyhint="next" (keydown.enter)="next($event, re)" /></div>
+          <div class="inp"><app-icon name="account" /><input #ru name="username" [ngModel]="rUser()" (ngModelChange)="rUser.set($event)" (blur)="touch('user')" maxlength="20" autocomplete="username" enterkeyhint="next" (keydown.enter)="next($event, re)" /></div>
           @if (show('user', userError()); as e) {<small class="bad">{{ e | t }}</small>}
         </label>
         <label [class.invalid]="show('email', emailError())">

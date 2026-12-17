@@ -41,6 +41,7 @@ export const RARITY_LABEL: Record<string, { label: string; color: string }> = {
   rare: { label: 'Nadir', color: '#38bdf8' },
   epic: { label: 'Epik', color: '#c084fc' },
   legendary: { label: 'Efsanevi', color: '#fbbf24' },
+  priceless: { label: 'Paha Biçilemez', color: '#ff5fd2' },
 };
 for (const [id, r] of Object.entries(RARITY_LABEL)) Object.defineProperty(r, 'label', { enumerable: true, get: () => translate('rarity.' + id) });
 

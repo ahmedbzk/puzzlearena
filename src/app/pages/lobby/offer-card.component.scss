@@ -29,15 +29,18 @@
 }
 .o-shine {
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 60%;
   z-index: -1;
-  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.28) 50%, transparent 65%);
-  background-size: 250% 100%;
+  background: linear-gradient(110deg, transparent 15%, rgba(255, 255, 255, 0.28) 50%, transparent 85%);
+  // A sliding strip (transform runs on the GPU) rather than a moving background.
   animation: offerShine 3.2s ease-in-out infinite;
 }
 @keyframes offerShine {
-  0% { background-position: 150% 0; }
-  60%, 100% { background-position: -100% 0; }
+  0% { transform: translateX(170%); }
+  60%, 100% { transform: translateX(-100%); }
 }
 .o-top { display: flex; align-items: center; justify-content: space-between; }
 .o-tag {

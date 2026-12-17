@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, viewChildren } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -33,8 +33,11 @@ function gameFromUrl(url: string): GameId | null {
 
 /**
  * Slow, calm moving background for the menu screens: drifting colour blobs
- * and faint game symbols rising upwards. Pure CSS animation (GPU transforms),
- * no work for Angular after the first render.
+ * and faint game symbols rising upwards. Phones must be able to run it for free, so:
+ * - the blobs are soft radial gradients that only move (no blur filter, no scaling: a
+ *   60px blur over a screen-sized layer re-rasterised every frame took phones to ~10 fps);
+ * - the symbols are animated with the Web Animations API using plain numbers. CSS keyframes
+ *   that read var(--drift) etc. can't run on the compositor and restyled the page every frame.
  */
 @Component({
   selector: 'app-animated-bg',
@@ -47,12 +50,9 @@ function gameFromUrl(url: string): GameId | null {
     @for (f of floaters(); track $index) {
       <span
         class="floater"
+        #fl
         [style.left.%]="f.left"
         [style.font-size.px]="f.size"
-        [style.animation-duration.s]="f.duration"
-        [style.animation-delay.s]="f.delay"
-        [style.--drift.px]="f.drift"
-        [style.--o]="f.opacity"
         >{{ f.glyph }}</span
       >
     }
@@ -71,20 +71,19 @@ function gameFromUrl(url: string): GameId | null {
         width: calc(var(--vmax) * 60);
         height: calc(var(--vmax) * 60);
         border-radius: 50%;
-        filter: blur(60px);
         opacity: 0.35;
         will-change: transform;
       }
       .b1 {
         top: calc(var(--vmax) * -25);
         left: calc(var(--vmax) * -15);
-        background: radial-gradient(circle, #7c5cff, transparent 65%);
+        background: radial-gradient(circle, #7c5cff, rgba(124, 92, 255, 0.35) 35%, transparent 70%);
         animation: wander1 28s ease-in-out infinite alternate;
       }
       .b2 {
         bottom: calc(var(--vmax) * -30);
         right: calc(var(--vmax) * -20);
-        background: radial-gradient(circle, #22d3ee, transparent 65%);
+        background: radial-gradient(circle, #22d3ee, rgba(34, 211, 238, 0.35) 35%, transparent 70%);
         animation: wander2 34s ease-in-out infinite alternate;
       }
       .b3 {
@@ -93,7 +92,7 @@ function gameFromUrl(url: string): GameId | null {
         width: calc(var(--vmax) * 45);
         height: calc(var(--vmax) * 45);
         opacity: 0.22;
-        background: radial-gradient(circle, #ec4899, transparent 65%);
+        background: radial-gradient(circle, #ec4899, rgba(236, 72, 153, 0.35) 35%, transparent 70%);
         animation: wander3 40s ease-in-out infinite alternate;
       }
       .floater {
@@ -102,28 +101,19 @@ function gameFromUrl(url: string): GameId | null {
         font-weight: 900;
         color: #fff;
         opacity: 0;
-        animation-name: rise;
-        animation-timing-function: linear;
-        animation-iteration-count: infinite;
         will-change: transform, opacity;
       }
-      @keyframes rise {
-        0% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
-        10% { opacity: var(--o); }
-        90% { opacity: var(--o); }
-        100% { transform: translate(var(--drift), calc(var(--vh) * -115)) rotate(200deg); opacity: 0; }
-      }
       @keyframes wander1 {
-        to { transform: translate(calc(var(--vw) * 18), calc(var(--vh) * 14)) scale(1.15); }
+        to { transform: translate(18vw, 14vh); }
       }
       @keyframes wander2 {
-        to { transform: translate(calc(var(--vw) * -16), calc(var(--vh) * -12)) scale(1.2); }
+        to { transform: translate(-16vw, -12vh); }
       }
       @keyframes wander3 {
-        to { transform: translate(calc(var(--vw) * -20), calc(var(--vh) * 10)) scale(0.85); }
+        to { transform: translate(-20vw, 10vh); }
       }
       @media (prefers-reduced-motion: reduce) {
-        .blob, .floater { animation: none; }
+        .blob { animation: none; }
       }
     `,
   ],
@@ -143,6 +133,33 @@ export class AnimatedBgComponent {
     const game = this.override() ?? this.urlGame();
     return game ? GAME_GLYPHS[game] : MIXED;
   });
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly els = viewChildren<ElementRef<HTMLElement>>('fl');
+  private readonly started = new WeakSet<HTMLElement>();
+
+  constructor() {
+    // Each symbol gets its rise once; changing the game only swaps the text, the motion carries on.
+    effect(() => {
+      const els = this.els();
+      if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      const rise = (this.host.clientHeight || 620) * 1.15 + 80;
+      els.forEach(({ nativeElement: el }, i) => {
+        const f = this.layout[i];
+        if (!f || this.started.has(el) || !el.animate) return;
+        this.started.add(el);
+        el.animate(
+          [
+            { transform: 'translate(0px, 0px) rotate(0deg)', opacity: 0, offset: 0 },
+            { opacity: f.opacity, offset: 0.1 },
+            { opacity: f.opacity, offset: 0.9 },
+            { transform: `translate(${f.drift.toFixed(1)}px, ${(-rise).toFixed(0)}px) rotate(200deg)`, opacity: 0, offset: 1 },
+          ],
+          { duration: f.duration * 1000, delay: f.delay * 1000, iterations: Infinity, easing: 'linear' },
+        );
+      });
+    });
+  }
 
   readonly floaters = computed(() => this.layout.map((f, i) => ({ ...f, glyph: this.glyphs()[i % this.glyphs().length] })));
 

@@ -199,5 +199,6 @@ export class AdminShellComponent {
     { path: '/admin/gorevler', label: 'Görevler', icon: 'scroll' },
     { path: '/admin/satin-almalar', label: 'Satın Almalar', icon: 'coin' },
     { path: '/admin/kayitlar', label: 'İşlem Kaydı', icon: 'calendar' },
+    { path: '/admin/hatalar', label: 'Hatalar', icon: 'report' },
   ];
 }

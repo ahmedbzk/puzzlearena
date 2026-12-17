@@ -35,7 +35,10 @@ import {
 import { rulesOf, royaleQueueFinal } from './games';
 import { CHAT_MAX, Participant, PlayStats, Room, RoomHost, RoomSettings, progressOf } from './room';
 import { cleanChat } from '../chat/profanity';
-import { ONLINE_ASPECT, PLAYER_COLORS, chooseGrid, subSeed } from './shared';
+import { BOT_PROFILES, BotProfile, ONLINE_ASPECT, PLAYER_COLORS, chooseGrid, subSeed } from './shared';
+
+/** Bots never all pop in at once: in the search they join one by one, about every 3 s. */
+const BOT_JOIN_EVERY_MS = 3000;
 
 export interface ArenaUser {
   id: number;
@@ -49,6 +52,8 @@ interface Waiting {
   joinedAt: number;
   /** Ranked queues: the player's league rating in this game (matched against similar ones). */
   rating?: number;
+  /** Bots that may join this player's search, in the order they would appear (shuffled once). */
+  bots: BotProfile[];
 }
 
 
@@ -231,11 +236,12 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     }
     this.leave(user.id);
     const keys: string[] = [];
+    const bots = [...BOT_PROFILES].sort(() => Math.random() - 0.5).slice(0, 8);
     for (const { key, rating } of entries) {
       if (keys.includes(key)) continue;
       keys.push(key);
       const list = this.queues.get(key) ?? [];
-      list.push({ user, socketId, joinedAt: Date.now(), rating });
+      list.push({ user, socketId, joinedAt: Date.now(), rating, bots });
       this.queues.set(key, list);
     }
     this.userQueue.set(user.id, keys);
@@ -333,10 +339,10 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     const room = this.newRoom(kind, game, { party: kind, mode: size, variant, picture: 'random', sabotage: rules.sabotage && rulesOf(game).sabotage, maxPlayers: players }, rules.ranked);
     try {
       for (const w of group) await this.addToRoom(room, w.user, w.socketId);
-      if (kind === 'quick') {
-        // Quick match: real players play each other; someone alone gets 1-2 bots sprinkled in.
-        if (group.length < 2) room.addBots(Math.min(players, group.length + 1 + Math.floor(Math.random() * 2)));
-      } else if (rules.fillBots) room.addBots(Math.min(players, rules.fillTo));
+      // The bots the search screen showed are the ones that play.
+      const lead = group.reduce((a, b) => (b.joinedAt < a.joinedAt ? b : a));
+      const bots = ArenaService.botPlan(kind, players, group.length, lead).map((b) => b.name);
+      if (bots.length) room.addBots(group.length + bots.length, bots);
     } catch (e) {
       // Not everyone made it into the room: tell whoever did (and the rest of the group).
       this.log.error(`Maç kurulamadı (${kind}): ${e instanceof Error ? e.stack : e}`);
@@ -347,12 +353,31 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
     await this.begin(room);
   }
 
+  /**
+   * The bots a search will be filled with: in every bot-filled queue (Hızlı Oyun included) bots
+   * take every seat the real players leave free, so a 4-player search always plays with 4.
+   */
+  private static botPlan(kind: QueueKind, players: number, humans: number, lead: Waiting): BotProfile[] {
+    const rules = QUEUES[kind];
+    const count = rules.fillBots ? Math.min(players, rules.fillTo) - humans : 0;
+    return lead.bots.slice(0, Math.max(0, count));
+  }
+
   private queueUpdate(key: string): void {
     const list = this.queues.get(key) ?? [];
     const [kind, game, sizeRaw, , playersRaw] = key.split('|') as [QueueKind, string, string, string, string];
     const rules = QUEUES[kind];
     const oldest = list.length ? Math.min(...list.map((w) => w.joinedAt)) : Date.now();
     const startsInMs = list.length >= rules.minHumans ? Math.max(0, rules.waitMs - (Date.now() - oldest)) : null;
+    // Bots drop into the search one by one (every ~3 s, faster when many seats are free) so the
+    // player sees them arrive; the last one is in before the match starts.
+    let shownBots: BotProfile[] = [];
+    if (list.length) {
+      const lead = list.reduce((a, b) => (b.joinedAt < a.joinedAt ? b : a));
+      const plan = ArenaService.botPlan(kind, Number(playersRaw) || rules.maxPlayers, list.length, lead);
+      const every = plan.length ? Math.min(BOT_JOIN_EVERY_MS, (rules.waitMs - 1000) / plan.length) : 0;
+      shownBots = plan.slice(0, every ? Math.floor((Date.now() - oldest) / every) : 0);
+    }
     for (const w of list) {
       this.io?.to(w.socketId).emit('queue:update', {
         kind,
@@ -361,7 +386,10 @@ export class ArenaService implements RoomHost, OnModuleDestroy {
         waiting: list.length,
         needed: rules.minHumans,
         maxPlayers: Number(playersRaw) || rules.maxPlayers,
-        players: list.map((x) => ({ name: x.user.name, avatar: x.user.avatar, me: x.user.id === w.user.id })),
+        players: [
+          ...list.map((x) => ({ name: x.user.name, avatar: x.user.avatar, me: x.user.id === w.user.id })),
+          ...shownBots.map((b) => ({ name: b.name, avatar: b.avatar, me: false })),
+        ],
         botsFill: rules.fillBots,
         startsInMs,
       });

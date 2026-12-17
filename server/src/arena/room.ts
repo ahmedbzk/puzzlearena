@@ -297,11 +297,15 @@ export class Room {
     return p;
   }
 
-  addBots(upTo: number): void {
+  addBots(upTo: number, prefer: string[] = []): void {
     const used = new Set(this.participants.map((p) => p.name));
     const profiles = BOT_PROFILES.filter((b) => !used.has(b.name));
     while (this.participants.length < upTo && profiles.length) {
-      const profile = profiles.splice(Math.floor(this.rng.next() * profiles.length), 1)[0];
+      // The bots the queue screen already showed come first, in the order they "joined".
+      const want = prefer.find((name) => profiles.some((b) => b.name === name));
+      if (want) prefer = prefer.filter((n) => n !== want);
+      const at = want ? profiles.findIndex((b) => b.name === want) : Math.floor(this.rng.next() * profiles.length);
+      const profile = profiles.splice(at, 1)[0];
       const n = this.botCounter++;
       const p = this.blank(`b${n}`, null, profile.name, profile.avatar, profile.color, true);
       p.botSkill = BOT_SKILLS[n % BOT_SKILLS.length];

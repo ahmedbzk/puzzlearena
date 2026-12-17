@@ -7,6 +7,7 @@ import { TranslatePipe, translate } from '../../core/i18n/i18n.service';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { SplashService } from '../../shared/splash/splash.service';
 import { keyboardOpen } from '../../core/viewport';
+import { GAMES } from '../../core/games';
 
 /** Same rules as the server (RegisterDto): checked while typing, so mistakes show at once. */
 const USERNAME_RE = /^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ]{3,20}$/;
@@ -57,6 +58,8 @@ export class AuthComponent implements OnInit {
   login = { login: '', password: '' };
   /** Typing on a phone: only the box in use is shown, at the top, above the keyboard. */
   readonly typing = keyboardOpen;
+  /** The three games, shown under the logo. */
+  readonly games = GAMES.filter((g) => ['jigsaw', 'sudoku', 'memory'].includes(g.id));
 
   /** Enter on the keyboard: on to the next box instead of sending a half-filled form. */
   next(e: Event, el: HTMLInputElement): void {

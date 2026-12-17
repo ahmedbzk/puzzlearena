@@ -13,8 +13,23 @@
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/pwa/apple-touch-icon.png">
+  <link rel="preload" as="image" href="assets/brand/logo-500.webp">
+  <!-- Boot screen: painted with the HTML itself, before any script, in the loading screen's colours,
+       so opening the game never flashes a blank page. main.ts fades it out once Angular is up. -->
+  <style>
+    html, body { margin: 0; background: #0b0d26; }
+    #boot {
+      position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center;
+      background: radial-gradient(circle at 50% 40%, #4c34b4 0%, #23186a 40%, #0b0d26 100%);
+      transition: opacity 0.45s ease;
+    }
+    #boot img { width: min(52vw, 60vh, 460px); height: auto; animation: boot-in 0.6s ease-out both; }
+    #boot.gone { opacity: 0; pointer-events: none; }
+    @keyframes boot-in { from { opacity: 0; transform: scale(0.92); } }
+  </style>
 </head>
 <body>
+  <div id="boot"><img src="assets/brand/logo-500.webp" alt="PuzzleArena"></div>
   <app-root></app-root>
 </body>
 </html>

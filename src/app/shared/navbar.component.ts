@@ -10,19 +10,22 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../core/services/auth.service';
 import { TranslatePipe } from '../core/i18n/i18n.service';
 import { AvatarComponent } from './avatar.component';
-import { LogoComponent } from './logo.component';
+import { NavBackService } from './nav-back.service';
 
 /**
  * Top bar for every page except the lobby (which has its own HUD):
- * the logo on the left, coins + player + a big "Lobiye Dön" button on the right.
+ * a big back button (+ the page's title) on the left, coins + player + "Lobiye Dön" on the right.
  */
 @Component({
   selector: 'app-navbar',
   standalone: true,
-  imports: [EnergyPillComponent, RouterLink, AvatarComponent, LogoComponent, TranslatePipe, SettingsModalComponent, FxTargetDirective, GameIconComponent],
+  imports: [EnergyPillComponent, RouterLink, AvatarComponent, TranslatePipe, SettingsModalComponent, FxTargetDirective, GameIconComponent],
   template: `
     <nav class="bar">
-      <app-logo [size]="27" />
+      <button class="pa-back nb-back" (click)="back.go()" [title]="'nav.back' | t"><app-icon name="arrow-left" /><span>{{ 'nav.back' | t }}</span></button>
+      @if (back.title(); as t) {
+        <h1 class="nb-title">{{ t }}</h1>
+      }
 
       <div class="right">
         @if (auth.user(); as u) {
@@ -75,6 +78,29 @@ import { LogoComponent } from './logo.component';
         border-bottom: 1px solid var(--panel-border);
       }
       .right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+      .nb-back {
+        flex: none;
+        width: auto !important;
+        height: 46px !important;
+        display: flex !important;
+        align-items: center;
+        gap: 6px;
+        padding: 0 16px 0 10px !important;
+        font-family: var(--font-display);
+        font-size: 20px;
+        color: #fff;
+        text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+        app-icon { width: 28px !important; height: 28px !important; }
+      }
+      .nb-title {
+        margin: 0;
+        font-family: var(--font-display);
+        font-weight: 400;
+        font-size: 24px;
+        color: #fff;
+        text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4);
+        white-space: nowrap;
+      }
       .pill {
         display: flex;
         align-items: center;
@@ -140,4 +166,5 @@ export class NavbarComponent {
   readonly auth = inject(AuthService);
   readonly fx = inject(CurrencyFxService);
   readonly settings = signal(false);
+  readonly back = inject(NavBackService);
 }

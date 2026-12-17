@@ -168,6 +168,15 @@ export const ADMIN_HELP: Record<string, HelpPage> = {
     ],
     warn: ['Şu an sadece "dev" test siparişleri olabilir; gerçek para alınmıyor.'],
   },
+  errors: {
+    path: '/admin/hatalar',
+    title: 'Hatalar',
+    what: 'Oyuncuların tarayıcısında ve Android uygulamasında çıkan program hataları.',
+    tips: [
+      { q: 'Hangisine önce bakmalı?', a: 'Sayısı yüksek ve yakın tarihli olanlara. Satıra tıkla → hatanın nerede çıktığını gör.' },
+      { q: 'Düzelttim, ne yapayım?', a: '"Çözüldü" ile sil. Hata yine çıkarsa satır yeniden gelir.' },
+    ],
+  },
   logs: {
     path: '/admin/kayitlar',
     title: 'İşlem Kaydı',

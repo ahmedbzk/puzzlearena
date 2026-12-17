@@ -1,4 +1,4 @@
-.titlebar h2 { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.titlebar h2 { display: flex; align-items: center; justify-content: flex-start; gap: 10px; white-space: nowrap; }
 .reset {
   justify-self: end;
   white-space: nowrap;
@@ -10,7 +10,7 @@
   background: rgba(8, 14, 40, 0.6);
   border: 2px solid rgba(90, 169, 255, 0.3);
 }
-.titlebar { grid-template-columns: 64px 1fr 150px; }
+.titlebar { grid-template-columns: 1fr auto; }
 
 // ------------------------------------------------------------ banners
 .banner {

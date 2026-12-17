@@ -1,10 +1,11 @@
-import { ApplicationConfig } from '@angular/core';
+import { ApplicationConfig, ErrorHandler } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { NavigationError, provideRouter, withHashLocation, withNavigationErrorHandler } from '@angular/router';
 
 import { routes } from './app.routes';
 import { authInterceptor } from './core/api/api.service';
 import { sessionExpiredInterceptor } from './core/services/auth.service';
+import { ReportingErrorHandler } from './core/error-report';
 
 const RELOAD_KEY = 'pa.chunkReload';
 
@@ -32,5 +33,7 @@ export const appConfig: ApplicationConfig = {
     // Hash URLs work when the app is loaded from file:// inside Electron (Steam build).
     provideRouter(routes, withHashLocation(), withNavigationErrorHandler(reloadOnStaleChunk)),
     provideHttpClient(withInterceptors([authInterceptor, sessionExpiredInterceptor])),
+    // Errors players hit go to the panel's "Hatalar" page.
+    { provide: ErrorHandler, useClass: ReportingErrorHandler },
   ],
 };

@@ -310,6 +310,7 @@
             }
           </div>
 
+          @if (!rankedSlow()) {
           <p class="mm-note">
             @if (queue(); as q) {
               @if (q.startsInMs !== null) {
@@ -321,6 +322,14 @@
               {{ 'arena.joiningQueue' | t }}
             }
           </p>
+          }
+          @if (rankedSlow()) {
+            <!-- Ranked never takes bots: after a long wait, offer the normal queue instead. -->
+            <div class="mm-slow">
+              <span>{{ 'arena.rankedSlow' | t }}</span>
+              <button (click)="toNormal()"><app-icon name="swords" /> {{ 'arena.toNormalCaps' | t }}</button>
+            </div>
+          }
           <button class="mm-cancel" (click)="leave()">{{ 'arena.cancelCaps' | t }}</button>
         </div>
       </div>
@@ -334,7 +343,6 @@
             <div class="r3">
               <!-- title row: back, room, facts, code, invite, settings -->
               <header class="r3-bar">
-                <button class="r3-back pa-back" (click)="leave()" [title]="'arena.leaveLobby' | t"><app-icon name="arrow-left" /></button>
                 <app-icon class="r3-game" [name]="game()" />
                 <div class="r3-who">
                   <h1>{{ roomName() }}</h1>

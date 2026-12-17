@@ -56,7 +56,7 @@ export interface AdminItem {
   price: number;
   gemPrice: number | null;
   value: string;
-  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+  rarity: 'common' | 'rare' | 'epic' | 'legendary' | 'priceless';
   sortOrder: number;
   active: boolean;
   managed: 'code' | 'admin';
@@ -205,7 +205,7 @@ export function dateTime(v: string | number | null | undefined): string {
 }
 
 export const ITEM_TYPE_LABEL: Record<string, string> = { avatar: 'Avatar', frame: 'Çerçeve', table: 'Masa', emote: 'İfade' };
-export const RARITY_LABEL: Record<string, string> = { common: 'Sıradan', rare: 'Nadir', epic: 'Destansı', legendary: 'Efsanevi' };
+export const RARITY_LABEL: Record<string, string> = { common: 'Sıradan', rare: 'Nadir', epic: 'Destansı', legendary: 'Efsanevi', priceless: 'Paha Biçilemez' };
 export const KIND_LABEL: Record<string, string> = {
   bots: 'Botlara karşı',
   quick: 'Hızlı maç',

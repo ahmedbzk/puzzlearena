@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, NgZone, computed, effect, inject, signal } from '@angular/core';
 import { HapticsService } from './haptics.service';
 
 export interface AudioPrefs {
@@ -26,8 +26,11 @@ export class SoundService {
   /** A paused match: the music fades out and game sounds stay silent (menu clicks still play). */
   readonly paused = signal(false);
   private ctx?: AudioContext;
+  /** The game is in the background (phone home screen, other tab): everything stays silent. */
+  private away = typeof document !== 'undefined' && document.hidden;
   /** Phones also buzz on the same game moments (its own switch, not tied to mute). */
   private haptics = inject(HapticsService);
+  private zone = inject(NgZone);
 
   constructor() {
     // Music follows the volume sliders (and the pause) live.
@@ -36,6 +39,21 @@ export class SoundService {
       this.paused();
       this.applyMusicLevel(p);
     });
+    // Home button / app switcher / screen off: stop the music; it carries on where it was on return.
+    // The Android app also sends "pause" / "resume" (the WebView does not always change visibility).
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => this.setAway(document.hidden));
+      document.addEventListener('pause', () => this.setAway(true));
+      document.addEventListener('resume', () => this.setAway(false));
+    }
+  }
+
+  private setAway(away: boolean): void {
+    if (away === this.away) return;
+    this.away = away;
+    if (!this.ctx) return;
+    if (away) void this.ctx.suspend().catch(() => undefined);
+    else void this.ctx.resume().catch(() => undefined);
   }
 
   /** Pause screens call this; always call setPaused(false) when the match resumes or ends. */
@@ -261,7 +279,7 @@ export class SoundService {
         return;
       }
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.ctx.state === 'suspended' && !this.away) void this.ctx.resume();
     this.fadeOutBus();
     const bus = this.ctx.createGain();
     bus.gain.value = 0;
@@ -270,8 +288,10 @@ export class SoundService {
     this.musicBus = bus;
     this.step = 0;
     this.nextStepAt = this.ctx.currentTime + 0.1;
-    // Look-ahead scheduler: queue notes a little ahead of the clock.
-    this.musicTimer = setInterval(() => this.schedule(), 60);
+    // Look-ahead scheduler: queue notes a little ahead of the clock. Outside Angular: it touches
+    // no screen state, and inside the zone every tick (16 a second) re-checked the whole app,
+    // which made phones stutter while the music played.
+    this.musicTimer = this.zone.runOutsideAngular(() => setInterval(() => this.schedule(), 60));
   }
 
   private fadeOutBus(): void {
@@ -366,7 +386,7 @@ export class SoundService {
   private audio(channel: 'sfx' | 'ui'): { ctx: AudioContext; gainValue: number } | null {
     const p = this.prefs();
     const level = (p.masterVolume / 100) * ((channel === 'sfx' ? p.sfxVolume : p.uiVolume) / 100);
-    if (p.muted || level <= 0 || (channel === 'sfx' && this.paused())) return null;
+    if (this.away || p.muted || level <= 0 || (channel === 'sfx' && this.paused())) return null;
     if (!this.ctx) {
       try {
         this.ctx = new AudioContext();
@@ -374,7 +394,7 @@ export class SoundService {
         return null;
       }
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.ctx.state === 'suspended' && !this.away) void this.ctx.resume();
     // Perceived loudness is closer to the square of the slider value.
     return { ctx: this.ctx, gainValue: level * level * 1.6 };
   }

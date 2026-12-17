@@ -324,6 +324,7 @@
               class="sl"
               [class.sel]="preview()[item.type]?.id === item.id"
               [class.owned]="item.owned"
+              [class.priceless]="item.rarity === 'priceless'"
               [style.--r]="rarity[item.rarity].color"
               [style.animation-delay.ms]="i < 12 ? i * 25 : 0"
               (click)="onCard(item)"
@@ -352,7 +353,7 @@
               @if (item.equipped) {
                 <span class="sl-tag use">{{ 'market.inUse' | t }}</span>
               } @else if (item.owned) {
-                <span class="sl-tag own">✓ {{ 'market.owned' | t }}</span>
+                <span class="sl-tag own">{{ 'market.owned' | t }}</span>
               } @else {
                 <span class="sl-price">
                   @if (item.price > 0) {

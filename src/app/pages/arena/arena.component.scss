@@ -987,3 +987,44 @@ app-avatar.tap:hover { transform: scale(1.06); }
 @media (prefers-reduced-motion: reduce) {
   .rv, .rv *, .rv.out, .rv.out * { animation-duration: 0.01ms !important; animation-delay: 0ms !important; }
 }
+
+// Takes the place of the "real players" line: one row, so the screen keeps its height.
+.mm-slow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 600px;
+  margin: 0 auto 10px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 210, 63, 0.45);
+  animation: mm-slow-in 0.4s ease-out both;
+  span { flex: 1; font-size: 12.5px; font-weight: 800; line-height: 1.3; color: #fde68a; text-align: left; }
+  button {
+    flex: none; display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px; border: none; border-radius: 12px; cursor: pointer;
+    background: linear-gradient(180deg, #5ec8ff, #2b7cf0); box-shadow: 0 4px 0 #1a4fa8; color: #fff; font-family: var(--font-display); font-size: 15px; white-space: nowrap;
+    app-icon { width: 24px; height: 24px; }
+    &:active { transform: translateY(3px); box-shadow: 0 1px 0 #1a4fa8; }
+  }
+}
+@keyframes mm-slow-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Phones held sideways: everything on the search screen fits without scrolling, and if it
+   ever doesn't, the top (mode badge) and bottom (Vazgeç) scroll into view instead of being cut. */
+.mm-screen { align-items: flex-start; }
+.mm-wrap { margin: auto 0; }
+@container app (max-height: 760px) {
+  .mm-screen { padding-block: 12px; }
+  .mm-wrap { gap: 6px; }
+  .mm-mode { padding: 3px 14px; font-size: 13px; app-icon { font-size: 18px; } }
+  .mm-title { margin: 0; font-size: 28px; }
+  .mm-time { margin: -6px 0 0; font-size: 15px; }
+  .mm-radar { width: min(300px, calc(var(--vh) * 24)); margin: 2px 0; }
+  .mm-me .mm-av { font-size: 40px; }
+  .mm-game { padding: 4px 12px 4px 6px; font-size: 14px; app-icon { font-size: 22px; } }
+  .mm-players { gap: 10px; margin-top: 2px; }
+  .mm-p { width: 64px; gap: 3px; .mm-av { width: 50px; height: 50px; } }
+  .mm-note { margin: 0; font-size: 13px; }
+  .mm-cancel { margin-top: 2px; padding: 9px 38px; font-size: 16px; }
+}

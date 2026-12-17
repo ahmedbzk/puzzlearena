@@ -13,6 +13,7 @@ import { IconsPipe } from '../../shared/icons.pipe';
 import { GameIconComponent } from '../../shared/game-icon.component';
 import { MedalComponent } from '../../shared/medal.component';
 import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
+import { useNavBack } from '../../shared/nav-back.service';
 
 /**
  * "Günün Oyunu": today's randomly chosen game (same board for everyone), one attempt,
@@ -26,6 +27,10 @@ import { NoEmojiPipe } from '../../shared/no-emoji.pipe';
   styleUrls: ['../game/setup.styles.scss', './daily-challenge.component.scss'],
 })
 export class DailyChallengeComponent implements OnInit, OnDestroy {
+  constructor() {
+    useNavBack(() => this.back());
+  }
+
   private router = inject(Router);
   private api = inject(ApiService);
   readonly auth = inject(AuthService);

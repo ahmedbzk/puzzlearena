@@ -17,7 +17,8 @@
 
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
-        <item name="windowSplashScreenBackground">#3A1D8C</item>
+        <!-- Same purple as the game's loading screen, so the hand-over is seamless. -->
+        <item name="windowSplashScreenBackground">#23186A</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

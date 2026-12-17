@@ -85,9 +85,12 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
       .fill::after {
         content: '';
         position: absolute;
-        inset: 0;
-        background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%) no-repeat;
-        background-size: 50% 100%;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 50%;
+        background: linear-gradient(100deg, transparent 10%, rgba(255, 255, 255, 0.55) 50%, transparent 90%);
+        transform: translateX(-100%);
         animation: run 3s ease-in-out infinite;
       }
       .xp {
@@ -102,7 +105,7 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
         letter-spacing: 0.3px;
         text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6), 0 0 4px rgba(0, 0, 0, 0.6);
       }
-      @keyframes run { 0%, 40% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
+      @keyframes run { 0%, 40% { transform: translateX(-100%); } 100% { transform: translateX(200%); } }
       @media (prefers-reduced-motion: reduce) { .fill::after { animation: none; } }
     `,
   ],

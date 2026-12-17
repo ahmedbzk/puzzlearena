@@ -128,6 +128,8 @@ export interface EnergyView {
   max: number;
   /** When the next +1 arrives (ms), null when full. */
   nextAt: number | null;
+  /** When it is full again by waiting, null when full (older servers: missing). */
+  fullAt?: number | null;
   /** Next daily top-up (Turkey midnight, ms). */
   resetAt: number;
   offers: EnergyOffer[];
@@ -376,7 +378,7 @@ export interface ShopItem {
   /** Gem-only (premium) item. */
   premium: boolean;
   value: string;
-  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+  rarity: 'common' | 'rare' | 'epic' | 'legendary' | 'priceless';
   owned: boolean;
   equipped: boolean;
   /** Running campaign discount (percent) and the prices before it. */
